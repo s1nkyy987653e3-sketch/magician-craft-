@@ -9,8 +9,6 @@ import net.minecraft.world.damagesource.DamageTypes;
 
 /** Damage filtering and XP bounds shared by the combat XP listener and tests. */
 public final class CombatXpPolicy {
-    private static final ResourceKey<DamageType> OUT_OF_WORLD = ResourceKey.create(
-            Registries.DAMAGE_TYPE, new ResourceLocation("minecraft", "out_of_world"));
     public static final float MAX_XP_PER_DAMAGE_EVENT = 20.0F;
 
     private CombatXpPolicy() {
@@ -18,7 +16,10 @@ public final class CombatXpPolicy {
 
     /** Void, /kill, and unbounded command-style damage never grant Combat XP. */
     public static boolean isExploitDamage(DamageSource source, float amount) {
-        return source.is(OUT_OF_WORLD)
+        // Resolve lazily: plain-JVM policy tests must not initialize Minecraft registries.
+        ResourceKey<DamageType> outOfWorld = ResourceKey.create(
+                Registries.DAMAGE_TYPE, new ResourceLocation("minecraft", "out_of_world"));
+        return source.is(outOfWorld)
                 || source.is(DamageTypes.GENERIC_KILL)
                 || amount >= Float.MAX_VALUE;
     }
