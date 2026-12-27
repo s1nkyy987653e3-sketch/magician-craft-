@@ -19,7 +19,7 @@ public final class SkillAttributes {
 
     public static final RegistryObject<Attribute> MANA_REGEN = ATTRIBUTES.register(
             "mana_regen",
-            () -> new RangedAttribute("attribute.magiciancraft.mana_regen", 2.0D, 0.0D, 100.0D).setSyncable(true));
+            () -> new RangedAttribute("attribute.magiciancraft.mana_regen", 2.0D, 0.0D, 1000.0D).setSyncable(true));
 
     private SkillAttributes() {
     }
