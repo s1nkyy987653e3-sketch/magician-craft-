@@ -35,13 +35,26 @@ jobs:
       - name: Build with Gradle
         run: |
           set +e
-          ./gradlew build --no-daemon 2>&1 | tee /tmp/build.log
-          code=${PIPESTATUS[0]}
+          ./gradlew build --no-daemon > build-output.log 2>&1
+          code=$?
+          cat build-output.log
           if [ "$code" -ne 0 ]; then
-            echo "::error::Gradle build failed with exit code $code. Last lines of output:"
-            tail -n 80 /tmp/build.log | while IFS= read -r line; do printf '::error::%s\n' "$line"; done
+            echo "::error::Gradle build failed with exit code $code"
+            sed -n '/What went wrong/,/BUILD FAILED/p' build-output.log > /tmp/err.txt
+            if [ ! -s /tmp/err.txt ]; then tail -n 40 build-output.log > /tmp/err.txt; fi
+            tr '\n' ' ' < /tmp/err.txt | sed 's/%/%25/g; s/  */ /g' | fold -w 350 | while IFS= read -r chunk; do
+              echo "::error::[build] $chunk"
+            done
             exit "$code"
           fi
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-output.log
+          if-no-files-found: ignore
 
       - name: Upload build artifacts
         if: always()
