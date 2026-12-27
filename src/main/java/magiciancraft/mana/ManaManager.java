@@ -45,8 +45,8 @@ public final class ManaManager {
 
         boolean active = !data.isManaActive();
         data.setManaActive(active);
-        player.playNotifySound(active ? SoundEvents.BLOCK_BEACON_ACTIVATE
-                        : SoundEvents.BLOCK_FIRE_EXTINGUISH,
+        player.playNotifySound(active ? SoundEvents.BEACON_ACTIVATE
+                        : SoundEvents.FIRE_EXTINGUISH,
                 SoundSource.PLAYERS, 0.55F, active ? 1.35F : 0.85F);
         SkillNetwork.syncMana(player, data, true);
     }
@@ -115,7 +115,7 @@ public final class ManaManager {
     /** Forces mana mode off, notifies the player, and plays the fizzle sound. */
     public static void deactivateWithFizzle(Player player, SkillData data) {
         data.setManaActive(false);
-        player.playNotifySound(SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.7F, 0.65F);
+        player.playNotifySound(SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.7F, 0.65F);
         player.displayClientMessage(Component.translatable("message.magiciancraft.mana_empty"), true);
         if (player instanceof ServerPlayer serverPlayer) {
             SkillNetwork.syncMana(serverPlayer, data, true);

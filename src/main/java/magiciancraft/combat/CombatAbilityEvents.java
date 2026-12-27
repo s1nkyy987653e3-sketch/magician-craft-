@@ -43,8 +43,9 @@ public final class CombatAbilityEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGH, receiveCanceled = true)
     public static void livingHurt(LivingHurtEvent event) {
-        if (event.isCanceled() || !(event.getEntity() instanceof LivingEntity target)
-                || !target.isAlive() || !(event.getSource().getEntity() instanceof ServerPlayer player)
+        LivingEntity target = event.getEntity();
+        if (event.isCanceled() || !target.isAlive()
+                || !(event.getSource().getEntity() instanceof ServerPlayer player)
                 || !isMeleeHit(event, player) || PROCESSING.contains(player.getUUID())) {
             return;
         }
@@ -178,9 +179,9 @@ public final class CombatAbilityEvents {
         level.sendParticles(ParticleTypes.LAVA, x, y, z, 24, 0.35D, 0.5D, 0.35D, 0.05D);
         level.sendParticles(ParticleTypes.FLAME, x, y, z, 30, 0.35D, 0.5D, 0.35D, 0.08D);
         level.sendParticles(ParticleTypes.SMOKE, x, y, z, 20, 0.35D, 0.5D, 0.35D, 0.03D);
-        level.playSound(null, target.blockPosition(), SoundEvents.BLOCK_LAVA_EXTINGUISH,
+        level.playSound(null, target.blockPosition(), SoundEvents.LAVA_EXTINGUISH,
                 SoundSource.HOSTILE, 1.0F, 0.8F);
-        level.playSound(null, target.blockPosition(), SoundEvents.BLOCK_FIRE_EXTINGUISH,
+        level.playSound(null, target.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
                 SoundSource.HOSTILE, 0.8F, 0.7F);
         DamageSource source = level.damageSources().onFire();
         float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);

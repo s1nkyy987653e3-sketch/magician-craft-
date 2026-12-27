@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-import net.minecraft.world.entity.boss.wither.Wither;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
@@ -32,7 +32,7 @@ public final class SuspensionManager {
     }
 
     public static boolean isBlacklisted(LivingEntity entity) {
-        return entity instanceof EnderDragon || entity instanceof Wither;
+        return entity instanceof EnderDragon || entity instanceof WitherBoss;
     }
 
     /** Starts or refreshes a suspension effect on the server. */
