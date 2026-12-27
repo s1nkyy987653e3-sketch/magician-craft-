@@ -1,0 +1,19 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="magiciancraft"
+version="1.0.0"
+displayName="Magician's Craft"
+description="Заготовка мода для Minecraft 1.20.1 (Forge)."
+
+[[dependencies.magiciancraft]]
+modId="forge"
+versionRange="[47.2.0,)"
+mandatory=true
+
+[[dependencies.magiciancraft]]
+modId="minecraft"
+versionRange="[1.20.1]"
+mandatory=true
