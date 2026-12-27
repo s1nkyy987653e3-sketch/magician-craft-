@@ -13,7 +13,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -86,10 +85,8 @@ public final class CombatAbilityEvents {
         int levitationTier = SkillTiers.highestTier(data, "combat_levitation", MAX_TIER);
         int slamTier = SkillTiers.highestTier(data, "combat_slam", MAX_TIER);
         int incinerationTier = SkillTiers.highestTier(data, "combat_incineration", MAX_TIER);
-        boolean canUseKineticCrits = !(target instanceof Player);
         boolean cycleReady = levitationTier > 0 && slamTier == MAX_TIER
-                && incinerationTier == MAX_TIER && canUseKineticCrits
-                && !SuspensionManager.isBlacklisted(target);
+                && incinerationTier == MAX_TIER && !SuspensionManager.isBlacklisted(target);
 
         if (cycleReady) {
             int cycle = Math.floorMod(data.getCritCycle(), 3);
@@ -112,12 +109,12 @@ public final class CombatAbilityEvents {
                 && tryLevitation(player, target, data, levitationTier)) {
             return;
         }
-        if (canUseKineticCrits && slamTier > 0
+        if (slamTier > 0
                 && player.getRandom().nextFloat() < SLAM_CHANCE[slamTier]
                 && trySlam(player, target, data, slamTier)) {
             return;
         }
-        if (canUseKineticCrits && incinerationTier > 0
+        if (incinerationTier > 0
                 && player.getRandom().nextFloat() < INCINERATION_CHANCE[incinerationTier]) {
             tryIncineration(player, target, data, incinerationTier);
         }
@@ -138,7 +135,7 @@ public final class CombatAbilityEvents {
 
     private static boolean trySlam(ServerPlayer player, LivingEntity target,
                                    SkillData data, int tier) {
-        if (tier <= 0 || target instanceof Player || !(target.level() instanceof ServerLevel level)) {
+        if (tier <= 0 || !(target.level() instanceof ServerLevel level)) {
             return false;
         }
         float cost = 8.0F + tier * 2.0F;
@@ -146,9 +143,10 @@ public final class CombatAbilityEvents {
             return false;
         }
 
+        boolean originalNoGravity = target.isNoGravity();
         target.teleportTo(target.getX(), target.getY() + 1.0D, target.getZ());
         target.setNoGravity(false);
-        target.setDeltaMovement(new Vec3(0.0D, -1.5D, 0.0D));
+        target.setDeltaMovement(new Vec3(0.0D, 1.0D, 0.0D));
         target.fallDistance = 0.0F;
         level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY() + 0.5D, target.getZ(),
                 18, 0.35D, 0.35D, 0.35D, 0.08D);
@@ -156,16 +154,21 @@ public final class CombatAbilityEvents {
                 SoundSource.HOSTILE, 0.8F, 1.2F);
         DamageSource source = level.damageSources().playerAttack(player);
         float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
-        runWithoutProcs(player, () -> target.hurt(source, fatalDamage));
-        if (target.isAlive()) {
-            target.kill();
+        try {
+            target.setDeltaMovement(new Vec3(0.0D, -1.5D, 0.0D));
+            runWithoutProcs(player, () -> target.hurt(source, fatalDamage));
+            if (target.isAlive()) {
+                target.kill();
+            }
+        } finally {
+            target.setNoGravity(originalNoGravity);
         }
         return true;
     }
 
     private static boolean tryIncineration(ServerPlayer player, LivingEntity target,
                                            SkillData data, int tier) {
-        if (tier <= 0 || target instanceof Player || !(target.level() instanceof ServerLevel level)) {
+        if (tier <= 0 || !(target.level() instanceof ServerLevel level)) {
             return false;
         }
         float cost = 12.0F + tier * 4.0F;

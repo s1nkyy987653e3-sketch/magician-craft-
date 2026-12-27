@@ -28,7 +28,9 @@ public final class ManaHudOverlay {
         float max = ClientManaData.getMaxMana();
         boolean active = ClientManaData.isManaActive();
         int x = screenWidth / 2 - 91;
-        int y = screenHeight - gui.leftHeight - ROW_HEIGHT;
+        // Forge has already advanced leftHeight for health. Place the bar in the
+        // next row and reserve that row so the following overlay cannot overlap it.
+        int y = screenHeight - gui.leftHeight - 2;
         float fraction = max <= 0.0F ? 0.0F : Math.max(0.0F, Math.min(1.0F, current / max));
 
         // The bright outer frame is the active-mode glow; the inner bar stays readable.

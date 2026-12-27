@@ -7,10 +7,11 @@ import magiciancraft.skills.SkillData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -21,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Server-side suspended-entity effects and their cleanup lifecycle. */
+/** Server-side levitation/suffocation effects and their cleanup lifecycle. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class SuspensionManager {
     private static final int TICKS_PER_SECOND = 20;
@@ -35,25 +36,28 @@ public final class SuspensionManager {
         return entity instanceof EnderDragon || entity instanceof WitherBoss;
     }
 
-    /** Starts or refreshes a suspension effect on the server. */
+    /** Starts or refreshes a levitation effect on the server. */
     public static boolean apply(ServerPlayer owner, LivingEntity target,
                                 int durationSeconds, float damagePerSecond) {
-        if (owner == null || target == null || !target.isAlive() || isBlacklisted(target)
-                || !(target.level() instanceof ServerLevel level)) {
+        if (owner == null || target == null || !target.isAlive() || target.isRemoved()
+                || isBlacklisted(target) || !(target.level() instanceof ServerLevel level)) {
             return false;
         }
-        UUID id = target.getUUID();
-        Suspension previous = ACTIVE.get(id);
-        boolean originalNoGravity = previous != null ? previous.originalNoGravity : target.isNoGravity();
-        double hoverY = previous != null ? previous.hoverY : target.getY() + 2.0D;
-        Suspension suspension = new Suspension(owner, target, level, hoverY,
-                Math.max(1, durationSeconds) * TICKS_PER_SECOND,
-                Math.max(0.0F, damagePerSecond), originalNoGravity);
-        ACTIVE.put(id, suspension);
-        target.setNoGravity(true);
-        target.setDeltaMovement(Vec3.ZERO);
+
+        // Restore any previous mod effect before capturing the original state
+        // of the target, so refreshing never makes the mod effect look original.
+        cancel(target);
+        MobEffectInstance current = target.getEffect(MobEffects.LEVITATION);
+        MobEffectInstance original = current == null ? null : new MobEffectInstance(current);
+        int durationTicks = Math.max(1, durationSeconds) * TICKS_PER_SECOND;
+        Suspension suspension = new Suspension(owner, target, level, durationTicks,
+                Math.max(0.0F, damagePerSecond), original);
+        ACTIVE.put(target.getUUID(), suspension);
+
+        target.removeEffect(MobEffects.LEVITATION);
+        target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, durationTicks, 0,
+                false, false, true));
         target.fallDistance = 0.0F;
-        target.teleportTo(target.getX(), hoverY, target.getZ());
         return true;
     }
 
@@ -77,10 +81,7 @@ public final class SuspensionManager {
             suspension.remainingTicks--;
             suspension.ticksUntilDamage--;
             LivingEntity target = suspension.target;
-            target.setNoGravity(true);
-            target.setDeltaMovement(Vec3.ZERO);
             target.fallDistance = 0.0F;
-            target.teleportTo(target.getX(), suspension.hoverY, target.getZ());
 
             if (suspension.ticksUntilDamage <= 0) {
                 suspension.ticksUntilDamage = TICKS_PER_SECOND;
@@ -110,7 +111,7 @@ public final class SuspensionManager {
         cancel(event.getEntity());
     }
 
-    /** Cancels an effect immediately and restores normal physics. */
+    /** Cancels an effect immediately and restores the original effect of the target. */
     public static void cancel(LivingEntity target) {
         if (target == null) {
             return;
@@ -134,30 +135,35 @@ public final class SuspensionManager {
     }
 
     private static void release(Suspension suspension) {
-        suspension.target.setNoGravity(suspension.originalNoGravity);
-        suspension.target.setDeltaMovement(Vec3.ZERO);
-        suspension.target.fallDistance = 0.0F;
+        LivingEntity target = suspension.target;
+        if (!target.isAlive() || target.isRemoved()) {
+            return;
+        }
+        target.removeEffect(MobEffects.LEVITATION);
+        if (suspension.originalLevitation != null) {
+            target.addEffect(new MobEffectInstance(suspension.originalLevitation));
+        }
+        target.fallDistance = 0.0F;
     }
 
     private static final class Suspension {
         private final ServerPlayer owner;
         private final LivingEntity target;
         private final ServerLevel level;
-        private final double hoverY;
         private final float damagePerSecond;
-        private final boolean originalNoGravity;
+        private final MobEffectInstance originalLevitation;
         private int remainingTicks;
         private int ticksUntilDamage = TICKS_PER_SECOND;
 
-        private Suspension(ServerPlayer owner, LivingEntity target, ServerLevel level, double hoverY,
-                           int remainingTicks, float damagePerSecond, boolean originalNoGravity) {
+        private Suspension(ServerPlayer owner, LivingEntity target, ServerLevel level,
+                           int remainingTicks, float damagePerSecond,
+                           MobEffectInstance originalLevitation) {
             this.owner = owner;
             this.target = target;
             this.level = level;
-            this.hoverY = hoverY;
             this.remainingTicks = remainingTicks;
             this.damagePerSecond = damagePerSecond;
-            this.originalNoGravity = originalNoGravity;
+            this.originalLevitation = originalLevitation;
         }
     }
 }

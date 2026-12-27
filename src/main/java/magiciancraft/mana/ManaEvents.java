@@ -63,7 +63,8 @@ public final class ManaEvents {
 
         boolean moving = horizontalDistance > 0.0001D;
         boolean jumped = state.wasOnGround && !onGround && player.getDeltaMovement().y > 0.0D;
-        boolean flying = player.getAbilities().flying || player.isFallFlying();
+        boolean flying = (player.getAbilities().flying && !player.isSpectator())
+                || player.isFallFlying();
         boolean wasActive = data.isManaActive();
         if (wasActive) {
             if (jumped) {
