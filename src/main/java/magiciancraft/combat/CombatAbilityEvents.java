@@ -149,7 +149,7 @@ public final class CombatAbilityEvents {
             case SLAM -> slamTier;
             case INCINERATION -> incinerationTier;
         };
-        float chance = CombatProcChances.chance(tier);
+        float chance = CombatProcChances.chance(selected, tier);
         if (chance <= 0.0F || player.getRandom().nextFloat() >= chance) {
             return false;
         }

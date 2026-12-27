@@ -23,22 +23,16 @@ import java.util.Set;
 
 /** Client-only skill tree screen with pan, zoom and category XP indicators. */
 public final class SkillTreeScreen extends Screen {
-    private static final int NODE_SIZE = 24;
-    private static final int MIN_CELL_SIZE = 30;
-    private static final int MAX_CELL_SIZE = 42;
-    private static final float PAN_SPEED = 4.0F;
-    private static final float MIN_ZOOM = 0.5F;
-    private static final float MAX_ZOOM = 2.0F;
+    // The sketch has a few centres only 18 pixels apart. A 14-pixel button
+    // preserves those exact coordinates without overlapping hitboxes.
+    private static final int NODE_SIZE = 14;
+    private static final double PAN_SPEED = 4.0D;
 
     private final Screen parent;
     private final Map<SkillNode, SkillNodeButton> nodeButtons = new EnumMap<>(SkillNode.class);
     private final Set<Integer> pressedPanKeys = new HashSet<>();
-    private int cellSize = 32;
-    private float layoutCenterX;
-    private float layoutCenterY;
-    private float panX;
-    private float panY;
-    private float zoom = 1.0F;
+    private final SkillTreeCamera camera = new SkillTreeCamera(0, 0);
+    private SkillTreeLayout layout;
 
     public SkillTreeScreen(Screen parent) {
         super(Component.translatable("screen.magiciancraft.skill_tree"));
@@ -48,34 +42,13 @@ public final class SkillTreeScreen extends Screen {
     @Override
     protected void init() {
         nodeButtons.clear();
-        int minX = Integer.MAX_VALUE;
-        int maxX = Integer.MIN_VALUE;
-        int minY = Integer.MAX_VALUE;
-        int maxY = Integer.MIN_VALUE;
+        camera.resize(width, height);
+        layout = SkillTreeLayout.create(SkillNode.all(), NODE_SIZE);
         for (SkillNode node : SkillNode.all()) {
-            minX = Math.min(minX, node.getGridX());
-            maxX = Math.max(maxX, node.getGridX());
-            minY = Math.min(minY, node.getGridY());
-            maxY = Math.max(maxY, node.getGridY());
-        }
-        int columns = Math.max(1, maxX - minX + 1);
-        int rows = Math.max(1, maxY - minY + 1);
-        int availableWidth = Math.max(1, width - 48);
-        int availableHeight = Math.max(1, height - 120);
-        // Keep buttons from colliding on the wider organic layout. Smaller screens
-        // intentionally use the existing WASD pan instead of shrinking nodes away.
-        cellSize = Math.max(MIN_CELL_SIZE,
-                Math.min(MAX_CELL_SIZE, Math.min(availableWidth / columns, availableHeight / rows)));
-        // Centre the complete expanded grid in virtual tree space, independently of pan/zoom.
-        layoutCenterX = -((minX + maxX) / 2.0F) * cellSize;
-        layoutCenterY = -((minY + maxY) / 2.0F) * cellSize;
-
-        for (SkillNode node : SkillNode.all()) {
-            int x = Math.round(layoutCenterX + node.getGridX() * cellSize) - NODE_SIZE / 2;
-            int y = Math.round(layoutCenterY + node.getGridY() * cellSize) - NODE_SIZE / 2;
             // Buttons are rendered and dispatched manually so their virtual bounds
             // always match the inverse mouse transformation.
-            nodeButtons.put(node, new SkillNodeButton(x, y, NODE_SIZE, node, this));
+            nodeButtons.put(node, new SkillNodeButton(
+                    layout.buttonX(node), layout.buttonY(node), NODE_SIZE, node, this));
         }
     }
 
@@ -94,16 +67,16 @@ public final class SkillTreeScreen extends Screen {
     }
 
     private float toTreeX(double mouseX) {
-        return (float) ((mouseX - width / 2 - panX) / zoom);
+        return camera.toTreeX(mouseX);
     }
 
     private float toTreeY(double mouseY) {
-        return (float) ((mouseY - height / 2 - panY) / zoom);
+        return camera.toTreeY(mouseY);
     }
 
     private static boolean isInside(SkillNodeButton button, float x, float y) {
-        return x >= button.getX() && x < button.getX() + button.getWidth()
-                && y >= button.getY() && y < button.getY() + button.getHeight();
+        return SkillTreeLayout.contains(button.getX(), button.getY(),
+                button.getWidth(), button.getHeight(), x, y);
     }
 
     @Override
@@ -124,8 +97,9 @@ public final class SkillTreeScreen extends Screen {
         renderBackground(graphics);
 
         graphics.pose().pushPose();
-        graphics.pose().translate(width / 2 + panX, height / 2 + panY, 0.0D);
-        graphics.pose().scale(zoom, zoom, 1.0F);
+        graphics.pose().translate(camera.getOffsetX(), camera.getOffsetY(), 0.0D);
+        float renderZoom = (float) camera.getZoom();
+        graphics.pose().scale(renderZoom, renderZoom, 1.0F);
         drawConnections(graphics);
         for (SkillNodeButton button : nodeButtons.values()) {
             button.renderTransformed(graphics, treeMouseX, treeMouseY, partialTick);
@@ -150,56 +124,87 @@ public final class SkillTreeScreen extends Screen {
             if (childButton == null || parentButton == null) {
                 continue;
             }
-            int color = isUnlocked(node) ? 0xFFD8B44A : 0xFF55545C;
-            drawCurvedConnection(graphics,
+            boolean active = isUnlocked(node) || isAvailable(node);
+            int color = active ? 0xFF000000 | node.getColor() : 0xFF55545C;
+            drawMeanderingConnection(graphics,
                     parentButton.getX() + parentButton.getWidth() / 2,
                     parentButton.getY() + parentButton.getHeight() / 2,
                     childButton.getX() + childButton.getWidth() / 2,
                     childButton.getY() + childButton.getHeight() / 2,
-                    connectionBend(node), color);
+                    node, color);
         }
     }
 
-    /** A quadratic arc keeps each parent-child connection on the organic branch. */
-    private static void drawCurvedConnection(GuiGraphics graphics, int x1, int y1, int x2, int y2,
-                                             float bend, int color) {
+    /**
+     * Builds a deterministic winding path, then draws each portion as quantized
+     * horizontal/vertical pixels. No smooth, straight connector is used.
+     */
+    private static void drawMeanderingConnection(GuiGraphics graphics, int x1, int y1, int x2, int y2,
+                                                  SkillNode node, int color) {
         double dx = x2 - x1;
         double dy = y2 - y1;
         double distance = Math.sqrt(dx * dx + dy * dy);
         if (distance < 1.0D) {
-            drawLine(graphics, x1, y1, x2, y2, color);
+            drawPixelatedStepLine(graphics, x1, y1, x2, y2, color);
             return;
         }
-        double curve = Math.min(36.0D, distance * 0.22D) * bend;
-        double controlX = (x1 + x2) / 2.0D - dy / distance * curve;
-        double controlY = (y1 + y2) / 2.0D + dx / distance * curve;
-        int segments = Math.max(8, (int) (distance / 4.0D));
+
+        int segments = Math.max(3, Math.min(7, (int) (distance / 36.0D) + 2));
+        double bend = connectionBend(node);
+        double amplitude = Math.min(20.0D, Math.max(5.0D, distance * 0.11D));
+        double normalX = -dy / distance;
+        double normalY = dx / distance;
+        long seed = node.getId().hashCode();
         int previousX = x1;
         int previousY = y1;
         for (int step = 1; step <= segments; step++) {
-            double t = (double) step / segments;
-            double inverse = 1.0D - t;
-            int nextX = (int) Math.round(inverse * inverse * x1
-                    + 2.0D * inverse * t * controlX + t * t * x2);
-            int nextY = (int) Math.round(inverse * inverse * y1
-                    + 2.0D * inverse * t * controlY + t * t * y2);
-            drawLine(graphics, previousX, previousY, nextX, nextY, color);
+            int nextX = x2;
+            int nextY = y2;
+            if (step < segments) {
+                double t = (double) step / segments;
+                double direction = step % 2 == 0 ? -bend : bend;
+                double variation = 0.75D + ((seed + step * 31L) & 0xFFL) / 255.0D * 0.5D;
+                double offset = direction * amplitude * variation;
+                nextX = quantize(x1 + dx * t + normalX * offset);
+                nextY = quantize(y1 + dy * t + normalY * offset);
+            }
+            drawPixelatedStepLine(graphics, previousX, previousY, nextX, nextY, color);
             previousX = nextX;
             previousY = nextY;
         }
     }
 
+    private static int quantize(double value) {
+        return (int) Math.round(value / 4.0D) * 4;
+    }
+
     private static float connectionBend(SkillNode node) {
         String id = node.getId();
         if (id.contains("mana_max") || id.contains("combat_fist")
-                || id.contains("combat_slam") || id.contains("char_speed")) {
+                || id.contains("combat_damage") || id.contains("char_speed")) {
             return -1.0F;
         }
         if (id.contains("mana_regen") || id.contains("combat_levitation")
-                || id.contains("combat_incineration") || id.contains("mining")) {
+                || id.contains("char_jump")) {
             return 1.0F;
         }
-        return (node.getGridX() + node.getGridY()) % 2 == 0 ? 1.0F : -1.0F;
+        if (id.contains("combat_slam") || id.contains("combat_incineration")
+                || id.contains("mining")) {
+            return -1.0F;
+        }
+        return (node.getX() + node.getY()) % 2 == 0 ? 1.0F : -1.0F;
+    }
+
+    /** Draws an axis-aligned, two-segment pixel step between two path points. */
+    private static void drawPixelatedStepLine(GuiGraphics graphics, int x1, int y1, int x2, int y2,
+                                               int color) {
+        if ((x1 + y1 + x2 + y2) % 2 == 0) {
+            drawLine(graphics, x1, y1, x2, y1, color);
+            drawLine(graphics, x2, y1, x2, y2, color);
+        } else {
+            drawLine(graphics, x1, y1, x1, y2, color);
+            drawLine(graphics, x1, y2, x2, y2, color);
+        }
     }
 
     /** Bresenham line made from small filled rectangles, avoiding texture dependencies. */
@@ -346,12 +351,8 @@ public final class SkillTreeScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        float treeX = toTreeX(mouseX);
-        float treeY = toTreeY(mouseY);
-        zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + (float) (delta * 0.1D)));
-        // Keep the point under the cursor fixed while zooming, including at the limits.
-        panX = (float) (mouseX - width / 2 - treeX * zoom);
-        panY = (float) (mouseY - height / 2 - treeY * zoom);
+        // The camera keeps the point under the cursor fixed, including at limits.
+        camera.zoomAt(mouseX, mouseY, delta);
         return true;
     }
 
@@ -380,8 +381,8 @@ public final class SkillTreeScreen extends Screen {
 
     @Override
     public void tick() {
-        float dx = 0.0F;
-        float dy = 0.0F;
+        double dx = 0.0D;
+        double dy = 0.0D;
         if (pressedPanKeys.contains(GLFW.GLFW_KEY_A)) {
             dx -= PAN_SPEED;
         }
@@ -394,8 +395,7 @@ public final class SkillTreeScreen extends Screen {
         if (pressedPanKeys.contains(GLFW.GLFW_KEY_S)) {
             dy += PAN_SPEED;
         }
-        panX += dx;
-        panY += dy;
+        camera.panBy(dx, dy);
     }
 
     @Override

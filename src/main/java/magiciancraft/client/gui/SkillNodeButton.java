@@ -34,15 +34,18 @@ public final class SkillNodeButton extends ExtendedButton {
         }
         boolean unlocked = screen.isUnlocked(node);
         boolean available = screen.isAvailable(node);
+        int branchColor = 0xFF000000 | node.getColor();
         int fillColor;
         int borderColor;
         if (unlocked) {
-            fillColor = 0xFF000000 | node.getColor();
-            borderColor = isHoveredOrFocused() ? 0xFFFFFFFF : 0xFF000000 | node.getColor();
+            fillColor = branchColor;
+            borderColor = isHoveredOrFocused() ? 0xFFFFFFFF : branchColor;
         } else if (available) {
-            fillColor = 0xFF4A4130;
+            // Available nodes use their own branch colour too; only the pulse
+            // distinguishes them from an already unlocked node.
+            fillColor = branchColor;
             long pulse = (System.currentTimeMillis() / 250L) & 1L;
-            borderColor = pulse == 0L ? 0xFFFFFFFF : 0xFFFFD54A;
+            borderColor = pulse == 0L ? 0xFFFFFFFF : branchColor;
         } else {
             fillColor = 0xFF25262D;
             borderColor = isHoveredOrFocused() ? 0xFF8A8992 : 0xFF55545C;
