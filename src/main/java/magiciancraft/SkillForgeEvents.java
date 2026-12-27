@@ -41,10 +41,22 @@ public final class SkillForgeEvents {
         if (!(event.getEntity() instanceof ServerPlayer)) {
             return;
         }
-        SkillData oldData = SkillCapabilities.get(event.getOriginal()).orElse(null);
-        SkillData newData = SkillCapabilities.get(event.getEntity()).orElse(null);
-        if (oldData != null && newData != null) {
-            newData.copyFrom(oldData);
+        Player original = event.getOriginal();
+        boolean revived = event.isWasDeath();
+        if (revived) {
+            // Death invalidates the old provider; Forge requires a temporary revive for copying.
+            original.reviveCaps();
+        }
+        try {
+            SkillData oldData = SkillCapabilities.get(original).orElse(null);
+            SkillData newData = SkillCapabilities.get(event.getEntity()).orElse(null);
+            if (oldData != null && newData != null) {
+                newData.copyFrom(oldData);
+            }
+        } finally {
+            if (revived) {
+                original.invalidateCaps();
+            }
         }
     }
 

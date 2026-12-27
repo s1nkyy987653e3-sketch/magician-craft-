@@ -59,7 +59,10 @@ jobs:
           test -f "$jar_file"
           unzip -t "$jar_file"
           unzip -l "$jar_file" | grep -F 'magiciancraft/MagicianCraft.class'
+          unzip -l "$jar_file" | grep -F 'magiciancraft/skills/SkillNode.class'
+          unzip -l "$jar_file" | grep -F 'magiciancraft/client/gui/SkillTreeScreen.class'
           unzip -p "$jar_file" META-INF/mods.toml | grep -F 'modId="magiciancraft"'
+          unzip -p "$jar_file" assets/magiciancraft/lang/en_us.json | grep -F 'skill.magiciancraft.root.title'
           echo "Verified installable mod jar: $jar_file"
 
       - name: Upload build log
