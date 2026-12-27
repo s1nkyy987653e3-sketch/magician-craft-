@@ -2,29 +2,42 @@ package magiciancraft.client.gui;
 
 import magiciancraft.client.ClientSkillData;
 import magiciancraft.client.network.ClientSkillNetwork;
+import magiciancraft.experience.CategoryExperience;
+import magiciancraft.experience.ExperienceCategory;
+import magiciancraft.experience.ExperienceManager;
 import magiciancraft.skills.SkillNode;
 import magiciancraft.skills.SkillTree;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
-/** Client-only skill tree screen. */
+/** Client-only skill tree screen with pan, zoom and category XP indicators. */
 public final class SkillTreeScreen extends Screen {
     private static final int NODE_SIZE = 24;
     private static final int MIN_GRID_Y = -6;
     private static final int MAX_GRID_Y = 3;
+    private static final float PAN_SPEED = 4.0F;
+    private static final float MIN_ZOOM = 0.5F;
+    private static final float MAX_ZOOM = 2.0F;
 
     private final Screen parent;
     private final Map<SkillNode, SkillNodeButton> nodeButtons = new EnumMap<>(SkillNode.class);
+    private final Set<Integer> pressedPanKeys = new HashSet<>();
     private int cellSize = 32;
-    private int centerX;
-    private int centerY;
+    private float layoutCenterY;
+    private float panX;
+    private float panY;
+    private float zoom = 1.0F;
 
     public SkillTreeScreen(Screen parent) {
         super(Component.translatable("screen.magiciancraft.skill_tree"));
@@ -37,15 +50,15 @@ public final class SkillTreeScreen extends Screen {
         int availableWidth = Math.max(1, width - 48);
         int availableHeight = Math.max(1, height - 36);
         cellSize = Math.max(18, Math.min(40, Math.min(availableWidth / 9, availableHeight / 9)));
-        centerX = width / 2;
-        centerY = height / 2 - (int) Math.round(((MIN_GRID_Y + MAX_GRID_Y) / 2.0D) * cellSize);
+        // Centre the complete grid in virtual tree space, independently of pan/zoom.
+        layoutCenterY = -((MIN_GRID_Y + MAX_GRID_Y) / 2.0F) * cellSize;
 
         for (SkillNode node : SkillNode.all()) {
-            int x = centerX + node.getGridX() * cellSize - NODE_SIZE / 2;
-            int y = centerY + node.getGridY() * cellSize - NODE_SIZE / 2;
-            SkillNodeButton button = new SkillNodeButton(x, y, NODE_SIZE, node, this);
-            nodeButtons.put(node, button);
-            addRenderableWidget(button);
+            int x = node.getGridX() * cellSize - NODE_SIZE / 2;
+            int y = Math.round(layoutCenterY + node.getGridY() * cellSize) - NODE_SIZE / 2;
+            // Buttons are rendered and dispatched manually so their virtual bounds
+            // always match the inverse mouse transformation.
+            nodeButtons.put(node, new SkillNodeButton(x, y, NODE_SIZE, node, this));
         }
     }
 
@@ -63,6 +76,19 @@ public final class SkillTreeScreen extends Screen {
         }
     }
 
+    private float toTreeX(double mouseX) {
+        return (float) ((mouseX - width / 2.0D - panX) / zoom);
+    }
+
+    private float toTreeY(double mouseY) {
+        return (float) ((mouseY - height / 2.0D - panY) / zoom);
+    }
+
+    private static boolean isInside(SkillNodeButton button, float x, float y) {
+        return x >= button.getX() && x < button.getX() + button.getWidth()
+                && y >= button.getY() && y < button.getY() + button.getHeight();
+    }
+
     @Override
     public void renderBackground(GuiGraphics graphics) {
         graphics.fill(0, 0, width, height, 0xFF151820);
@@ -76,11 +102,25 @@ public final class SkillTreeScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        float treeMouseX = toTreeX(mouseX);
+        float treeMouseY = toTreeY(mouseY);
         renderBackground(graphics);
+
+        graphics.pose().pushPose();
+        graphics.pose().translate(width / 2.0D + panX, height / 2.0D + panY, 0.0D);
+        graphics.pose().scale(zoom, zoom, 1.0F);
         drawConnections(graphics);
-        super.render(graphics, mouseX, mouseY, partialTick);
+        for (SkillNodeButton button : nodeButtons.values()) {
+            // AbstractWidget.render updates hover using these virtual coordinates.
+            button.render(graphics, treeMouseX, treeMouseY, partialTick);
+        }
+        graphics.pose().popPose();
+
         drawSkillPoints(graphics);
-        drawHoveredTooltip(graphics, mouseX, mouseY);
+        boolean xpTooltipVisible = drawExperienceBars(graphics, mouseX, mouseY);
+        if (!xpTooltipVisible) {
+            drawHoveredTooltip(graphics, mouseX, mouseY);
+        }
     }
 
     private void drawConnections(GuiGraphics graphics) {
@@ -137,10 +177,54 @@ public final class SkillTreeScreen extends Screen {
         graphics.drawString(font, text, x, 8, 0xFFFFD54A);
     }
 
+    /** Draws four unscaled XP bars along the bottom edge and returns whether one is hovered. */
+    private boolean drawExperienceBars(GuiGraphics graphics, int mouseX, int mouseY) {
+        int barWidth = Math.min(150, Math.max(90, width / 4));
+        int x = 8;
+        int y = height - 88;
+        boolean tooltipVisible = false;
+        for (ExperienceCategory category : ExperienceCategory.values()) {
+            CategoryExperience progress = ClientSkillData.getProgress(category);
+            int needed = ExperienceManager.xpNeeded(progress.level());
+            float fraction = needed <= 0 ? 0.0F : Math.max(0.0F, Math.min(1.0F, progress.xp() / needed));
+            int color = 0xFF000000 | category.getColor();
+            Component label = Component.translatable("experience.magiciancraft.bar_label",
+                    category.getDisplayName(), progress.level());
+            graphics.drawString(font, label, x, y, color);
+            int barY = y + 11;
+            graphics.fill(x, barY, x + barWidth, barY + 6, 0xFF202128);
+            int filled = (int) ((barWidth - 2) * fraction);
+            if (filled > 0) {
+                graphics.fill(x + 1, barY + 1, x + 1 + filled, barY + 5, color);
+            }
+            graphics.fill(x, barY, x + barWidth, barY + 1, 0xFF55545C);
+
+            if (mouseX >= x && mouseX < x + barWidth && mouseY >= barY && mouseY < barY + 6) {
+                List<Component> lines = new ArrayList<>();
+                lines.add(category.getDisplayName());
+                lines.add(Component.translatable("experience.magiciancraft.level", progress.level()));
+                lines.add(Component.translatable("experience.magiciancraft.xp",
+                        formatXp(progress.xp()), needed));
+                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+                tooltipVisible = true;
+            }
+            y += 20;
+        }
+        return tooltipVisible;
+    }
+
+    private static String formatXp(float xp) {
+        if (xp == Math.rint(xp) && xp <= Integer.MAX_VALUE) {
+            return Integer.toString((int) xp);
+        }
+        return String.format(Locale.ROOT, "%.1f", xp);
+    }
+
     private void drawHoveredTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        float treeMouseX = toTreeX(mouseX);
+        float treeMouseY = toTreeY(mouseY);
         for (SkillNodeButton button : nodeButtons.values()) {
-            if (mouseX < button.getX() || mouseX >= button.getX() + button.getWidth()
-                    || mouseY < button.getY() || mouseY >= button.getY() + button.getHeight()) {
+            if (!isInside(button, treeMouseX, treeMouseY)) {
                 continue;
             }
             SkillNode node = button.getNode();
@@ -184,10 +268,80 @@ public final class SkillTreeScreen extends Screen {
     }
 
     @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            float treeMouseX = toTreeX(mouseX);
+            float treeMouseY = toTreeY(mouseY);
+            for (SkillNodeButton nodeButton : nodeButtons.values()) {
+                if (isInside(nodeButton, treeMouseX, treeMouseY)) {
+                    nodeButton.onClick(treeMouseX, treeMouseY);
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + (float) (delta * 0.1D)));
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (isPanKey(keyCode)) {
+            pressedPanKeys.add(keyCode);
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (isPanKey(keyCode)) {
+            pressedPanKeys.remove(keyCode);
+            return true;
+        }
+        return super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
+    private static boolean isPanKey(int keyCode) {
+        return keyCode == GLFW.GLFW_KEY_W || keyCode == GLFW.GLFW_KEY_A
+                || keyCode == GLFW.GLFW_KEY_S || keyCode == GLFW.GLFW_KEY_D;
+    }
+
+    @Override
+    public void tick() {
+        float dx = 0.0F;
+        float dy = 0.0F;
+        if (pressedPanKeys.contains(GLFW.GLFW_KEY_A)) {
+            dx -= PAN_SPEED;
+        }
+        if (pressedPanKeys.contains(GLFW.GLFW_KEY_D)) {
+            dx += PAN_SPEED;
+        }
+        if (pressedPanKeys.contains(GLFW.GLFW_KEY_W)) {
+            dy -= PAN_SPEED;
+        }
+        if (pressedPanKeys.contains(GLFW.GLFW_KEY_S)) {
+            dy += PAN_SPEED;
+        }
+        panX += dx;
+        panY += dy;
+    }
+
+    @Override
     public void onClose() {
+        pressedPanKeys.clear();
         if (minecraft != null) {
             minecraft.setScreen(parent);
         }
+    }
+
+    @Override
+    public void removed() {
+        pressedPanKeys.clear();
     }
 
     @Override

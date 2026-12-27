@@ -1,12 +1,20 @@
 package magiciancraft;
 
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import magiciancraft.experience.CategoryExperience;
+import magiciancraft.experience.ExperienceCategory;
+import magiciancraft.experience.ExperienceManager;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import magiciancraft.skills.SkillCapabilityProvider;
 import magiciancraft.skills.SkillModifiers;
 import magiciancraft.skills.SkillTree;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,11 +50,9 @@ public final class SkillForgeEvents {
             return;
         }
         Player original = event.getOriginal();
-        boolean revived = event.isWasDeath();
-        if (revived) {
-            // Death invalidates the old provider; Forge requires a temporary revive for copying.
-            original.reviveCaps();
-        }
+        // Clone is used for death and for the End respawn path. Both can invalidate
+        // the old provider, so temporarily revive it for either case.
+        original.reviveCaps();
         try {
             SkillData oldData = SkillCapabilities.get(original).orElse(null);
             SkillData newData = SkillCapabilities.get(event.getEntity()).orElse(null);
@@ -54,9 +60,7 @@ public final class SkillForgeEvents {
                 newData.copyFrom(oldData);
             }
         } finally {
-            if (revived) {
-                original.invalidateCaps();
-            }
+            original.invalidateCaps();
         }
     }
 
@@ -82,6 +86,7 @@ public final class SkillForgeEvents {
         SkillData data = SkillCapabilities.get(player).orElse(null);
         if (data != null) {
             SkillModifiers.applyAll(serverPlayer, data);
+            // Send immediately after login/respawn; do not wait for another GUI action.
             SkillNetwork.sync(serverPlayer, data);
         }
     }
@@ -100,17 +105,28 @@ public final class SkillForgeEvents {
 
     @SubscribeEvent
     public static void registerCommands(RegisterCommandsEvent event) {
-        var addPointsCommand = net.minecraft.commands.Commands.literal("add_points")
-                .then(net.minecraft.commands.Commands.argument("amount",
-                                IntegerArgumentType.integer(0, 1_000_000))
+        var addPointsCommand = Commands.literal("add_points")
+                .then(Commands.argument("amount", IntegerArgumentType.integer(0, 1_000_000))
                         .executes(context -> addPoints(context.getSource(),
                                 IntegerArgumentType.getInteger(context, "amount"))));
-        event.getDispatcher().register(net.minecraft.commands.Commands.literal("magician")
-                .then(net.minecraft.commands.Commands.literal("skills").then(addPointsCommand)));
+        var addManaXpCommand = Commands.literal("add_mana_xp")
+                .then(Commands.argument("amount", FloatArgumentType.floatArg(0.0F, 1_000_000.0F))
+                        .executes(context -> addManaXp(context.getSource(),
+                                FloatArgumentType.getFloat(context, "amount"))));
+        var addXpCommand = Commands.literal("add_xp")
+                .then(Commands.argument("category", StringArgumentType.word())
+                        .then(Commands.argument("amount", FloatArgumentType.floatArg(0.0F, 1_000_000.0F))
+                                .executes(context -> addXp(context.getSource(),
+                                        StringArgumentType.getString(context, "category"),
+                                        FloatArgumentType.getFloat(context, "amount")))));
+        event.getDispatcher().register(Commands.literal("magician")
+                .then(Commands.literal("skills")
+                        .then(addPointsCommand)
+                        .then(addManaXpCommand)
+                        .then(addXpCommand)));
     }
 
-    private static int addPoints(net.minecraft.commands.CommandSourceStack source, int amount)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int addPoints(CommandSourceStack source, int amount) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         SkillData data = SkillCapabilities.get(player).orElse(null);
         if (data == null) {
@@ -122,5 +138,38 @@ public final class SkillForgeEvents {
         source.sendSuccess(() -> Component.translatable(
                 "command.magiciancraft.points_added", amount, data.getSkillPoints()), true);
         return amount;
+    }
+
+    private static int addManaXp(CommandSourceStack source, float amount) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        MagicianSkills.addManaXp(player, amount);
+        sendXpSuccess(source, player, ExperienceCategory.MANA, amount);
+        return 1;
+    }
+
+    private static int addXp(CommandSourceStack source, String categoryId, float amount)
+            throws CommandSyntaxException {
+        ExperienceCategory category = ExperienceCategory.byId(categoryId);
+        if (category == null) {
+            source.sendFailure(Component.translatable(
+                    "command.magiciancraft.invalid_category", categoryId));
+            return 0;
+        }
+        ServerPlayer player = source.getPlayerOrException();
+        MagicianSkills.addXp(player, category, amount);
+        sendXpSuccess(source, player, category, amount);
+        return 1;
+    }
+
+    private static void sendXpSuccess(CommandSourceStack source, ServerPlayer player,
+                                      ExperienceCategory category, float amount) {
+        SkillData data = SkillCapabilities.get(player).orElse(null);
+        if (data == null) {
+            return;
+        }
+        CategoryExperience progress = data.getProgress(category);
+        source.sendSuccess(() -> Component.translatable("command.magiciancraft.xp_added",
+                category.getDisplayName(), amount, progress.xp(),
+                ExperienceManager.xpNeeded(progress.level()), progress.level()), true);
     }
 }

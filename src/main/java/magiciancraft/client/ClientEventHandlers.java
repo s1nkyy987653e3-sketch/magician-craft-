@@ -34,11 +34,6 @@ public final class ClientEventHandlers {
     }
 
     @SubscribeEvent
-    public static void loggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-        ClientSkillData.clear();
-    }
-
-    @SubscribeEvent
     public static void loggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientSkillData.clear();
     }

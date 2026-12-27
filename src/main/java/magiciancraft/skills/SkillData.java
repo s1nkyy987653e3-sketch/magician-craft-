@@ -1,7 +1,10 @@
 package magiciancraft.skills;
 
+import magiciancraft.experience.CategoryExperience;
+import magiciancraft.experience.ExperienceCategory;
 import net.minecraft.nbt.CompoundTag;
 
+import java.util.Map;
 import java.util.Set;
 
 /** Persistent player skill state. The server capability is the source of truth. */
@@ -17,6 +20,12 @@ public interface SkillData {
     void spendPoints(int amount);
 
     void addPoints(int amount);
+
+    CategoryExperience getProgress(ExperienceCategory category);
+
+    void setProgress(ExperienceCategory category, CategoryExperience progress);
+
+    Map<ExperienceCategory, CategoryExperience> getAllProgress();
 
     void copyFrom(SkillData other);
 

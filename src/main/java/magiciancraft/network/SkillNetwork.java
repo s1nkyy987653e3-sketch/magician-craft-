@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 
 /** Registers the mod channel during common setup. */
 public final class SkillNetwork {
-    private static final String PROTOCOL_VERSION = "1";
+    private static final String PROTOCOL_VERSION = "2";
     private static SimpleChannel channel;
     private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
 
@@ -64,7 +64,7 @@ public final class SkillNetwork {
     public static void sync(Player player, SkillData data) {
         if (channel != null && player instanceof ServerPlayer serverPlayer) {
             channel.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
-                    new SyncSkillsS2CPacket(data.getUnlockedSkills(), data.getSkillPoints()));
+                    new SyncSkillsS2CPacket(data.getUnlockedSkills(), data.getSkillPoints(), data.getAllProgress()));
         }
     }
 }

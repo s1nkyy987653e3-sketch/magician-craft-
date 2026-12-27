@@ -17,7 +17,7 @@ public final class ClientSkillNetwork {
     }
 
     public static void handleSync(SyncSkillsS2CPacket packet) {
-        ClientSkillData.update(packet.getUnlockedSkills(), packet.getSkillPoints());
+        ClientSkillData.update(packet.getUnlockedSkills(), packet.getSkillPoints(), packet.getExperience());
     }
 
     public static void requestUnlock(String skillId) {
