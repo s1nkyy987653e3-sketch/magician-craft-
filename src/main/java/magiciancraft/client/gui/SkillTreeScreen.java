@@ -77,11 +77,11 @@ public final class SkillTreeScreen extends Screen {
     }
 
     private float toTreeX(double mouseX) {
-        return (float) ((mouseX - width / 2.0D - panX) / zoom);
+        return (float) ((mouseX - width / 2 - panX) / zoom);
     }
 
     private float toTreeY(double mouseY) {
-        return (float) ((mouseY - height / 2.0D - panY) / zoom);
+        return (float) ((mouseY - height / 2 - panY) / zoom);
     }
 
     private static boolean isInside(SkillNodeButton button, float x, float y) {
@@ -107,7 +107,7 @@ public final class SkillTreeScreen extends Screen {
         renderBackground(graphics);
 
         graphics.pose().pushPose();
-        graphics.pose().translate(width / 2.0D + panX, height / 2.0D + panY, 0.0D);
+        graphics.pose().translate(width / 2 + panX, height / 2 + panY, 0.0D);
         graphics.pose().scale(zoom, zoom, 1.0F);
         drawConnections(graphics);
         for (SkillNodeButton button : nodeButtons.values()) {
