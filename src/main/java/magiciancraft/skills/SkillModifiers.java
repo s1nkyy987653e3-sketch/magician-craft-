@@ -1,0 +1,68 @@
+package magiciancraft.skills;
+
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.UUID;
+
+/** Applies only the effects which are implemented by this foundation. */
+public final class SkillModifiers {
+    private static final double SPEED_AMOUNT = 0.02D;
+    private static final double DAMAGE_AMOUNT = 1.0D;
+    private static final double MANA_MAX_AMOUNT = 10.0D;
+    private static final double MANA_REGEN_AMOUNT = 0.25D;
+    public static final float MINING_SPEED_MULTIPLIER = 1.25F;
+
+    private SkillModifiers() {
+    }
+
+    /** Re-applies a deterministic set of modifiers, removing old instances first. */
+    public static void applyAll(Player player, SkillData data) {
+        if (player.level().isClientSide) {
+            return;
+        }
+        Set<String> unlocked = data.getUnlockedSkills();
+        for (SkillNode node : SkillNode.all()) {
+            boolean enabled = unlocked.contains(node.getId());
+            switch (node.getEffect()) {
+                case MANA_MAX -> applyAttribute(player, SkillAttributes.MANA_MAX.get(), node,
+                        MANA_MAX_AMOUNT, enabled);
+                case MANA_REGEN -> applyAttribute(player, SkillAttributes.MANA_REGEN.get(), node,
+                        MANA_REGEN_AMOUNT, enabled);
+                case MOVEMENT_SPEED -> applyAttribute(player, Attributes.MOVEMENT_SPEED, node,
+                        SPEED_AMOUNT, enabled);
+                case ATTACK_DAMAGE -> applyAttribute(player, Attributes.ATTACK_DAMAGE, node,
+                        DAMAGE_AMOUNT, enabled);
+                case MINING_SPEED, NONE -> {
+                    // Mining speed is handled by PlayerEvent.BreakSpeed.
+                }
+            }
+        }
+    }
+
+    private static void applyAttribute(Player player, Attribute attribute, SkillNode node,
+                                       double amount, boolean enabled) {
+        AttributeInstance instance = player.getAttribute(attribute);
+        if (instance == null) {
+            return;
+        }
+        UUID id = modifierId(node);
+        AttributeModifier existing = instance.getModifier(id);
+        if (existing != null) {
+            instance.removeModifier(existing);
+        }
+        if (enabled) {
+            instance.addTransientModifier(new AttributeModifier(
+                    id, "magiciancraft." + node.getId(), amount, AttributeModifier.Operation.ADDITION));
+        }
+    }
+
+    private static UUID modifierId(SkillNode node) {
+        return UUID.nameUUIDFromBytes(("magiciancraft:" + node.getId()).getBytes(StandardCharsets.UTF_8));
+    }
+}

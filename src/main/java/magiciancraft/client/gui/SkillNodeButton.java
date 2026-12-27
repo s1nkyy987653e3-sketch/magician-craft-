@@ -1,0 +1,53 @@
+package magiciancraft.client.gui;
+
+import magiciancraft.skills.SkillNode;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraftforge.client.gui.widget.ExtendedButton;
+
+/** Square skill node with explicit locked, available and unlocked rendering. */
+public final class SkillNodeButton extends ExtendedButton {
+    private final SkillNode node;
+    private final SkillTreeScreen screen;
+
+    public SkillNodeButton(int x, int y, int size, SkillNode node, SkillTreeScreen screen) {
+        super(x, y, size, size, node.getTitle(), button -> screen.requestUnlock(node));
+        this.node = node;
+        this.screen = screen;
+    }
+
+    public SkillNode getNode() {
+        return node;
+    }
+
+    @Override
+    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        if (!visible) {
+            return;
+        }
+        boolean unlocked = screen.isUnlocked(node);
+        boolean available = screen.isAvailable(node);
+        int fillColor;
+        int borderColor;
+        if (unlocked) {
+            fillColor = 0xFF000000 | node.getColor();
+            borderColor = isHoveredOrFocused() ? 0xFFFFFFFF : 0xFF000000 | node.getColor();
+        } else if (available) {
+            fillColor = 0xFF4A4130;
+            long pulse = (System.currentTimeMillis() / 250L) & 1L;
+            borderColor = pulse == 0L ? 0xFFFFFFFF : 0xFFFFD54A;
+        } else {
+            fillColor = 0xFF25262D;
+            borderColor = isHoveredOrFocused() ? 0xFF8A8992 : 0xFF55545C;
+        }
+
+        int x = getX();
+        int y = getY();
+        graphics.fill(x - 2, y - 2, x + width + 2, y + height + 2, 0xFF101015);
+        graphics.fill(x - 1, y - 1, x + width + 1, y + height + 1, borderColor);
+        graphics.fill(x, y, x + width, y + height, fillColor);
+        graphics.fill(x + 2, y + 2, x + width - 2, y + 3, 0x33FFFFFF);
+        graphics.drawCenteredString(Minecraft.getInstance().font, node.getGlyph(),
+                x + width / 2, y + (height - 8) / 2, 0xFFFFFFFF);
+    }
+}

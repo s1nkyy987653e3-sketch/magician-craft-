@@ -1,19 +1,16 @@
 package magiciancraft;
 
+import magiciancraft.skills.SkillAttributes;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
-/**
- * Точка входа мода Magician's Craft (Forge 1.20.1).
- *
- * Сейчас это только каркас, доказывающий, что проект компилируется и грузится.
- * Игровая механика (предметы, блоки, события) будет добавляться позже,
- * когда начнётся разработка.
- */
+/** Entry point for the Magician Craft skill-tree foundation. */
 @Mod(MagicianCraft.MODID)
 public class MagicianCraft {
     public static final String MODID = "magiciancraft";
 
     public MagicianCraft() {
-        // Пока пусто: здесь позже появятся регистрации предметов/блоков/событий.
+        SkillAttributes.register(FMLJavaModLoadingContext.get().getModEventBus());
+        // Gameplay is registered through ModEvents and SkillForgeEvents.
     }
 }
