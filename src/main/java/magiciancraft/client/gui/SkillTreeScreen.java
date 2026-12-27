@@ -111,8 +111,7 @@ public final class SkillTreeScreen extends Screen {
         graphics.pose().scale(zoom, zoom, 1.0F);
         drawConnections(graphics);
         for (SkillNodeButton button : nodeButtons.values()) {
-            // AbstractWidget.render updates hover using these virtual coordinates.
-            button.render(graphics, treeMouseX, treeMouseY, partialTick);
+            button.renderTransformed(graphics, treeMouseX, treeMouseY, partialTick);
         }
         graphics.pose().popPose();
 

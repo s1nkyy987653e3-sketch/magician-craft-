@@ -5,6 +5,7 @@ import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 
 /** Server-authoritative XP curve and level-up rewards. */
@@ -60,7 +61,7 @@ public final class ExperienceManager {
             int finalLevel = data.getProgress(category).level();
             for (int i = 0; i < levelsGained; i++) {
                 int level = finalLevel - levelsGained + i + 1;
-                player.playNotifySound(SoundEvents.PLAYER_LEVELUP, 1.0F, 1.0F);
+                player.playNotifySound(SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 1.0F, 1.0F);
                 player.displayClientMessage(Component.translatable(
                         "message.magiciancraft.level_up", category.getDisplayName(), level), true);
             }

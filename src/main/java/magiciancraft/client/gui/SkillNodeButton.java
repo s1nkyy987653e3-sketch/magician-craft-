@@ -20,6 +20,13 @@ public final class SkillNodeButton extends ExtendedButton {
         return node;
     }
 
+    /** Renders in virtual tree coordinates without losing fractional mouse precision. */
+    public void renderTransformed(GuiGraphics graphics, float mouseX, float mouseY, float partialTick) {
+        this.isHovered = mouseX >= getX() && mouseX < getX() + width
+                && mouseY >= getY() && mouseY < getY() + height;
+        renderWidget(graphics, Math.round(mouseX), Math.round(mouseY), partialTick);
+    }
+
     @Override
     public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         if (!visible) {
