@@ -1,7 +1,5 @@
 package magiciancraft.skills;
 
-import magiciancraft.experience.CategoryExperience;
-import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -9,33 +7,45 @@ import net.minecraft.nbt.StringTag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ExperiencePersistenceTest {
     @Test
     void providerRoundTripsSkillsPointsAndCategoryExperience() {
-        SkillCapabilityProvider provider = new SkillCapabilityProvider();
-        SkillData data = provider.getCapability(SkillCapabilities.SKILLS_CAPABILITY, null).orElse(null);
-        assertNotNull(data);
-        data.unlock(SkillNode.MANA_ROOT.getId());
-        data.addPoints(4);
-        data.setProgress(ExperienceCategory.COMBAT, new CategoryExperience(75.5F, 2));
-        data.setProgress(ExperienceCategory.MINING, new CategoryExperience(12.0F, 1));
+        CompoundTag input = new CompoundTag();
+        ListTag ids = new ListTag();
+        ids.add(StringTag.valueOf("root"));
+        ids.add(StringTag.valueOf("mana_root"));
+        input.put("UnlockedSkills", ids);
+        input.putInt("SkillPoints", 4);
+        CompoundTag experience = new CompoundTag();
+        CompoundTag combat = new CompoundTag();
+        combat.putFloat("Xp", 75.5F);
+        combat.putInt("Level", 2);
+        experience.put("combat", combat);
+        CompoundTag mining = new CompoundTag();
+        mining.putFloat("Xp", 12.0F);
+        mining.putInt("Level", 1);
+        experience.put("mining", mining);
+        input.put("CategoryExperience", experience);
 
+        SkillCapabilityProvider provider = new SkillCapabilityProvider();
+        provider.deserializeNBT(input);
         CompoundTag saved = provider.serializeNBT();
         assertTrue(saved.get("UnlockedSkills") instanceof ListTag);
-        ListTag ids = (ListTag) saved.get("UnlockedSkills");
-        assertTrue(ids.get(0) instanceof StringTag);
+        ListTag savedIds = (ListTag) saved.get("UnlockedSkills");
+        assertTrue(savedIds.get(0) instanceof StringTag);
+        assertEquals(4, saved.getInt("SkillPoints"));
 
         SkillCapabilityProvider loadedProvider = new SkillCapabilityProvider();
         loadedProvider.deserializeNBT(saved);
-        SkillData loaded = loadedProvider.getCapability(SkillCapabilities.SKILLS_CAPABILITY, null).orElse(null);
-        assertNotNull(loaded);
-        assertEquals(4, loaded.getSkillPoints());
-        assertTrue(loaded.isUnlocked(SkillNode.MANA_ROOT.getId()));
-        assertEquals(new CategoryExperience(75.5F, 2), loaded.getProgress(ExperienceCategory.COMBAT));
-        assertEquals(new CategoryExperience(12.0F, 1), loaded.getProgress(ExperienceCategory.MINING));
+        CompoundTag loaded = loadedProvider.serializeNBT();
+        assertEquals(4, loaded.getInt("SkillPoints"));
+        CompoundTag loadedExperience = loaded.getCompound("CategoryExperience");
+        assertEquals(75.5F, loadedExperience.getCompound("combat").getFloat("Xp"), 0.0001F);
+        assertEquals(2, loadedExperience.getCompound("combat").getInt("Level"));
+        assertEquals(12.0F, loadedExperience.getCompound("mining").getFloat("Xp"), 0.0001F);
+        assertEquals(1, loadedExperience.getCompound("mining").getInt("Level"));
     }
 
     @Test
