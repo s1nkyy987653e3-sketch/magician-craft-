@@ -1,9 +1,6 @@
 package magiciancraft.network;
 
-import magiciancraft.client.network.ClientSkillNetwork;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
 
 import java.util.Collection;
@@ -52,9 +49,8 @@ public final class SyncSkillsS2CPacket {
         return new SyncSkillsS2CPacket(unlocked, points);
     }
 
-    /** Called on the client main thread; the client class is loaded only on Dist.CLIENT. */
+    /** Called on the client main thread; the registered handler is client-only. */
     public static void handle(SyncSkillsS2CPacket packet, Supplier<NetworkEvent.Context> context) {
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                () -> () -> ClientSkillNetwork.handleSync(packet.unlockedSkills, packet.skillPoints));
+        SkillNetwork.handleClientSync(packet);
     }
 }

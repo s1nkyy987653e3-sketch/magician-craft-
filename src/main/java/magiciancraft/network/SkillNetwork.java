@@ -10,10 +10,14 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
+import java.util.Objects;
+import java.util.function.Consumer;
+
 /** Registers the mod channel during common setup. */
 public final class SkillNetwork {
     private static final String PROTOCOL_VERSION = "1";
     private static SimpleChannel channel;
+    private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
 
     private SkillNetwork() {
     }
@@ -46,6 +50,15 @@ public final class SkillNetwork {
             throw new IllegalStateException("Skill network has not been registered");
         }
         return channel;
+    }
+
+    /** Installed by the client-only setup; dedicated servers keep the no-op default. */
+    public static void setClientSyncHandler(Consumer<SyncSkillsS2CPacket> handler) {
+        clientSyncHandler = Objects.requireNonNull(handler, "handler");
+    }
+
+    public static void handleClientSync(SyncSkillsS2CPacket packet) {
+        clientSyncHandler.accept(packet);
     }
 
     public static void sync(Player player, SkillData data) {
