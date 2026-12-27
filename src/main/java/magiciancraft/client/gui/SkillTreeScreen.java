@@ -24,6 +24,8 @@ import java.util.Set;
 /** Client-only skill tree screen with pan, zoom and category XP indicators. */
 public final class SkillTreeScreen extends Screen {
     private static final int NODE_SIZE = 24;
+    private static final int MIN_CELL_SIZE = 30;
+    private static final int MAX_CELL_SIZE = 42;
     private static final float PAN_SPEED = 4.0F;
     private static final float MIN_ZOOM = 0.5F;
     private static final float MAX_ZOOM = 2.0F;
@@ -60,7 +62,10 @@ public final class SkillTreeScreen extends Screen {
         int rows = Math.max(1, maxY - minY + 1);
         int availableWidth = Math.max(1, width - 48);
         int availableHeight = Math.max(1, height - 120);
-        cellSize = Math.max(14, Math.min(40, Math.min(availableWidth / columns, availableHeight / rows)));
+        // Keep buttons from colliding on the wider organic layout. Smaller screens
+        // intentionally use the existing WASD pan instead of shrinking nodes away.
+        cellSize = Math.max(MIN_CELL_SIZE,
+                Math.min(MAX_CELL_SIZE, Math.min(availableWidth / columns, availableHeight / rows)));
         // Centre the complete expanded grid in virtual tree space, independently of pan/zoom.
         layoutCenterX = -((minX + maxX) / 2.0F) * cellSize;
         layoutCenterY = -((minY + maxY) / 2.0F) * cellSize;
@@ -146,13 +151,55 @@ public final class SkillTreeScreen extends Screen {
                 continue;
             }
             int color = isUnlocked(node) ? 0xFFD8B44A : 0xFF55545C;
-            drawLine(graphics,
+            drawCurvedConnection(graphics,
                     parentButton.getX() + parentButton.getWidth() / 2,
                     parentButton.getY() + parentButton.getHeight() / 2,
                     childButton.getX() + childButton.getWidth() / 2,
                     childButton.getY() + childButton.getHeight() / 2,
-                    color);
+                    connectionBend(node), color);
         }
+    }
+
+    /** A quadratic arc keeps each parent-child connection on the organic branch. */
+    private static void drawCurvedConnection(GuiGraphics graphics, int x1, int y1, int x2, int y2,
+                                             float bend, int color) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        double distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance < 1.0D) {
+            drawLine(graphics, x1, y1, x2, y2, color);
+            return;
+        }
+        double curve = Math.min(36.0D, distance * 0.22D) * bend;
+        double controlX = (x1 + x2) / 2.0D - dy / distance * curve;
+        double controlY = (y1 + y2) / 2.0D + dx / distance * curve;
+        int segments = Math.max(8, (int) (distance / 4.0D));
+        int previousX = x1;
+        int previousY = y1;
+        for (int step = 1; step <= segments; step++) {
+            double t = (double) step / segments;
+            double inverse = 1.0D - t;
+            int nextX = (int) Math.round(inverse * inverse * x1
+                    + 2.0D * inverse * t * controlX + t * t * x2);
+            int nextY = (int) Math.round(inverse * inverse * y1
+                    + 2.0D * inverse * t * controlY + t * t * y2);
+            drawLine(graphics, previousX, previousY, nextX, nextY, color);
+            previousX = nextX;
+            previousY = nextY;
+        }
+    }
+
+    private static float connectionBend(SkillNode node) {
+        String id = node.getId();
+        if (id.contains("mana_max") || id.contains("combat_fist")
+                || id.contains("combat_slam") || id.contains("char_speed")) {
+            return -1.0F;
+        }
+        if (id.contains("mana_regen") || id.contains("combat_levitation")
+                || id.contains("combat_incineration") || id.contains("mining")) {
+            return 1.0F;
+        }
+        return (node.getGridX() + node.getGridY()) % 2 == 0 ? 1.0F : -1.0F;
     }
 
     /** Bresenham line made from small filled rectangles, avoiding texture dependencies. */
@@ -241,6 +288,10 @@ public final class SkillTreeScreen extends Screen {
             SkillNode node = button.getNode();
             List<Component> lines = new ArrayList<>();
             lines.add(node.getTitle());
+            if (node.getTier() > 0) {
+                lines.add(Component.translatable("skill.magiciancraft.tier", node.getTier())
+                        .withStyle(ChatFormatting.AQUA));
+            }
             for (String line : wrap(node.getDescription().getString(), 220)) {
                 lines.add(Component.literal(line));
             }
@@ -295,7 +346,12 @@ public final class SkillTreeScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        float treeX = toTreeX(mouseX);
+        float treeY = toTreeY(mouseY);
         zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + (float) (delta * 0.1D)));
+        // Keep the point under the cursor fixed while zooming, including at the limits.
+        panX = (float) (mouseX - width / 2 - treeX * zoom);
+        panY = (float) (mouseY - height / 2 - treeY * zoom);
         return true;
     }
 

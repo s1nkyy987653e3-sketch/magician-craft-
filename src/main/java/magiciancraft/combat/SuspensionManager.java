@@ -13,21 +13,24 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Server-side levitation/suffocation effects and their cleanup lifecycle. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class SuspensionManager {
     private static final int TICKS_PER_SECOND = 20;
     private static final float TICK_MANA_COST = 2.0F;
-    private static final Map<UUID, Suspension> ACTIVE = new HashMap<>();
+    private static final Map<UUID, Suspension> ACTIVE = new ConcurrentHashMap<>();
 
     private SuspensionManager() {
     }
@@ -44,15 +47,18 @@ public final class SuspensionManager {
             return false;
         }
 
-        // Restore any previous mod effect before capturing the original state
-        // of the target, so refreshing never makes the mod effect look original.
-        cancel(target);
+        UUID id = target.getUUID();
+        Suspension previous = ACTIVE.remove(id);
+        if (previous != null) {
+            // The new ability owns the engagement state; only restore the old effect here.
+            releaseEffect(previous);
+        }
         MobEffectInstance current = target.getEffect(MobEffects.LEVITATION);
         MobEffectInstance original = current == null ? null : new MobEffectInstance(current);
         int durationTicks = Math.max(1, durationSeconds) * TICKS_PER_SECOND;
         Suspension suspension = new Suspension(owner, target, level, durationTicks,
                 Math.max(0.0F, damagePerSecond), original);
-        ACTIVE.put(target.getUUID(), suspension);
+        ACTIVE.put(id, suspension);
 
         target.removeEffect(MobEffects.LEVITATION);
         target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, durationTicks, 0,
@@ -73,8 +79,8 @@ public final class SuspensionManager {
                 continue;
             }
             if (!isValid(suspension)) {
-                release(suspension);
-                ACTIVE.remove(id);
+                finish(suspension);
+                ACTIVE.remove(id, suspension);
                 continue;
             }
 
@@ -87,8 +93,8 @@ public final class SuspensionManager {
                 suspension.ticksUntilDamage = TICKS_PER_SECOND;
                 SkillData ownerData = SkillCapabilities.get(suspension.owner).orElse(null);
                 if (ownerData == null || !ManaManager.tryConsume(suspension.owner, ownerData, TICK_MANA_COST)) {
-                    release(suspension);
-                    ACTIVE.remove(id);
+                    finish(suspension);
+                    ACTIVE.remove(id, suspension);
                     continue;
                 }
                 DamageSource source = suspension.level.damageSources().playerAttack(suspension.owner);
@@ -100,25 +106,56 @@ public final class SuspensionManager {
                 }
             }
             if (suspension.remainingTicks <= 0) {
-                release(suspension);
-                ACTIVE.remove(id);
+                finish(suspension);
+                ACTIVE.remove(id, suspension);
             }
         }
     }
 
     @SubscribeEvent
     public static void entityDied(LivingDeathEvent event) {
-        cancel(event.getEntity());
+        LivingEntity target = event.getEntity();
+        cancel(target);
+        CombatEngagementManager.clear(target);
     }
 
-    /** Cancels an effect immediately and restores the original effect of the target. */
+    @SubscribeEvent
+    public static void entityLeftLevel(EntityLeaveLevelEvent event) {
+        if (event.getEntity() instanceof LivingEntity target) {
+            cancel(target);
+            CombatEngagementManager.clear(target);
+        }
+    }
+
+    @SubscribeEvent
+    public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer owner)) {
+            return;
+        }
+        for (Suspension suspension : List.copyOf(ACTIVE.values())) {
+            if (suspension.owner.getUUID().equals(owner.getUUID())
+                    && ACTIVE.remove(suspension.target.getUUID(), suspension)) {
+                finish(suspension);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void serverStopped(ServerStoppedEvent event) {
+        for (Suspension suspension : ACTIVE.values()) {
+            releaseEffect(suspension);
+        }
+        ACTIVE.clear();
+    }
+
+    /** Cancels an effect immediately and ends its engagement window. */
     public static void cancel(LivingEntity target) {
         if (target == null) {
             return;
         }
         Suspension suspension = ACTIVE.remove(target.getUUID());
         if (suspension != null) {
-            release(suspension);
+            finish(suspension);
         }
     }
 
@@ -134,7 +171,17 @@ public final class SuspensionManager {
         return data != null && data.isManaActive() && data.getCurrentMana() > 0.0F;
     }
 
-    private static void release(Suspension suspension) {
+    private static void finish(Suspension suspension) {
+        releaseEffect(suspension);
+        LivingEntity target = suspension.target;
+        if (target.isAlive() && !target.isRemoved()) {
+            CombatEngagementManager.endAbility(target, suspension.owner.getUUID());
+        } else {
+            CombatEngagementManager.clear(target);
+        }
+    }
+
+    private static void releaseEffect(Suspension suspension) {
         LivingEntity target = suspension.target;
         if (!target.isAlive() || target.isRemoved()) {
             return;

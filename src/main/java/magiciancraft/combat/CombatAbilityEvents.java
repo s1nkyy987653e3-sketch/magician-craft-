@@ -13,51 +13,107 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.HashSet;
+import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
-/** Server-side, mana-gated combat upgrades and critical ability branches. */
+/** Server-side engagement rules, mana-gated combat upgrades, and magic abilities. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class CombatAbilityEvents {
-    private static final int MAX_TIER = 5;
+    private static final int MAX_TIER = CombatProcChances.MAX_TIER;
     private static final float[] FIST_BONUS = {0.0F, 3.0F, 6.0F, 9.0F, 12.0F, 15.0F};
     private static final int[] LEVITATION_DURATION = {0, 1, 3, 5, 7, 10};
     private static final float[] LEVITATION_DAMAGE = {0.0F, 1.0F, 3.0F, 5.0F, 7.0F, 10.0F};
-    private static final float[] LEVITATION_CHANCE = {0.0F, 0.20F, 0.25F, 0.30F, 0.35F, 0.40F};
-    private static final float[] SLAM_CHANCE = {0.0F, 0.20F, 0.35F, 0.50F, 0.70F, 0.90F};
-    private static final float[] INCINERATION_CHANCE = {0.0F, 0.02F, 0.10F, 0.30F, 0.60F, 0.90F};
 
-    /* Prevents ability-caused hurt events from recursively triggering abilities. */
-    private static final Set<UUID> PROCESSING = new HashSet<>();
+    /* Ability damage must pass through the invulnerability checks without recursing. */
+    private static final Set<UUID> PROCESSING = ConcurrentHashMap.newKeySet();
 
     private CombatAbilityEvents() {
+    }
+
+    /** Prevents a new player attack from starting while the target is in an ability. */
+    @SubscribeEvent(priority = EventPriority.HIGH, receiveCanceled = true)
+    public static void attackEntity(AttackEntityEvent event) {
+        if (!event.isCanceled() && event.getTarget() instanceof LivingEntity target
+                && CombatEngagementManager.isInAbility(target)) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Covers direct damage calls which do not pass through AttackEntityEvent. */
+    @SubscribeEvent(priority = EventPriority.HIGH, receiveCanceled = true)
+    public static void livingAttack(LivingAttackEvent event) {
+        if (event.isCanceled() || !(event.getSource().getEntity() instanceof Player player)
+                || isProcessing(player)) {
+            return;
+        }
+        if (CombatEngagementManager.isInAbility(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Best-effort collision prevention through the Forge knockback hook. */
+    @SubscribeEvent
+    public static void livingKnockBack(LivingKnockBackEvent event) {
+        if (CombatEngagementManager.isInAbility(event.getEntity())) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH, receiveCanceled = true)
     public static void livingHurt(LivingHurtEvent event) {
         LivingEntity target = event.getEntity();
         if (event.isCanceled() || !target.isAlive()
-                || !(event.getSource().getEntity() instanceof ServerPlayer player)
-                || !isMeleeHit(event, player) || PROCESSING.contains(player.getUUID())) {
+                || !(event.getSource().getEntity() instanceof Player player) || isProcessing(player)) {
+            return;
+        }
+        if (CombatEngagementManager.isInAbility(target)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (!(player instanceof ServerPlayer serverPlayer) || !isMeleeHit(event, serverPlayer)) {
+            return;
+        }
+        handleMeleeHit(event, serverPlayer, target);
+    }
+
+    private static void handleMeleeHit(LivingHurtEvent event, ServerPlayer player, LivingEntity target) {
+        CombatEngagementManager.State state = CombatEngagementManager.getState(target);
+        if (state == CombatEngagementManager.State.IN_ABILITY) {
+            event.setCanceled(true);
             return;
         }
         SkillData data = SkillCapabilities.get(player).orElse(null);
-        if (data == null || !data.isManaActive()) {
-            return;
-        }
-
         PROCESSING.add(player.getUUID());
         try {
-            applyFistBonus(event, player, data);
-            if (target.isAlive()) {
-                applyAbilities(player, target, data);
+            if (state == CombatEngagementManager.State.NEUTRAL) {
+                if (data != null && data.isManaActive() && data.getCurrentMana() > 0.0F
+                        && tryRollAbility(player, target, data)) {
+                    // The magic replaces the regular hit and starts the invulnerability window.
+                    event.setCanceled(true);
+                    return;
+                }
+                if (!CombatEngagementManager.lockMelee(target)
+                        && CombatEngagementManager.isInAbility(target)) {
+                    event.setCanceled(true);
+                    return;
+                }
+            }
+
+            // Fist mastery is a passive melee enhancement, not one of the three proc abilities.
+            if (data != null && data.isManaActive()) {
+                applyFistBonus(event, player, data);
             }
         } finally {
             PROCESSING.remove(player.getUUID());
@@ -67,6 +123,60 @@ public final class CombatAbilityEvents {
     private static boolean isMeleeHit(LivingHurtEvent event, ServerPlayer player) {
         DamageSource source = event.getSource();
         return source.getDirectEntity() == player || source.is(DamageTypes.PLAYER_ATTACK);
+    }
+
+    private static boolean tryRollAbility(ServerPlayer player, LivingEntity target, SkillData data) {
+        int levitationTier = SkillTiers.highestTier(data, "combat_levitation", MAX_TIER);
+        int slamTier = SkillTiers.highestTier(data, "combat_slam", MAX_TIER);
+        int incinerationTier = SkillTiers.highestTier(data, "combat_incineration", MAX_TIER);
+        EnumSet<CombatAbilityCycle.Ability> eligible = EnumSet.noneOf(CombatAbilityCycle.Ability.class);
+        if (levitationTier > 0 && !SuspensionManager.isBlacklisted(target)) {
+            eligible.add(CombatAbilityCycle.Ability.LEVITATION);
+        }
+        if (slamTier > 0) {
+            eligible.add(CombatAbilityCycle.Ability.SLAM);
+        }
+        if (incinerationTier > 0) {
+            eligible.add(CombatAbilityCycle.Ability.INCINERATION);
+        }
+
+        CombatAbilityCycle.Ability selected = CombatAbilityCycle.select(data.getCritCycle(), eligible);
+        if (selected == null) {
+            return false;
+        }
+        int tier = switch (selected) {
+            case LEVITATION -> levitationTier;
+            case SLAM -> slamTier;
+            case INCINERATION -> incinerationTier;
+        };
+        float chance = CombatProcChances.chance(tier);
+        if (chance <= 0.0F || player.getRandom().nextFloat() >= chance) {
+            return false;
+        }
+        return triggerAbility(player, target, data, selected, tier);
+    }
+
+    private static boolean triggerAbility(ServerPlayer player, LivingEntity target, SkillData data,
+                                          CombatAbilityCycle.Ability selected, int tier) {
+        int durationTicks = switch (selected) {
+            case LEVITATION -> LEVITATION_DURATION[tier] * 20;
+            case SLAM, INCINERATION -> 1;
+        };
+        if (!CombatEngagementManager.beginAbility(target, player.getUUID(), durationTicks)) {
+            return false;
+        }
+
+        boolean applied = switch (selected) {
+            case LEVITATION -> tryLevitation(player, target, data, tier);
+            case SLAM -> trySlam(player, target, data, tier);
+            case INCINERATION -> tryIncineration(player, target, data, tier);
+        };
+        if (!applied) {
+            CombatEngagementManager.failAbility(target, player.getUUID());
+            return false;
+        }
+        data.setCritCycle(CombatAbilityCycle.next(selected));
+        return true;
     }
 
     private static void applyFistBonus(LivingHurtEvent event, ServerPlayer player, SkillData data) {
@@ -79,45 +189,6 @@ public final class CombatAbilityEvents {
         }
         // The bonus itself is capped at 15 HP (7.5 hearts) at tier five.
         event.setAmount(event.getAmount() + FIST_BONUS[tier]);
-    }
-
-    private static void applyAbilities(ServerPlayer player, LivingEntity target, SkillData data) {
-        int levitationTier = SkillTiers.highestTier(data, "combat_levitation", MAX_TIER);
-        int slamTier = SkillTiers.highestTier(data, "combat_slam", MAX_TIER);
-        int incinerationTier = SkillTiers.highestTier(data, "combat_incineration", MAX_TIER);
-        boolean cycleReady = levitationTier > 0 && slamTier == MAX_TIER
-                && incinerationTier == MAX_TIER && !SuspensionManager.isBlacklisted(target);
-
-        if (cycleReady) {
-            int cycle = Math.floorMod(data.getCritCycle(), 3);
-            boolean triggered;
-            if (cycle == 0) {
-                triggered = tryLevitation(player, target, data, levitationTier);
-            } else if (cycle == 1) {
-                triggered = trySlam(player, target, data, slamTier);
-            } else {
-                triggered = tryIncineration(player, target, data, incinerationTier);
-            }
-            if (triggered) {
-                data.setCritCycle((cycle + 1) % 3);
-            }
-            return;
-        }
-
-        if (levitationTier > 0 && !SuspensionManager.isBlacklisted(target)
-                && player.getRandom().nextFloat() < LEVITATION_CHANCE[levitationTier]
-                && tryLevitation(player, target, data, levitationTier)) {
-            return;
-        }
-        if (slamTier > 0
-                && player.getRandom().nextFloat() < SLAM_CHANCE[slamTier]
-                && trySlam(player, target, data, slamTier)) {
-            return;
-        }
-        if (incinerationTier > 0
-                && player.getRandom().nextFloat() < INCINERATION_CHANCE[incinerationTier]) {
-            tryIncineration(player, target, data, incinerationTier);
-        }
     }
 
     private static boolean tryLevitation(ServerPlayer player, LivingEntity target,
@@ -195,9 +266,13 @@ public final class CombatAbilityEvents {
         return true;
     }
 
+    public static boolean isProcessing(Player player) {
+        return player != null && PROCESSING.contains(player.getUUID());
+    }
+
     /** Runs ability damage without recursively starting another ability proc. */
     public static void runWithoutProcs(ServerPlayer player, Runnable action) {
-        boolean alreadyProcessing = PROCESSING.contains(player.getUUID());
+        boolean alreadyProcessing = isProcessing(player);
         PROCESSING.add(player.getUUID());
         try {
             action.run();

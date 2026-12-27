@@ -53,6 +53,16 @@ class SkillTreeTest {
     }
 
     @Test
+    void organicLayoutHasUniquePositionsAndTierMetadata() {
+        Set<String> positions = new HashSet<>();
+        for (SkillNode node : SkillNode.all()) {
+            assertTrue(positions.add(node.getGridX() + "," + node.getGridY()), node.getId());
+        }
+        assertEquals(5, SkillNode.COMBAT_LEVITATION_5.getTier());
+        assertEquals(0, SkillNode.COMBAT_ROOT.getTier());
+    }
+
+    @Test
     void cloneCopyDoesNotAliasMutableState() {
         SkillDataImpl original = new SkillDataImpl();
         original.addPoints(3);

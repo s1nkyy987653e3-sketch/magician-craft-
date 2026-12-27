@@ -17,53 +17,53 @@ public enum SkillNode {
 
     MANA_ROOT("mana_root", "root", SkillCategory.MANA, 0, -1, 0xE3C34A, 0, false, Effect.NONE),
     MANA_MAX_1("mana_max_1", "mana_root", SkillCategory.MANA, -2, -2, 0x8E3B46, 1, false, Effect.MANA_MAX),
-    MANA_MAX_2("mana_max_2", "mana_max_1", SkillCategory.MANA, -2, -3, 0x8E3B46, 1, false, Effect.MANA_MAX),
-    MANA_MAX_3("mana_max_3", "mana_max_2", SkillCategory.MANA, -2, -4, 0x8E3B46, 1, false, Effect.MANA_MAX),
+    MANA_MAX_2("mana_max_2", "mana_max_1", SkillCategory.MANA, -3, -3, 0x8E3B46, 1, false, Effect.MANA_MAX),
+    MANA_MAX_3("mana_max_3", "mana_max_2", SkillCategory.MANA, -3, -4, 0x8E3B46, 1, false, Effect.MANA_MAX),
     MANA_MAX_4("mana_max_4", "mana_max_3", SkillCategory.MANA, -2, -5, 0x8E3B46, 1, false, Effect.MANA_MAX),
-    MANA_MAX_5("mana_max_5", "mana_max_4", SkillCategory.MANA, -2, -6, 0x8E3B46, 1, false, Effect.MANA_MAX),
+    MANA_MAX_5("mana_max_5", "mana_max_4", SkillCategory.MANA, -1, -6, 0x8E3B46, 1, false, Effect.MANA_MAX),
     MANA_REGEN_1("mana_regen_1", "mana_root", SkillCategory.MANA, 2, -2, 0x8E3B46, 1, false, Effect.MANA_REGEN),
-    MANA_REGEN_2("mana_regen_2", "mana_regen_1", SkillCategory.MANA, 2, -3, 0x8E3B46, 1, false, Effect.MANA_REGEN),
-    MANA_REGEN_3("mana_regen_3", "mana_regen_2", SkillCategory.MANA, 2, -4, 0x8E3B46, 1, false, Effect.MANA_REGEN),
+    MANA_REGEN_2("mana_regen_2", "mana_regen_1", SkillCategory.MANA, 3, -3, 0x8E3B46, 1, false, Effect.MANA_REGEN),
+    MANA_REGEN_3("mana_regen_3", "mana_regen_2", SkillCategory.MANA, 3, -4, 0x8E3B46, 1, false, Effect.MANA_REGEN),
     MANA_REGEN_4("mana_regen_4", "mana_regen_3", SkillCategory.MANA, 2, -5, 0x8E3B46, 1, false, Effect.MANA_REGEN),
-    MANA_REGEN_5("mana_regen_5", "mana_regen_4", SkillCategory.MANA, 2, -6, 0x8E3B46, 1, false, Effect.MANA_REGEN),
+    MANA_REGEN_5("mana_regen_5", "mana_regen_4", SkillCategory.MANA, 1, -6, 0x8E3B46, 1, false, Effect.MANA_REGEN),
 
     CHAR_ROOT("char_root", "root", SkillCategory.CHARACTER, 0, 2, 0xE3C34A, 0, false, Effect.NONE),
     CHAR_SPEED("char_speed", "char_root", SkillCategory.CHARACTER, -2, 3, 0x8E3B46, 1, false, Effect.MOVEMENT_SPEED),
-    CHAR_JUMP("char_jump", "char_root", SkillCategory.CHARACTER, 0, 3, 0x8E3B46, 1, false, Effect.NONE),
-    CHAR_ABILITIES_1("char_abilities_1", "char_root", SkillCategory.CHARACTER, 2, 3, 0x8E3B46, 1, false, Effect.NONE),
+    CHAR_JUMP("char_jump", "char_root", SkillCategory.CHARACTER, 0, 4, 0x8E3B46, 1, false, Effect.NONE),
+    CHAR_ABILITIES_1("char_abilities_1", "char_root", SkillCategory.CHARACTER, 2, 4, 0x8E3B46, 1, false, Effect.NONE),
 
-    COMBAT_ROOT("combat_root", "root", SkillCategory.COMBAT, -3, 0, 0xE3C34A, 0, false, Effect.NONE),
-    COMBAT_DAMAGE("combat_damage", "combat_root", SkillCategory.COMBAT, -4, -1, 0x8E3B46, 1, false, Effect.ATTACK_DAMAGE),
-    COMBAT_ABILITIES_1("combat_abilities_1", "combat_root", SkillCategory.COMBAT, -4, 0, 0x8E3B46, 1, false, Effect.NONE),
+    COMBAT_ROOT("combat_root", "root", SkillCategory.COMBAT, -2, 0, 0xE3C34A, 0, false, Effect.NONE),
+    COMBAT_DAMAGE("combat_damage", "combat_root", SkillCategory.COMBAT, -3, -1, 0x8E3B46, 1, false, Effect.ATTACK_DAMAGE),
+    COMBAT_ABILITIES_1("combat_abilities_1", "combat_root", SkillCategory.COMBAT, -2, 1, 0x8E3B46, 1, false, Effect.NONE),
 
-    COMBAT_FIST_1("combat_fist_1", "combat_damage", SkillCategory.COMBAT, -5, -1, 0xD95555, 1, false, Effect.FIST_DAMAGE),
-    COMBAT_FIST_2("combat_fist_2", "combat_fist_1", SkillCategory.COMBAT, -5, -2, 0xD95555, 1, false, Effect.FIST_DAMAGE),
-    COMBAT_FIST_3("combat_fist_3", "combat_fist_2", SkillCategory.COMBAT, -5, -3, 0xD95555, 1, false, Effect.FIST_DAMAGE),
-    COMBAT_FIST_4("combat_fist_4", "combat_fist_3", SkillCategory.COMBAT, -5, -4, 0xD95555, 1, false, Effect.FIST_DAMAGE),
-    COMBAT_FIST_5("combat_fist_5", "combat_fist_4", SkillCategory.COMBAT, -5, -5, 0xD95555, 1, false, Effect.FIST_DAMAGE),
+    COMBAT_FIST_1("combat_fist_1", "combat_damage", SkillCategory.COMBAT, -3, 1, 0xD95555, 1, false, Effect.FIST_DAMAGE),
+    COMBAT_FIST_2("combat_fist_2", "combat_fist_1", SkillCategory.COMBAT, -4, 2, 0xD95555, 1, false, Effect.FIST_DAMAGE),
+    COMBAT_FIST_3("combat_fist_3", "combat_fist_2", SkillCategory.COMBAT, -5, 3, 0xD95555, 1, false, Effect.FIST_DAMAGE),
+    COMBAT_FIST_4("combat_fist_4", "combat_fist_3", SkillCategory.COMBAT, -6, 4, 0xD95555, 1, false, Effect.FIST_DAMAGE),
+    COMBAT_FIST_5("combat_fist_5", "combat_fist_4", SkillCategory.COMBAT, -7, 4, 0xD95555, 1, false, Effect.FIST_DAMAGE),
 
-    COMBAT_LEVITATION_1("combat_levitation_1", "combat_abilities_1", SkillCategory.COMBAT, -3, -1, 0x62B5E5, 1, false, Effect.LEVITATION),
-    COMBAT_LEVITATION_2("combat_levitation_2", "combat_levitation_1", SkillCategory.COMBAT, -3, -2, 0x62B5E5, 1, false, Effect.LEVITATION),
-    COMBAT_LEVITATION_3("combat_levitation_3", "combat_levitation_2", SkillCategory.COMBAT, -3, -3, 0x62B5E5, 1, false, Effect.LEVITATION),
-    COMBAT_LEVITATION_4("combat_levitation_4", "combat_levitation_3", SkillCategory.COMBAT, -3, -4, 0x62B5E5, 1, false, Effect.LEVITATION),
-    COMBAT_LEVITATION_5("combat_levitation_5", "combat_levitation_4", SkillCategory.COMBAT, -3, -5, 0x62B5E5, 1, false, Effect.LEVITATION),
+    COMBAT_LEVITATION_1("combat_levitation_1", "combat_abilities_1", SkillCategory.COMBAT, -3, 0, 0x62B5E5, 1, false, Effect.LEVITATION),
+    COMBAT_LEVITATION_2("combat_levitation_2", "combat_levitation_1", SkillCategory.COMBAT, -4, -1, 0x62B5E5, 1, false, Effect.LEVITATION),
+    COMBAT_LEVITATION_3("combat_levitation_3", "combat_levitation_2", SkillCategory.COMBAT, -5, -2, 0x62B5E5, 1, false, Effect.LEVITATION),
+    COMBAT_LEVITATION_4("combat_levitation_4", "combat_levitation_3", SkillCategory.COMBAT, -6, -2, 0x62B5E5, 1, false, Effect.LEVITATION),
+    COMBAT_LEVITATION_5("combat_levitation_5", "combat_levitation_4", SkillCategory.COMBAT, -7, -3, 0x62B5E5, 1, false, Effect.LEVITATION),
 
-    COMBAT_SLAM_1("combat_slam_1", "combat_abilities_1", SkillCategory.COMBAT, -6, -1, 0xE3C34A, 1, false, Effect.SLAM),
-    COMBAT_SLAM_2("combat_slam_2", "combat_slam_1", SkillCategory.COMBAT, -6, -2, 0xE3C34A, 1, false, Effect.SLAM),
-    COMBAT_SLAM_3("combat_slam_3", "combat_slam_2", SkillCategory.COMBAT, -6, -3, 0xE3C34A, 1, false, Effect.SLAM),
-    COMBAT_SLAM_4("combat_slam_4", "combat_slam_3", SkillCategory.COMBAT, -6, -4, 0xE3C34A, 1, false, Effect.SLAM),
-    COMBAT_SLAM_5("combat_slam_5", "combat_slam_4", SkillCategory.COMBAT, -6, -5, 0xE3C34A, 1, false, Effect.SLAM),
+    COMBAT_SLAM_1("combat_slam_1", "combat_abilities_1", SkillCategory.COMBAT, -4, 0, 0xE3C34A, 1, false, Effect.SLAM),
+    COMBAT_SLAM_2("combat_slam_2", "combat_slam_1", SkillCategory.COMBAT, -5, -1, 0xE3C34A, 1, false, Effect.SLAM),
+    COMBAT_SLAM_3("combat_slam_3", "combat_slam_2", SkillCategory.COMBAT, -6, -1, 0xE3C34A, 1, false, Effect.SLAM),
+    COMBAT_SLAM_4("combat_slam_4", "combat_slam_3", SkillCategory.COMBAT, -7, 0, 0xE3C34A, 1, false, Effect.SLAM),
+    COMBAT_SLAM_5("combat_slam_5", "combat_slam_4", SkillCategory.COMBAT, -8, 1, 0xE3C34A, 1, false, Effect.SLAM),
 
-    COMBAT_INCINERATION_1("combat_incineration_1", "combat_abilities_1", SkillCategory.COMBAT, -7, -1, 0x9B59B6, 1, false, Effect.INCINERATION),
-    COMBAT_INCINERATION_2("combat_incineration_2", "combat_incineration_1", SkillCategory.COMBAT, -7, -2, 0x9B59B6, 1, false, Effect.INCINERATION),
-    COMBAT_INCINERATION_3("combat_incineration_3", "combat_incineration_2", SkillCategory.COMBAT, -7, -3, 0x9B59B6, 1, false, Effect.INCINERATION),
-    COMBAT_INCINERATION_4("combat_incineration_4", "combat_incineration_3", SkillCategory.COMBAT, -7, -4, 0x9B59B6, 1, false, Effect.INCINERATION),
-    COMBAT_INCINERATION_5("combat_incineration_5", "combat_incineration_4", SkillCategory.COMBAT, -7, -5, 0x9B59B6, 1, false, Effect.INCINERATION),
+    COMBAT_INCINERATION_1("combat_incineration_1", "combat_abilities_1", SkillCategory.COMBAT, -5, 1, 0x9B59B6, 1, false, Effect.INCINERATION),
+    COMBAT_INCINERATION_2("combat_incineration_2", "combat_incineration_1", SkillCategory.COMBAT, -6, 2, 0x9B59B6, 1, false, Effect.INCINERATION),
+    COMBAT_INCINERATION_3("combat_incineration_3", "combat_incineration_2", SkillCategory.COMBAT, -7, 2, 0x9B59B6, 1, false, Effect.INCINERATION),
+    COMBAT_INCINERATION_4("combat_incineration_4", "combat_incineration_3", SkillCategory.COMBAT, -8, 3, 0x9B59B6, 1, false, Effect.INCINERATION),
+    COMBAT_INCINERATION_5("combat_incineration_5", "combat_incineration_4", SkillCategory.COMBAT, -9, 4, 0x9B59B6, 1, false, Effect.INCINERATION),
 
-    MINING_ROOT("mining_root", "root", SkillCategory.MINING, 3, 0, 0xE3C34A, 0, false, Effect.NONE),
-    MINING_SPEED("mining_speed", "mining_root", SkillCategory.MINING, 4, -1, 0x8E3B46, 1, false, Effect.MINING_SPEED),
-    MINING_ABILITIES_1("mining_abilities_1", "mining_root", SkillCategory.MINING, 4, 0, 0x8E3B46, 1, false, Effect.NONE),
-    MINING_HARDNESS_1("mining_hardness_1", "mining_root", SkillCategory.MINING, 4, 1, 0x8E3B46, 1, false, Effect.NONE);
+    MINING_ROOT("mining_root", "root", SkillCategory.MINING, 2, 0, 0xE3C34A, 0, false, Effect.NONE),
+    MINING_SPEED("mining_speed", "mining_root", SkillCategory.MINING, 3, -1, 0x8E3B46, 1, false, Effect.MINING_SPEED),
+    MINING_ABILITIES_1("mining_abilities_1", "mining_root", SkillCategory.MINING, 3, 1, 0x8E3B46, 1, false, Effect.NONE),
+    MINING_HARDNESS_1("mining_hardness_1", "mining_root", SkillCategory.MINING, 4, 2, 0x8E3B46, 1, false, Effect.NONE);
 
     /** Effects which need a server-side implementation. Other effects are intentional stubs. */
     public enum Effect {
@@ -149,6 +149,19 @@ public enum SkillNode {
         return cost;
     }
 
+    /** Returns the numeric upgrade tier, or zero for a non-tier node. */
+    public int getTier() {
+        String[] parts = id.split("_");
+        if (parts.length == 0) {
+            return 0;
+        }
+        String last = parts[parts.length - 1];
+        if (!last.matches("[1-5]")) {
+            return 0;
+        }
+        return Integer.parseInt(last);
+    }
+
     public boolean isAutoUnlocked() {
         return autoUnlocked;
     }
@@ -179,11 +192,22 @@ public enum SkillNode {
                 case CORE -> "*";
             };
         }
-        String[] parts = id.split("_");
-        String last = parts[parts.length - 1];
-        if (last.matches("[0-9]+")) {
-            return last;
+        if (getTier() > 0) {
+            return switch (effect) {
+                case MANA_MAX -> "M";
+                case MANA_REGEN -> "R";
+                case FIST_DAMAGE -> "F";
+                case LEVITATION -> "L";
+                case SLAM -> "S";
+                case INCINERATION -> "I";
+                default -> branchGlyph();
+            };
         }
+        return branchGlyph();
+    }
+
+    private String branchGlyph() {
+        String[] parts = id.split("_");
         return parts.length > 1 ? parts[1].substring(0, 1).toUpperCase(Locale.ROOT) : "?";
     }
 
