@@ -29,12 +29,27 @@ class SkillPacketTest {
         try {
             SyncSkillsS2CPacket.encode(new SyncSkillsS2CPacket(
                     Set.of("root", "mana_root"), 4,
-                    Map.of(ExperienceCategory.COMBAT, new CategoryExperience(75.5F, 2))), buffer);
+                    Map.of(
+                            ExperienceCategory.COMBAT, new CategoryExperience(75.5F, 2),
+                            ExperienceCategory.MANA, new CategoryExperience(20.0F, 1),
+                            ExperienceCategory.CHARACTER, new CategoryExperience(5.0F, 0),
+                            ExperienceCategory.MINING, new CategoryExperience(12.0F, 1))), buffer);
             SyncSkillsS2CPacket decoded = SyncSkillsS2CPacket.decode(buffer);
             assertEquals(Set.of("root", "mana_root"), decoded.getUnlockedSkills());
             assertEquals(4, decoded.getSkillPoints());
-            assertEquals(new CategoryExperience(75.5F, 2),
-                    decoded.getProgress(ExperienceCategory.COMBAT));
+            for (ExperienceCategory category : ExperienceCategory.values()) {
+                assertEquals(new CategoryExperience(
+                        switch (category) {
+                            case COMBAT -> 75.5F;
+                            case MANA -> 20.0F;
+                            case CHARACTER -> 5.0F;
+                            case MINING -> 12.0F;
+                        }, switch (category) {
+                            case COMBAT -> 2;
+                            case MANA, MINING -> 1;
+                            case CHARACTER -> 0;
+                        }), decoded.getProgress(category));
+            }
         } finally {
             buffer.release();
         }

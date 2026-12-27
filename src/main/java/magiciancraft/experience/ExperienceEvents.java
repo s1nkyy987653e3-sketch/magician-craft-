@@ -55,14 +55,11 @@ public final class ExperienceEvents {
 
     @SubscribeEvent
     public static void blockPlaced(BlockEvent.EntityPlaceEvent event) {
-        if (event instanceof BlockEvent.EntityMultiPlaceEvent
-                || !(event.getEntity() instanceof Player player)
-                || player.getAbilities().instabuild) {
+        if (!(event.getEntity() instanceof Player player)) {
             return;
         }
-        float hardness = event.getState().getDestroySpeed(event.getLevel(), event.getPos());
-        ExperienceManager.addXp(player, ExperienceCategory.MINING,
-                Math.max(0.25F, hardness * 0.25F));
+        // Placement grants a small fixed amount; only breaking uses block hardness.
+        ExperienceManager.addXp(player, ExperienceCategory.MINING, 0.25F);
     }
 
     @SubscribeEvent
