@@ -48,6 +48,17 @@ jobs:
             exit "$code"
           fi
 
+      - name: Verify mod jar
+        if: success()
+        run: |
+          set -euo pipefail
+          jar_file="build/libs/magician-craft-1.0.0.jar"
+          test -f "$jar_file"
+          unzip -t "$jar_file"
+          unzip -l "$jar_file" | grep -F 'magiciancraft/MagicianCraft.class'
+          unzip -p "$jar_file" META-INF/mods.toml | grep -F 'modId="magiciancraft"'
+          echo "Verified installable mod jar: $jar_file"
+
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
