@@ -160,7 +160,7 @@ public final class SkillTreeScreen extends Screen {
                         .withStyle(ChatFormatting.GRAY));
             }
             lines.add(Component.translatable("skill.magiciancraft.cost", node.getCost()));
-            graphics.renderTooltip(font, lines, mouseX, mouseY);
+            graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
         }
     }
