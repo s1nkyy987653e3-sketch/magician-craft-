@@ -1,0 +1,119 @@
+package magiciancraft.network;
+
+import magiciancraft.MagicianCraft;
+import magiciancraft.skills.SkillData;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.network.simple.SimpleChannel;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/** Registers the mod channel during common setup. */
+public final class SkillNetwork {
+    private static final String PROTOCOL_VERSION = "3";
+    private static final long MANA_SYNC_INTERVAL_TICKS = 5L;
+    private static SimpleChannel channel;
+    private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
+    private static Consumer<SyncManaS2CPacket> clientManaSyncHandler = packet -> { };
+    private static final Map<UUID, Long> LAST_MANA_SYNC = new HashMap<>();
+
+    private SkillNetwork() {
+    }
+
+    public static void register() {
+        if (channel != null) {
+            return;
+        }
+        SimpleChannel newChannel = NetworkRegistry.newSimpleChannel(
+                new ResourceLocation(MagicianCraft.MODID, "skills"),
+                () -> PROTOCOL_VERSION,
+                version -> PROTOCOL_VERSION.equals(version),
+                version -> PROTOCOL_VERSION.equals(version));
+
+        newChannel.messageBuilder(UnlockSkillC2SPacket.class, 0, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(UnlockSkillC2SPacket::encode)
+                .decoder(UnlockSkillC2SPacket::decode)
+                .consumerMainThread(UnlockSkillC2SPacket::handle)
+                .add();
+        newChannel.messageBuilder(SyncSkillsS2CPacket.class, 1, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(SyncSkillsS2CPacket::encode)
+                .decoder(SyncSkillsS2CPacket::decode)
+                .consumerMainThread(SyncSkillsS2CPacket::handle)
+                .add();
+        newChannel.messageBuilder(ToggleManaModeC2SPacket.class, 2, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(ToggleManaModeC2SPacket::encode)
+                .decoder(ToggleManaModeC2SPacket::decode)
+                .consumerMainThread(ToggleManaModeC2SPacket::handle)
+                .add();
+        newChannel.messageBuilder(SyncManaS2CPacket.class, 3, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(SyncManaS2CPacket::encode)
+                .decoder(SyncManaS2CPacket::decode)
+                .consumerMainThread(SyncManaS2CPacket::handle)
+                .add();
+        channel = newChannel;
+    }
+
+    public static SimpleChannel channel() {
+        if (channel == null) {
+            throw new IllegalStateException("Skill network has not been registered");
+        }
+        return channel;
+    }
+
+    /** Installed by client-only setup; dedicated servers keep no-op defaults. */
+    public static void setClientSyncHandler(Consumer<SyncSkillsS2CPacket> handler) {
+        clientSyncHandler = Objects.requireNonNull(handler, "handler");
+    }
+
+    public static void setClientManaSyncHandler(Consumer<SyncManaS2CPacket> handler) {
+        clientManaSyncHandler = Objects.requireNonNull(handler, "handler");
+    }
+
+    public static void handleClientSync(SyncSkillsS2CPacket packet) {
+        clientSyncHandler.accept(packet);
+    }
+
+    public static void handleClientManaSync(SyncManaS2CPacket packet) {
+        clientManaSyncHandler.accept(packet);
+    }
+
+    public static void sync(Player player, SkillData data) {
+        if (channel != null && player instanceof ServerPlayer serverPlayer) {
+            channel.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
+                    new SyncSkillsS2CPacket(data.getUnlockedSkills(), data.getSkillPoints(), data.getAllProgress()));
+        }
+    }
+
+    /** Sends a routine mana update, throttled to one packet per five game ticks. */
+    public static void syncMana(Player player, SkillData data) {
+        syncMana(player, data, false);
+    }
+
+    /** Sends mana state immediately when {@code force} is true. */
+    public static void syncMana(Player player, SkillData data, boolean force) {
+        if (channel == null || !(player instanceof ServerPlayer serverPlayer)) {
+            return;
+        }
+        long now = serverPlayer.level().getGameTime();
+        Long last = LAST_MANA_SYNC.get(serverPlayer.getUUID());
+        if (!force && last != null && now - last < MANA_SYNC_INTERVAL_TICKS) {
+            return;
+        }
+        LAST_MANA_SYNC.put(serverPlayer.getUUID(), now);
+        channel.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
+                new SyncManaS2CPacket(data.getCurrentMana(), data.getMaxMana(),
+                        data.getManaRegen(), data.isManaActive()));
+    }
+
+    public static void clearManaSync(UUID playerId) {
+        LAST_MANA_SYNC.remove(playerId);
+    }
+}

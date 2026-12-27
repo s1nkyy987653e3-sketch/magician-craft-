@@ -1,0 +1,25 @@
+package magiciancraft;
+
+import magiciancraft.network.SkillNetwork;
+import magiciancraft.skills.SkillCapabilities;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+
+/** Mod-bus registrations which are safe on both physical sides. */
+@Mod.EventBusSubscriber(modid = MagicianCraft.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
+public final class ModEvents {
+    private ModEvents() {
+    }
+
+    @SubscribeEvent
+    public static void registerCapabilities(RegisterCapabilitiesEvent event) {
+        SkillCapabilities.register(event);
+    }
+
+    @SubscribeEvent
+    public static void commonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(SkillNetwork::register);
+    }
+}
