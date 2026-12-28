@@ -47,7 +47,11 @@ public final class SkillTree {
             return false;
         }
         if (node == SkillNode.MINING_ABILITIES_2) {
-            return canUnlockTelekinesis(node, data.getTelekinesisTier(),
+            int tier = data.getTelekinesisTier();
+            if (tier == 0 && data.isUnlocked(node.getId())) {
+                tier = 1;
+            }
+            return canUnlockTelekinesis(node, tier,
                     data.isUnlocked(node.getId()), isParentUnlocked(node, data),
                     data.getSkillPoints());
         }

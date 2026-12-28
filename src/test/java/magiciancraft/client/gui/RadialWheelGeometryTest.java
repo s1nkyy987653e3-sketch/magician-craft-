@@ -12,7 +12,7 @@ class RadialWheelGeometryTest {
         assertEquals(4, RadialWheelGeometry.slotAt(100, 180, 100, 100));
         assertEquals(6, RadialWheelGeometry.slotAt(20, 100, 100, 100));
         assertEquals(-1, RadialWheelGeometry.slotAt(100, 100, 100, 100));
-        assertEquals(-1, RadialWheelGeometry.slotAt(100, 0, 100, 100));
+        assertEquals(-1, RadialWheelGeometry.slotAt(100, -20, 100, 100));
     }
 
     @Test

@@ -58,17 +58,16 @@ public final class RadialWheelScreen extends Screen {
                         Component.translatable(ability.getTitleKey()),
                         Component.translatable(ClientSkillData.isAbilityUnlocked(ability)
                                 ? "screen.magiciancraft.radial_ready"
-                                : "screen.magiciancraft.radial_locked")), cursorX, cursorY);
+                                : "screen.magiciancraft.radial_locked")), (int) cursorX, (int) cursorY);
             }
         }
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override
-    public boolean mouseMoved(double mouseX, double mouseY) {
+    public void mouseMoved(double mouseX, double mouseY) {
         cursorX = mouseX;
         cursorY = mouseY;
-        return true;
     }
 
     @Override

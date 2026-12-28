@@ -20,6 +20,10 @@ public final class SkillManager {
         }
 
         int currentTier = node == SkillNode.MINING_ABILITIES_2 ? data.getTelekinesisTier() : 0;
+        if (node == SkillNode.MINING_ABILITIES_2 && currentTier == 0
+                && data.isUnlocked(node.getId())) {
+            currentTier = 1;
+        }
         int cost = node.getCost(currentTier);
         data.spendPoints(cost);
         if (node == SkillNode.MINING_ABILITIES_2) {

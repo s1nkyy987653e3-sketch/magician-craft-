@@ -323,7 +323,7 @@ public final class CombatAbilityEvents {
             applied = switch (ability) {
                 case LEVITATION -> tryLevitation(player, target, data, tier);
                 case SLAM -> trySlam(player, target, data, tier, 1.0F);
-                case INCINERATION -> tryIncineration(player, target, data, tier);
+                case INCINERATION -> tryIncineration(player, target, data, tier, 1.0F);
                 default -> false;
             };
         } catch (RuntimeException exception) {

@@ -108,7 +108,11 @@ public final class ClientSkillData {
         if (wheel == null || wheel.size() != RadialAbility.WHEEL_SLOTS) {
             return List.copyOf(RadialAbility.defaultWheel(stance));
         }
-        return List.copyOf(new ArrayList<>(wheel));
+        List<String> copy = new ArrayList<>(RadialAbility.WHEEL_SLOTS);
+        for (String id : wheel) {
+            copy.add(id == null ? "" : id);
+        }
+        return List.copyOf(copy);
     }
 
     public static synchronized Set<String> getUnlockedSkills() {
@@ -143,7 +147,7 @@ public final class ClientSkillData {
     /** Optimistic editor update; the next server snapshot is authoritative. */
     public static synchronized void updateRadialWheel(MagicStance stance, List<String> wheel) {
         if (stance != null && wheel != null && wheel.size() == RadialAbility.WHEEL_SLOTS) {
-            radialWheels.put(stance, List.copyOf(new ArrayList<>(wheel)));
+            radialWheels.put(stance, normalizeWheel(wheel, stance));
         }
     }
 

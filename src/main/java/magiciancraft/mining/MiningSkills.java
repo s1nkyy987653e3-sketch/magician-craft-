@@ -213,7 +213,7 @@ public final class MiningSkills {
     private static boolean isTierZeroFamily(BlockState state) {
         if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)
                 || state.is(BlockTags.PLANKS) || state.is(BlockTags.MINEABLE_WITH_AXE)
-                || state.is(BlockTags.WOOL) || state.is(BlockTags.CARPETS)
+                || state.is(BlockTags.WOOL)
                 || state.is(BlockTags.FLOWERS) || state.is(BlockTags.SAPLINGS)
                 || state.is(BlockTags.CROPS)) {
             return true;
