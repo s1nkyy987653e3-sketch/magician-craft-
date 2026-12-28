@@ -5,9 +5,9 @@ import magiciancraft.skills.MagicStance;
 import magiciancraft.skills.RadialAbility;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 
 import java.util.List;
-import java.util.Locale;
 
 /** Client-only, texture-free circular wheel renderer. */
 public final class RadialWheelDrawer {
@@ -36,7 +36,7 @@ public final class RadialWheelDrawer {
                 drawCircle(graphics, x, y, RadialWheelGeometry.SLOT_RADIUS + 2, 0xFF101015);
             }
             drawCircle(graphics, x, y, RadialWheelGeometry.SLOT_RADIUS, fill);
-            String label = active ? ability.getId().substring(0, 1).toUpperCase(Locale.ROOT)
+            String label = active ? Component.translatable(ability.getShortTitleKey()).getString()
                     : Integer.toString(slot + 1);
             graphics.drawCenteredString(font, label, x, y - 4, 0xFFFFFFFF);
         }

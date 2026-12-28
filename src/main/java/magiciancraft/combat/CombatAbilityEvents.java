@@ -334,9 +334,12 @@ public final class CombatAbilityEvents {
             CombatEngagementManager.failAbility(target, player.getUUID());
             return false;
         }
-        if (BossProtection.isBoss(target) && ability == RadialAbility.INCINERATION
-                && target.isAlive() && !target.isRemoved()) {
-            CombatEngagementManager.endAbility(target);
+        if (BossProtection.isBoss(target) && ability == RadialAbility.INCINERATION) {
+            if (target.isAlive() && !target.isRemoved()) {
+                CombatEngagementManager.endAbility(target, player.getUUID());
+            } else {
+                CombatEngagementManager.clear(target);
+            }
         }
         CombatAbilityCycle.Ability proc = switch (ability) {
             case LEVITATION -> CombatAbilityCycle.Ability.LEVITATION;

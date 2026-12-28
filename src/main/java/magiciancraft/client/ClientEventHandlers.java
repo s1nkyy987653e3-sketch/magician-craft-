@@ -10,6 +10,7 @@ import magiciancraft.network.ToggleManaModeC2SPacket;
 import magiciancraft.network.ToggleMagicStanceC2SPacket;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
@@ -86,7 +87,7 @@ public final class ClientEventHandlers {
                     || minecraft.getConnection() == null) {
                 return;
             }
-            if (minecraft.player.isShiftKeyDown()) {
+            if (minecraft.player.isShiftKeyDown() || Screen.hasShiftDown()) {
                 activeWheel = null;
                 minecraft.setScreen(new RadialMenuEditorScreen());
             } else {

@@ -49,6 +49,10 @@ public enum RadialAbility {
         return "ability.magiciancraft." + id;
     }
 
+    public String getShortTitleKey() {
+        return "ability.magiciancraft." + id + ".short";
+    }
+
     /** Checks unlocks using the server capability snapshot. */
     public boolean isUnlocked(SkillData data) {
         return data != null && isUnlocked(data.getUnlockedSkills(), data.getTelekinesisTier());
