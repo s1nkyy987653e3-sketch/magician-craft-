@@ -4,7 +4,9 @@ import magiciancraft.skills.SkillDataImpl;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MiningSkillsTest {
     @Test
@@ -19,7 +21,7 @@ class MiningSkillsTest {
     }
 
     @Test
-    void bareHandTiersCoverEveryRequestedOreFamily() {
+    void bareHandTiersCoverRequestedBlockFamilies() {
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:stone"));
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:cobblestone"));
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:deepslate"));
@@ -51,6 +53,16 @@ class MiningSkillsTest {
         assertEquals(4, MiningSkills.requiredHarvestTier("minecraft:netherite_block"));
         assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:bedrock"));
         assertEquals(4, MiningSkills.requiredHarvestTier("example:unknown_block"));
+    }
+
+    @Test
+    void fragileDestroySpeedBoundaryIsInclusiveAndRejectsInvalidValues() {
+        assertTrue(MiningSkills.isFragileDestroySpeed(0.0F));
+        assertTrue(MiningSkills.isFragileDestroySpeed(0.25F));
+        assertFalse(MiningSkills.isFragileDestroySpeed(-0.01F));
+        assertFalse(MiningSkills.isFragileDestroySpeed(0.2501F));
+        assertFalse(MiningSkills.isFragileDestroySpeed(Float.NaN));
+        assertFalse(MiningSkills.isFragileDestroySpeed(Float.POSITIVE_INFINITY));
     }
 
     @Test

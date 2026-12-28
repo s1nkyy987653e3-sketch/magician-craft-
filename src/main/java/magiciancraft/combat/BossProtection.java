@@ -13,7 +13,7 @@ import net.minecraft.world.entity.monster.warden.Warden;
 
 /** Shared boss detection and non-lethal replacement for instant-kill procs. */
 public final class BossProtection {
-    public static final float CRIT_DAMAGE_MULTIPLIER = 1.5F;
+    public static final float CRIT_DAMAGE_MULTIPLIER = CombatDamageMath.CRIT_DAMAGE_MULTIPLIER;
     private static final TagKey<EntityType<?>> FORGE_BOSSES = TagKey.create(
             Registries.ENTITY_TYPE, new ResourceLocation("forge", "bosses"));
 
@@ -30,7 +30,7 @@ public final class BossProtection {
 
     /** Applies the triggering hit's damage with a 50% critical bonus. */
     public static float criticalDamage(float baseDamage) {
-        return Math.max(0.0F, baseDamage) * CRIT_DAMAGE_MULTIPLIER;
+        return CombatDamageMath.criticalDamage(baseDamage);
     }
 
     /**
@@ -43,9 +43,11 @@ public final class BossProtection {
             return false;
         }
         CombatVisuals.bossCritical(owner, target);
-        // A zero-damage event should not turn a successful proc into no hit.
-        float damage = criticalDamage(Math.max(1.0F, triggeringDamage));
-        CombatAbilityEvents.runWithoutProcs(owner, () -> target.hurt(source, damage));
-        return true;
+        // A zero or invalid event should not turn a successful proc into no hit.
+        float baseDamage = Float.isFinite(triggeringDamage) ? Math.max(1.0F, triggeringDamage) : 1.0F;
+        float damage = criticalDamage(baseDamage);
+        boolean[] hurt = {false};
+        CombatAbilityEvents.runWithoutProcs(owner, () -> hurt[0] = target.hurt(source, damage));
+        return hurt[0];
     }
 }

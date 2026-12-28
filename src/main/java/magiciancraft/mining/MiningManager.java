@@ -6,6 +6,7 @@ import magiciancraft.skills.SkillData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Central server-side authorization for player and ability block extraction. */
@@ -35,16 +36,16 @@ public final class MiningManager {
      */
     public static boolean canPlayerMineBlock(ServerPlayer player, Level level, BlockPos pos,
                                              BlockState state) {
-        if (player == null || state == null || state.isAir()
+        if (player == null || state == null || state.isAir() || state.is(Blocks.BEDROCK)
                 || PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
             return false;
         }
         if (level != null && pos != null) {
             float destroySpeed = state.getDestroySpeed(level, pos);
-            if (destroySpeed < 0.0F) {
+            if (!Float.isFinite(destroySpeed) || destroySpeed < 0.0F) {
                 return false;
             }
-            if (destroySpeed <= MiningSkills.FRAGILE_DESTROY_SPEED) {
+            if (MiningSkills.isFragileDestroySpeed(destroySpeed)) {
                 return true;
             }
         }

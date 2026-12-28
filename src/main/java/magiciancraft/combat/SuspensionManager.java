@@ -11,6 +11,8 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
@@ -35,7 +37,9 @@ public final class SuspensionManager {
     }
 
     public static boolean isBlacklisted(LivingEntity entity) {
-        return BossProtection.isBoss(entity);
+        // Levitation has its own pre-existing boss exclusions. Instant-kill
+        // protection is handled separately by BossProtection.
+        return entity instanceof EnderDragon || entity instanceof WitherBoss;
     }
 
     /** Starts or refreshes a levitation effect on the server. */

@@ -20,10 +20,8 @@ public final class MiningSkills {
 
     /** Blocks which are intentionally available with bare hands at Tier 0. */
     private static final Set<String> TIER_ZERO = Set.of(
-            "minecraft:dirt", "minecraft:grass_block", "minecraft:sand", "minecraft:red_sand",
-            "minecraft:gravel", "minecraft:clay", "minecraft:snow", "minecraft:snow_block",
-            "minecraft:coarse_dirt", "minecraft:rooted_dirt", "minecraft:podzol",
-            "minecraft:mycelium", "minecraft:dirt_path");
+            "minecraft:dirt", "minecraft:grass_block", "minecraft:sand",
+            "minecraft:gravel", "minecraft:clay", "minecraft:snow", "minecraft:snow_block");
     private static final Set<String> TIER_ONE = Set.of(
             "minecraft:stone", "minecraft:cobblestone", "minecraft:mossy_cobblestone",
             "minecraft:deepslate", "minecraft:cobbled_deepslate", "minecraft:polished_deepslate",
@@ -33,7 +31,12 @@ public final class MiningSkills {
             "minecraft:stone_bricks", "minecraft:mossy_stone_bricks", "minecraft:cracked_stone_bricks",
             "minecraft:chiseled_stone_bricks", "minecraft:granite", "minecraft:polished_granite",
             "minecraft:diorite", "minecraft:polished_diorite", "minecraft:andesite",
-            "minecraft:polished_andesite", "minecraft:netherrack", "minecraft:terracotta");
+            "minecraft:polished_andesite", "minecraft:netherrack", "minecraft:terracotta",
+            // Keep unrelated landscape variants on their previous tier unless
+            // their actual position-aware destroy speed makes them fragile.
+            "minecraft:red_sand", "minecraft:coarse_dirt", "minecraft:rooted_dirt",
+            "minecraft:podzol", "minecraft:mycelium", "minecraft:dirt_path",
+            "minecraft:soul_sand", "minecraft:soul_soil");
     private static final Set<String> TIER_TWO = Set.of(
             "minecraft:coal_ore", "minecraft:deepslate_coal_ore",
             "minecraft:iron_ore", "minecraft:deepslate_iron_ore",
@@ -175,6 +178,12 @@ public final class MiningSkills {
         return hasExplicitHarvestTier(id) ? requiredHarvestTier(id) : MAX_HARDNESS_TIER;
     }
 
+    /** Whether a non-negative destroy speed qualifies for the Tier 0 fragile rule. */
+    public static boolean isFragileDestroySpeed(float destroySpeed) {
+        return Float.isFinite(destroySpeed) && destroySpeed >= 0.0F
+                && destroySpeed <= FRAGILE_DESTROY_SPEED;
+    }
+
     /** Position-aware variant used for fragile blocks and modded destroy-speed overrides. */
     public static int requiredMineTier(BlockState state, Level level, BlockPos pos) {
         if (state == null || state.isAir()) {
@@ -182,7 +191,10 @@ public final class MiningSkills {
         }
         if (level != null && pos != null) {
             float destroySpeed = state.getDestroySpeed(level, pos);
-            if (destroySpeed >= 0.0F && destroySpeed <= FRAGILE_DESTROY_SPEED) {
+            if (!Float.isFinite(destroySpeed) || destroySpeed < 0.0F) {
+                return Integer.MAX_VALUE;
+            }
+            if (isFragileDestroySpeed(destroySpeed)) {
                 return 0;
             }
         }

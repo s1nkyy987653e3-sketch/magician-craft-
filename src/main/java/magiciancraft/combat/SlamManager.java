@@ -43,10 +43,6 @@ public final class SlamManager {
                 || !(target.level() instanceof ServerLevel level)) {
             return false;
         }
-        if (BossProtection.isBoss(target)) {
-            return BossProtection.applyCritical(owner, target,
-                    level.damageSources().playerAttack(owner), triggeringDamage);
-        }
         UUID targetId = target.getUUID();
         SlamState previous = ACTIVE.remove(targetId);
         if (previous != null) {
@@ -139,12 +135,12 @@ public final class SlamManager {
             return;
         }
         DamageSource source = state.level.damageSources().playerAttack(owner);
+        CombatVisuals.slamImpact(owner, target);
         if (BossProtection.isBoss(target)) {
             // Defense in depth for an already-active Slam: never deal the
             // normal fatal damage to a boss, even if its tags changed mid-flight.
             BossProtection.applyCritical(owner, target, source, state.triggeringDamage);
         } else {
-            CombatVisuals.slamImpact(owner, target);
             float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
             CombatAbilityEvents.runWithoutProcs(owner, () -> target.hurt(source, fatalDamage));
             if (target.isAlive()) {

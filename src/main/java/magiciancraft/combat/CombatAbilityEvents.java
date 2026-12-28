@@ -177,8 +177,7 @@ public final class CombatAbilityEvents {
             return false;
         }
         if (BossProtection.isBoss(target)
-                && (selected == CombatAbilityCycle.Ability.SLAM
-                || selected == CombatAbilityCycle.Ability.INCINERATION)) {
+                && selected == CombatAbilityCycle.Ability.INCINERATION) {
             // A surviving boss must not remain inside the normal ability
             // invulnerability window after its critical replacement hit.
             if (target.isAlive() && !target.isRemoved()) {
@@ -231,16 +230,12 @@ public final class CombatAbilityEvents {
 
     private static boolean trySlam(ServerPlayer player, LivingEntity target,
                                    SkillData data, int tier, float triggeringDamage) {
-        if (tier <= 0 || !(target.level() instanceof ServerLevel level)) {
+        if (tier <= 0 || !(target.level() instanceof ServerLevel)) {
             return false;
         }
         float cost = 8.0F + tier * 2.0F;
         if (!ManaManager.tryConsume(player, data, cost)) {
             return false;
-        }
-        if (BossProtection.isBoss(target)) {
-            return BossProtection.applyCritical(player, target,
-                    level.damageSources().playerAttack(player), triggeringDamage);
         }
         return SlamManager.apply(player, target, triggeringDamage);
     }
@@ -255,11 +250,11 @@ public final class CombatAbilityEvents {
             return false;
         }
 
+        CombatVisuals.incineration(player, target);
         if (BossProtection.isBoss(target)) {
             return BossProtection.applyCritical(player, target,
                     level.damageSources().playerAttack(player), triggeringDamage);
         }
-        CombatVisuals.incineration(player, target);
         DamageSource source = level.damageSources().onFire();
         float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
         runWithoutProcs(player, () -> target.hurt(source, fatalDamage));
