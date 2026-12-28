@@ -351,7 +351,7 @@ public final class TelekineticArsenalManager {
         Collision best = null;
         for (Entity target : player.level().getEntitiesOfClass(Entity.class, search,
                 entity -> entity.isAlive() && !entity.getUUID().equals(player.getUUID())
-                        && !(entity instanceof TelekineticBlockEntity))) {
+                        && !BY_ENTITY.containsKey(entity.getUUID()))) {
             Optional<Vec3> hit = target.getBoundingBox().clip(from, to);
             if (hit.isPresent()) {
                 double distance = from.distanceToSqr(hit.get());
@@ -525,7 +525,7 @@ public final class TelekineticArsenalManager {
         Collision best = null;
         for (Entity target : tracked.level.getEntitiesOfClass(Entity.class, swept,
                 entity -> entity.isAlive() && !entity.getUUID().equals(tracked.arsenal.ownerId)
-                        && !(entity instanceof TelekineticBlockEntity))) {
+                        && !BY_ENTITY.containsKey(entity.getUUID()))) {
             Optional<Vec3> hit = target.getBoundingBox()
                     .inflate(halfWidth, halfHeight, halfWidth).clip(from, to);
             if (hit.isPresent()) {
@@ -689,9 +689,8 @@ public final class TelekineticArsenalManager {
             BY_OWNER.remove(arsenal.ownerId, arsenal);
             for (TrackedBlock tracked : List.copyOf(arsenal.blocks)) {
                 BY_ENTITY.remove(tracked.entity.getUUID(), tracked);
-                if (tracked.phase == Phase.HOLDING) {
-                    restoreSource(arsenal.level, tracked.sourcePos, tracked.state);
-                }
+                // Do not write world state during ServerStoppedEvent. This
+                // matches Quarry's shutdown cleanup and avoids unsafe chunk writes.
                 tracked.entity.discard();
             }
             arsenal.blocks.clear();
