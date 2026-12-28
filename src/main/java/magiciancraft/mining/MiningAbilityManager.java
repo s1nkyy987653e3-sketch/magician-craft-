@@ -26,6 +26,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -305,8 +306,13 @@ public final class MiningAbilityManager {
         }
         RapidFistState state = new RapidFistState(player, level);
         RAPID_FISTS.put(player.getUUID(), state);
-        drillRapidFistLayer(state, 0);
-        return true;
+        try {
+            drillRapidFistLayer(state, 0);
+            return true;
+        } catch (RuntimeException exception) {
+            RAPID_FISTS.remove(player.getUUID(), state);
+            throw exception;
+        }
     }
 
     private static boolean hasRapidFistTarget(ServerPlayer player) {
@@ -478,6 +484,27 @@ public final class MiningAbilityManager {
             }
         }
         shot.entity.discard();
+    }
+
+    @SubscribeEvent
+    public static void entityLeftLevel(EntityLeaveLevelEvent event) {
+        if (!(event.getEntity() instanceof FallingBlockEntity entity)) {
+            return;
+        }
+        TelekineticShot shot = TELEKINETIC_SHOTS.get(entity.getUUID());
+        if (shot == null || shot.entity != entity) {
+            return;
+        }
+        if (entity.level() == shot.level && (entity.onGround()
+                || entity.getDeltaMovement().lengthSqr() < 0.05D)) {
+            // A landing discard is the impact path; process it before the
+            // server-tick snapshot sees the removed entity.
+            impactTelekineticShot(shot);
+        } else {
+            // Chunk unload, dimension change, or another mod removing the
+            // entity is a despawn, not an impact and must not create loot.
+            TELEKINETIC_SHOTS.remove(entity.getUUID(), shot);
+        }
     }
 
     @SubscribeEvent

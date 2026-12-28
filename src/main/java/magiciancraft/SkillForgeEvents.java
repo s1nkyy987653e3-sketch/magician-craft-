@@ -13,7 +13,6 @@ import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import magiciancraft.skills.SkillCapabilityProvider;
 import magiciancraft.skills.SkillModifiers;
-import magiciancraft.skills.SkillTree;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
