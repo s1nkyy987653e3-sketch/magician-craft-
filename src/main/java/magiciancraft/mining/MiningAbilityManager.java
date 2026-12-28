@@ -11,6 +11,7 @@ import magiciancraft.skills.SkillData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -236,22 +237,28 @@ public final class MiningAbilityManager {
         }
 
         Vec3 spawn = Vec3.atCenterOf(pos).add(0.0D, 0.35D, 0.0D);
-        FallingBlockEntity falling = new FallingBlockEntity(level, spawn.x, spawn.y, spawn.z, state);
-        // Vanilla landing logic must not create a second drop or damage pass;
-        // the tracked impact handler below owns both.
-        falling.cancelDrop = true;
-        falling.hurtEntities = false;
-        falling.setNoGravity(false);
-        Vec3 direction = telekineticLaunchDirection(player, spawn);
-        falling.setDeltaMovement(direction.scale(0.85D).add(0.0D, 0.18D, 0.0D));
-        if (!level.addFreshEntity(falling)) {
-            // The source was removed only after the break event. Restore it if
-            // entity creation is rejected by another mod.
+        FallingBlockEntity falling = FallingBlockEntity.fall(level, pos, state);
+        if (falling == null || falling.isRemoved()) {
             if (level.getBlockState(pos).isAir()) {
                 level.setBlock(pos, state, 3);
             }
             return false;
         }
+        // Stable NBT keys configure the private vanilla flags without
+        // reflection, which would break after production reobfuscation.
+        CompoundTag flags = new CompoundTag();
+        falling.saveWithoutId(flags);
+        flags.putBoolean("CancelDrop", true);
+        flags.putBoolean("HurtEntities", false);
+        flags.putBoolean("DropItem", false);
+        falling.load(flags);
+        falling.dropItem = false;
+        falling.setPos(spawn.x, spawn.y, spawn.z);
+        falling.setNoGravity(false);
+        // Vanilla landing logic must not create a second drop or damage pass;
+        // the tracked impact handler below owns both.
+        Vec3 direction = telekineticLaunchDirection(player, spawn);
+        falling.setDeltaMovement(direction.scale(0.85D).add(0.0D, 0.18D, 0.0D));
         TELEKINETIC_SHOTS.put(falling.getUUID(), new TelekineticShot(player, falling, level, state));
         level.sendParticles(ParticleTypes.SOUL, spawn.x, spawn.y, spawn.z,
                 12, 0.25D, 0.25D, 0.25D, 0.04D);
@@ -465,7 +472,8 @@ public final class MiningAbilityManager {
             if (target.isAlive()) {
                 Vec3 away = target.position().subtract(impact);
                 if (away.lengthSqr() > 1.0E-6D) {
-                    target.push(away.normalize().scale(0.35D).add(0.0D, 0.15D, 0.0D));
+                    target.setDeltaMovement(target.getDeltaMovement().add(
+                            away.normalize().scale(0.35D).add(0.0D, 0.15D, 0.0D)));
                 }
             }
         }
