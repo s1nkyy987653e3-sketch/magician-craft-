@@ -45,8 +45,9 @@ public final class SlamManager {
         }
         boolean originalNoGravity = target.isNoGravity();
         // Clear ground contact without adding a visible teleport of a full block.
-        double launchStartY = target.getY() + 0.05D;
-        target.teleportTo(target.getX(), launchStartY, target.getZ());
+        double launchStartY = target.getY();
+        target.teleportTo(target.getX(), launchStartY + 0.05D, target.getZ());
+        target.setOnGround(false);
         // No gravity during the short upward phase makes the launch height
         // deterministic instead of depending on each mob's gravity attribute.
         target.setNoGravity(true);
@@ -83,6 +84,7 @@ public final class SlamManager {
                     state.target.teleportTo(state.target.getX(), desiredY, state.target.getZ());
                 }
                 state.phase = Phase.DOWNWARD;
+                state.target.setOnGround(false);
                 state.target.setNoGravity(false);
                 state.target.setDeltaMovement(new Vec3(0.0D, -1.5D, 0.0D));
                 state.target.hurtMarked = true;

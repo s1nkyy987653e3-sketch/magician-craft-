@@ -92,6 +92,7 @@ public final class TelekineticQuarryManager {
             TelekineticBlock tracked = new TelekineticBlock(player, entity, level, state, sourcePos);
             Vec3 hover = hoverPosition(tracked);
             entity.setPos(hover.x, hover.y, hover.z);
+            entity.setOnGround(false);
             entity.setNoGravity(true);
             entity.setDeltaMovement(Vec3.ZERO);
             entity.hurtMarked = true;
@@ -125,8 +126,7 @@ public final class TelekineticQuarryManager {
                 || !tracked.owner.getUUID().equals(player.getUUID())) {
             HOVER_BY_OWNER.remove(player.getUUID(), entityId);
             if (tracked != null) {
-                ACTIVE.remove(entityId, tracked);
-                tracked.entity.discard();
+                despawn(tracked);
             }
             return false;
         }
@@ -141,6 +141,7 @@ public final class TelekineticQuarryManager {
         } else {
             look = look.normalize();
         }
+        tracked.entity.setOnGround(false);
         tracked.entity.setNoGravity(false);
         tracked.entity.setDeltaMovement(look.scale(LAUNCH_SPEED).add(0.0D, 0.12D, 0.0D));
         tracked.entity.hurtMarked = true;
@@ -159,6 +160,7 @@ public final class TelekineticQuarryManager {
         flags.putBoolean("NoGravity", true);
         entity.load(flags);
         entity.dropItem = false;
+        entity.setOnGround(false);
         entity.setNoGravity(true);
         entity.setDeltaMovement(Vec3.ZERO);
         entity.hurtMarked = true;
@@ -213,6 +215,7 @@ public final class TelekineticQuarryManager {
         double y = current.y + (desired.y - current.y) * blend;
         double z = current.z + (desired.z - current.z) * blend;
         tracked.entity.setPos(x, y, z);
+        tracked.entity.setOnGround(false);
         tracked.entity.setDeltaMovement(Vec3.ZERO);
         tracked.entity.hurtMarked = true;
         if (tracked.age % 5 == 0) {
@@ -250,7 +253,8 @@ public final class TelekineticQuarryManager {
 
     private static boolean hoverSpaceFree(ServerLevel level, Vec3 position) {
         BlockPos pos = BlockPos.containing(position);
-        return level.getBlockState(pos).isAir() && level.getBlockState(pos.above()).isAir();
+        return level.getBlockState(pos.below()).isAir()
+                && level.getBlockState(pos).isAir() && level.getBlockState(pos.above()).isAir();
     }
 
     private static void tickLaunched(TelekineticBlock tracked) {
