@@ -59,6 +59,9 @@ public final class SkillForgeEvents {
             if (oldData != null && newData != null) {
                 newData.copyFrom(oldData);
             }
+            // A respawn creates a new ServerPlayer and its attribute map. Restore
+            // every modifier now, rather than waiting for a later GUI action.
+            refreshPlayer(event.getEntity());
         } finally {
             original.invalidateCaps();
         }

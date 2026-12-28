@@ -7,7 +7,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Set;
 import java.util.UUID;
 
 /** Applies only the effects which are implemented by this foundation. */
@@ -25,9 +24,9 @@ public final class SkillModifiers {
         if (player.level().isClientSide) {
             return;
         }
-        Set<String> unlocked = data.getUnlockedSkills();
         for (SkillNode node : SkillNode.all()) {
-            boolean enabled = unlocked.contains(node.getId());
+            // Use the same alias-aware check as combat and mining lookups.
+            boolean enabled = data.isUnlocked(node.getId());
             switch (node.getEffect()) {
                 case MANA_MAX -> applyAttribute(player, SkillAttributes.MANA_MAX.get(), node,
                         MANA_MAX_AMOUNT, enabled);

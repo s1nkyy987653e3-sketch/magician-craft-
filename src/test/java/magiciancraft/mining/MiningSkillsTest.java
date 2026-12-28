@@ -38,7 +38,9 @@ class MiningSkillsTest {
         assertEquals(4, MiningSkills.requiredHarvestTier("minecraft:obsidian"));
         assertEquals(4, MiningSkills.requiredHarvestTier("minecraft:crying_obsidian"));
         assertEquals(4, MiningSkills.requiredHarvestTier("minecraft:ancient_debris"));
-        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:dirt"));
+        assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:dirt"));
+        assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:sand"));
+        assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:gravel"));
         assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:bedrock"));
     }
 

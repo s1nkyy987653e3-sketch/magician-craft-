@@ -22,14 +22,17 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Server-side two-phase Slam sequence with deterministic cleanup. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class SlamManager {
-    public static final int DURATION_TICKS = 14;
+    public static final int DURATION_TICKS = 16;
     private static final int UPWARD_TICKS = 6;
+    /** Three blocks of upward travel before the tracked downward phase. */
+    private static final double LAUNCH_HEIGHT = 3.0D;
+    private static final double LAUNCH_VELOCITY = LAUNCH_HEIGHT / UPWARD_TICKS;
     private static final Map<UUID, SlamState> ACTIVE = new ConcurrentHashMap<>();
 
     private SlamManager() {
     }
 
-    /** Tosses the target upward one block and starts its tracked downward phase. */
+    /** Tosses the target upward three blocks and starts its tracked downward phase. */
     public static boolean apply(ServerPlayer owner, LivingEntity target) {
         if (owner == null || target == null || !target.isAlive() || target.isRemoved()
                 || !(target.level() instanceof ServerLevel level)) {
@@ -41,9 +44,11 @@ public final class SlamManager {
             restore(previous);
         }
         boolean originalNoGravity = target.isNoGravity();
-        target.teleportTo(target.getX(), target.getY() + 1.0D, target.getZ());
-        target.setNoGravity(false);
-        target.setDeltaMovement(new Vec3(0.0D, 1.0D, 0.0D));
+        // No gravity during the short upward phase makes the launch height
+        // deterministic instead of depending on each mob's gravity attribute.
+        target.setNoGravity(true);
+        target.setDeltaMovement(new Vec3(0.0D, LAUNCH_VELOCITY, 0.0D));
+        target.hurtMarked = true;
         target.fallDistance = 0.0F;
         ACTIVE.put(id, new SlamState(owner, target, level, originalNoGravity));
         level.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT,
@@ -69,7 +74,9 @@ public final class SlamManager {
             state.remainingTicks--;
             if (state.phase == Phase.UPWARD && state.remainingTicks <= DURATION_TICKS - UPWARD_TICKS) {
                 state.phase = Phase.DOWNWARD;
+                state.target.setNoGravity(false);
                 state.target.setDeltaMovement(new Vec3(0.0D, -1.5D, 0.0D));
+                state.target.hurtMarked = true;
                 state.target.fallDistance = 0.0F;
             }
             if (state.phase == Phase.DOWNWARD) {
@@ -129,6 +136,9 @@ public final class SlamManager {
     @SubscribeEvent
     public static void entityDied(LivingDeathEvent event) {
         LivingEntity target = event.getEntity();
+        if (target instanceof ServerPlayer owner) {
+            cancelOwned(owner);
+        }
         SlamState state = ACTIVE.remove(target.getUUID());
         if (state != null) {
             restore(state);

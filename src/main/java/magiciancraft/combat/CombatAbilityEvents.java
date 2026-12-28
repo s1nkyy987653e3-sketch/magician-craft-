@@ -5,6 +5,8 @@ import magiciancraft.mana.ManaManager;
 import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import magiciancraft.skills.SkillTiers;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -173,7 +175,20 @@ public final class CombatAbilityEvents {
             return false;
         }
         data.setCritCycle(CombatAbilityCycle.next(selected));
+        notifyProc(player, selected);
         return true;
+    }
+
+    private static void notifyProc(ServerPlayer player, CombatAbilityCycle.Ability selected) {
+        switch (selected) {
+            case LEVITATION -> player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.proc_levitation").withStyle(ChatFormatting.AQUA), true);
+            case SLAM -> player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.proc_slam").withStyle(ChatFormatting.GOLD), true);
+            case INCINERATION -> player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.proc_incineration")
+                    .withStyle(ChatFormatting.DARK_RED, ChatFormatting.BOLD), true);
+        }
     }
 
     private static void applyFistBonus(LivingHurtEvent event, ServerPlayer player, SkillData data) {

@@ -75,6 +75,15 @@ public final class MiningBreak {
         }
     }
 
+    /** Checks block physics, protection prerequisites, and the player's mining tier. */
+    public static boolean canAbilityBreak(ServerPlayer player, BlockPos pos, BlockState state) {
+        if (player == null || !(player.level() instanceof ServerLevel level)
+                || !isBreakable(level, pos, state)) {
+            return false;
+        }
+        return MiningManager.canPlayerMineBlock(player, state);
+    }
+
     /** Checks the non-event conditions shared by all ability targeting code. */
     public static boolean isBreakable(ServerLevel level, BlockPos pos, BlockState state) {
         return state != null && !state.isAir() && !state.is(Blocks.BEDROCK)

@@ -133,5 +133,10 @@
   "message.magiciancraft.mining_ability_selected": "Mining ability: %s",
   "message.magiciancraft.mining_ability_locked": "Unlock a mining ability first.",
   "message.magiciancraft.mining_mana_required": "Mana Mode and enough mana are required.",
-  "message.magiciancraft.mining_no_target": "No valid block target."
+  "message.magiciancraft.mining_no_target": "No valid block target.",
+  "message.magiciancraft.tool_ban": "Magicians fight only with their fists and magic!",
+  "message.magiciancraft.proc_levitation": "✦ Levitation Activated!",
+  "message.magiciancraft.proc_slam": "✦ Ground Slam Activated!",
+  "message.magiciancraft.proc_incineration": "✦ INCINERATION! ✦",
+  "message.magiciancraft.mining_tier_required": "Your bare-hand mining tier is too low for this block."
 }

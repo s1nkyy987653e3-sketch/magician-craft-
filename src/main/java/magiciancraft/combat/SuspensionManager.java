@@ -129,6 +129,9 @@ public final class SuspensionManager {
     @SubscribeEvent
     public static void entityDied(LivingDeathEvent event) {
         LivingEntity target = event.getEntity();
+        if (target instanceof ServerPlayer owner) {
+            cancelOwned(owner);
+        }
         Suspension suspension = ACTIVE.get(target.getUUID());
         if (suspension != null && !target.onGround()) {
             CombatVisuals.levitationDeath(suspension.owner, target);
@@ -155,6 +158,20 @@ public final class SuspensionManager {
                     && ACTIVE.remove(suspension.target.getUUID(), suspension)) {
                 finish(suspension);
             }
+        }
+    }
+
+    @SubscribeEvent
+    public static void playerCloned(PlayerEvent.Clone event) {
+        if (event.getOriginal() instanceof ServerPlayer oldOwner) {
+            cancelOwned(oldOwner);
+        }
+    }
+
+    @SubscribeEvent
+    public static void changedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer owner) {
+            cancelOwned(owner);
         }
     }
 
@@ -187,6 +204,19 @@ public final class SuspensionManager {
         }
         SkillData data = SkillCapabilities.get(owner).orElse(null);
         return data != null && data.isManaActive() && data.getCurrentMana() > 0.0F;
+    }
+
+    /** Cancels every effect still held by an old player entity. */
+    public static void cancelOwned(ServerPlayer owner) {
+        if (owner == null) {
+            return;
+        }
+        for (Suspension suspension : List.copyOf(ACTIVE.values())) {
+            if (suspension.owner.getUUID().equals(owner.getUUID())
+                    && ACTIVE.remove(suspension.target.getUUID(), suspension)) {
+                finish(suspension);
+            }
+        }
     }
 
     private static void finish(Suspension suspension) {

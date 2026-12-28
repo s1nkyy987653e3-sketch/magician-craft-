@@ -174,8 +174,7 @@ public final class MiningAbilityManager {
     private static boolean hasValidTarget(ServerPlayer player, MiningSkills.Ability ability) {
         return switch (ability) {
             case TITAN_SLAM -> titanPositions(player).stream().anyMatch(pos ->
-                    MiningBreak.isBreakable((ServerLevel) player.level(), pos,
-                            player.level().getBlockState(pos)));
+                    MiningBreak.canAbilityBreak(player, pos, player.level().getBlockState(pos)));
             case TELEKINETIC_QUARRY -> findTelekineticTarget(player) != null;
             case RAPID_FISTS -> hasRapidFistTarget(player);
         };
@@ -228,7 +227,7 @@ public final class MiningAbilityManager {
         }
         BlockPos pos = blockHit.getBlockPos();
         BlockState state = level.getBlockState(pos);
-        return MiningBreak.isBreakable(level, pos, state) ? pos : null;
+        return MiningBreak.canAbilityBreak(player, pos, state) ? pos : null;
     }
 
     /** Removes the source without drops, then launches a tracked falling block. */
@@ -330,7 +329,7 @@ public final class MiningAbilityManager {
         for (int layer = 0; layer < RAPID_FIST_LAYERS; layer++) {
             for (BlockPos pos : tunnelPositions(player, layer)) {
                 if (!pos.equals(player.blockPosition())
-                        && MiningBreak.isBreakable(level, pos, level.getBlockState(pos))) {
+                        && MiningBreak.canAbilityBreak(player, pos, level.getBlockState(pos))) {
                     return true;
                 }
             }
@@ -527,6 +526,13 @@ public final class MiningAbilityManager {
     public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             cancelAll(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void playerCloned(PlayerEvent.Clone event) {
+        if (event.getOriginal() instanceof ServerPlayer oldPlayer) {
+            cancelAll(oldPlayer);
         }
     }
 

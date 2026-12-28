@@ -133,5 +133,10 @@
   "message.magiciancraft.mining_ability_selected": "Способность добычи: %s",
   "message.magiciancraft.mining_ability_locked": "Сначала откройте способность добычи.",
   "message.magiciancraft.mining_mana_required": "Нужны режим маны и достаточное количество маны.",
-  "message.magiciancraft.mining_no_target": "Нет подходящей цели из блоков."
+  "message.magiciancraft.mining_no_target": "Нет подходящей цели из блоков.",
+  "message.magiciancraft.tool_ban": "Маги сражаются только кулаками и магией!",
+  "message.magiciancraft.proc_levitation": "✦ Левитация активирована!",
+  "message.magiciancraft.proc_slam": "✦ Удар о землю активирован!",
+  "message.magiciancraft.proc_incineration": "✦ ИНЦИНЕРАЦИЯ! ✦",
+  "message.magiciancraft.mining_tier_required": "Уровень добычи голыми руками слишком низок для этого блока."
 }
