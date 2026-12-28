@@ -12,8 +12,8 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.client.gui.widget.ExtendedButton;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -44,12 +44,11 @@ public final class ClientEventHandlers {
     }
 
     @SubscribeEvent
-    public static void leftClick(InputEvent.InteractionKeyMappingTriggered event) {
-        if (!event.isAttack()) {
-            return;
-        }
+    public static void leftClickEmpty(PlayerInteractEvent.LeftClickEmpty event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.screen == null && minecraft.player != null && minecraft.getConnection() != null) {
+            // This Forge event is client-only. Block and entity attacks use
+            // their server events; empty air needs this explicit intent.
             SkillNetwork.channel().sendToServer(new FireArsenalC2SPacket());
         }
     }

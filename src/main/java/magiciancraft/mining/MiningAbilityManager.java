@@ -23,7 +23,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -73,6 +73,14 @@ public final class MiningAbilityManager {
                 "message.magiciancraft.mining_ability_selected",
                 Component.translatable("skill.magiciancraft." + selected.getNodeId() + ".title")), true);
         return true;
+    }
+
+    /** Handles an empty-air attack without trusting a client-supplied target. */
+    public static boolean handleEmptyAirAttack(ServerPlayer player) {
+        if (TelekineticArsenalManager.hasActive(player)) {
+            return TelekineticArsenalManager.tryFire(player);
+        }
+        return TelekineticQuarryManager.launchHeld(player);
     }
 
     /** Activates the saved selection after validating unlock, mode, mana, and target. */
@@ -411,7 +419,9 @@ public final class MiningAbilityManager {
     }
 
     @SubscribeEvent
-    public static void serverStopped(ServerStoppedEvent event) {
+    public static void serverStopping(ServerStoppingEvent event) {
+        // Restore transient sources while levels are still writable. Cleanup
+        // is not an impact and must not create drops during shutdown.
         TelekineticQuarryManager.cancelAll();
         TelekineticArsenalManager.cancelAll();
         RAPID_FISTS.clear();

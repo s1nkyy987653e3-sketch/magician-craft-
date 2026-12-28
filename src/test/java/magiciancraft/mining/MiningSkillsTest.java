@@ -83,7 +83,10 @@ class MiningSkillsTest {
         assertEquals("mining_abilities_1", MiningSkills.Ability.TITAN_SLAM.getNodeId());
         assertEquals("mining_abilities_2", MiningSkills.Ability.TELEKINETIC_QUARRY.getNodeId());
         assertEquals("mining_abilities_3", MiningSkills.Ability.RAPID_FISTS.getNodeId());
+        assertEquals(4, MiningSkills.Ability.values().length);
         assertEquals("mining_abilities_4", MiningSkills.Ability.TELEKINETIC_ARSENAL.getNodeId());
+        assertEquals(MiningSkills.Ability.TELEKINETIC_ARSENAL,
+                MiningSkills.Ability.byNodeId("mining_abilities_4"));
         assertEquals(10.0F, MiningSkills.Ability.TITAN_SLAM.getManaCost());
         assertEquals(15.0F, MiningSkills.Ability.TELEKINETIC_QUARRY.getManaCost());
         assertEquals(20.0F, MiningSkills.Ability.RAPID_FISTS.getManaCost());

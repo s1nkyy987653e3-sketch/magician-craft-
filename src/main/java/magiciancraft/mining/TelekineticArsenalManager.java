@@ -148,13 +148,8 @@ public final class TelekineticArsenalManager {
                 center.offset(-EXTRACTION_RADIUS, -EXTRACTION_RADIUS, -EXTRACTION_RADIUS),
                 center.offset(EXTRACTION_RADIUS, EXTRACTION_RADIUS, EXTRACTION_RADIUS))) {
             BlockPos pos = mutable.immutable();
-            // Do not remove the block occupying the player or the support directly below them.
-            if (pos.equals(center) || pos.equals(center.below())) {
-                continue;
-            }
             BlockState state = level.getBlockState(pos);
-            if (state.isSolidRender(level, pos)
-                    && MiningBreak.canAbilityBreak(player, pos, state)) {
+            if (isValidExtractionBlock(level, player, pos, state)) {
                 candidates.add(pos);
             }
         }
@@ -168,6 +163,17 @@ public final class TelekineticArsenalManager {
             return List.copyOf(candidates.subList(0, ARSENAL_SIZE));
         }
         return List.copyOf(candidates);
+    }
+
+    private static boolean isValidExtractionBlock(ServerLevel level, ServerPlayer player,
+                                                   BlockPos pos, BlockState state) {
+        BlockPos center = player.blockPosition();
+        // Never remove the feet/head of the player, the support below them, or
+        // a block entity whose contents cannot be represented by a block visual.
+        return !pos.equals(center) && !pos.equals(center.below())
+                && !new AABB(pos).intersects(player.getBoundingBox().inflate(0.05D))
+                && state.isSolidRender(level, pos) && level.getBlockEntity(pos) == null
+                && MiningBreak.canAbilityBreak(player, pos, state);
     }
 
     public static boolean hasValidExtraction(ServerPlayer player) {
@@ -208,8 +214,7 @@ public final class TelekineticArsenalManager {
             // Validate the whole cast before changing the world.
             for (BlockPos pos : positions) {
                 BlockState state = level.getBlockState(pos);
-                if (!state.isSolidRender(level, pos)
-                        || !MiningBreak.canAbilityBreak(player, pos, state)) {
+                if (!isValidExtractionBlock(level, player, pos, state)) {
                     return false;
                 }
                 sources.put(pos, state);
@@ -280,8 +285,14 @@ public final class TelekineticArsenalManager {
 
     /** Fires the next held block toward the server player's crosshair. */
     public static boolean tryFire(ServerPlayer player) {
-        if (!validPlayer(player) || !player.getMainHandItem().isEmpty()
-                || !(player.level() instanceof ServerLevel level)) {
+        if (!validPlayer(player) || !(player.level() instanceof ServerLevel level)) {
+            return false;
+        }
+        if (!player.getMainHandItem().isEmpty()) {
+            if (hasActive(player)) {
+                player.displayClientMessage(Component.translatable(
+                        "message.magiciancraft.arsenal_empty_hand"), true);
+            }
             return false;
         }
         ArsenalState arsenal = BY_OWNER.get(player.getUUID());
@@ -295,7 +306,7 @@ public final class TelekineticArsenalManager {
                 break;
             }
         }
-        if (next == null) {
+        if (next == null || arsenal.lastFireTick == level.getGameTime()) {
             return false;
         }
 
@@ -314,6 +325,7 @@ public final class TelekineticArsenalManager {
             direction = direction.normalize();
         }
 
+        arsenal.lastFireTick = level.getGameTime();
         next.phase = Phase.LAUNCHED;
         next.age = 0;
         next.collisionTargetId = null;
@@ -349,9 +361,8 @@ public final class TelekineticArsenalManager {
                 Math.max(from.x, to.x), Math.max(from.y, to.y), Math.max(from.z, to.z))
                 .inflate(2.0D);
         Collision best = null;
-        for (Entity target : player.level().getEntitiesOfClass(Entity.class, search,
-                entity -> entity.isAlive() && !entity.getUUID().equals(player.getUUID())
-                        && !BY_ENTITY.containsKey(entity.getUUID()))) {
+        for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class, search,
+                entity -> entity.isAlive() && !entity.getUUID().equals(player.getUUID()))) {
             Optional<Vec3> hit = target.getBoundingBox().clip(from, to);
             if (hit.isPresent()) {
                 double distance = from.distanceToSqr(hit.get());
@@ -363,15 +374,21 @@ public final class TelekineticArsenalManager {
         return best;
     }
 
+    public static boolean hasActive(ServerPlayer player) {
+        return player != null && BY_OWNER.containsKey(player.getUUID());
+    }
+
     /** Whether normal block/entity attacks must yield to an active empty-hand arsenal. */
     public static boolean shouldCancelClick(ServerPlayer player) {
-        return validPlayer(player) && player.getMainHandItem().isEmpty()
-                && BY_OWNER.containsKey(player.getUUID());
+        return validPlayer(player) && player.getMainHandItem().isEmpty() && hasActive(player);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void leftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
         if (event.getEntity() instanceof ServerPlayer player && shouldCancelClick(player)) {
+            if (event.getAction() == PlayerInteractEvent.LeftClickBlock.Action.START) {
+                tryFire(player);
+            }
             event.setCanceled(true);
         }
     }
@@ -380,6 +397,7 @@ public final class TelekineticArsenalManager {
     public static void attackEntity(AttackEntityEvent event) {
         if (!event.isCanceled() && event.getEntity() instanceof ServerPlayer player
                 && shouldCancelClick(player)) {
+            tryFire(player);
             event.setCanceled(true);
         }
     }
@@ -523,9 +541,8 @@ public final class TelekineticArsenalManager {
         double halfWidth = tracked.entity.getBbWidth() * 0.5D;
         double halfHeight = tracked.entity.getBbHeight() * 0.5D;
         Collision best = null;
-        for (Entity target : tracked.level.getEntitiesOfClass(Entity.class, swept,
-                entity -> entity.isAlive() && !entity.getUUID().equals(tracked.arsenal.ownerId)
-                        && !BY_ENTITY.containsKey(entity.getUUID()))) {
+        for (LivingEntity target : tracked.level.getEntitiesOfClass(LivingEntity.class, swept,
+                entity -> entity.isAlive() && !entity.getUUID().equals(tracked.arsenal.ownerId))) {
             Optional<Vec3> hit = target.getBoundingBox()
                     .inflate(halfWidth, halfHeight, halfWidth).clip(from, to);
             if (hit.isPresent()) {
@@ -660,14 +677,11 @@ public final class TelekineticArsenalManager {
 
     private static void cancelState(ArsenalState arsenal) {
         BY_OWNER.remove(arsenal.ownerId, arsenal);
-        ServerPlayer owner = owner(arsenal);
         for (TrackedBlock tracked : List.copyOf(arsenal.blocks)) {
             BY_ENTITY.remove(tracked.entity.getUUID(), tracked);
-            if (tracked.phase == Phase.HOLDING) {
-                restoreSource(arsenal.level, tracked.sourcePos, tracked.state);
-            } else {
-                dropLoot(tracked, tracked.entity.position(), owner);
-            }
+            // Cleanup is not an impact: return every unimpacted source and
+            // discard the transient visual without creating loot.
+            restoreSource(arsenal.level, tracked.sourcePos, tracked.state);
             tracked.entity.discard();
         }
         arsenal.blocks.clear();
@@ -683,14 +697,13 @@ public final class TelekineticArsenalManager {
         }
     }
 
-    /** Server shutdown discards transient entities without creating new drops. */
+    /** Restores unimpacted sources and discards transient entities without drops. */
     public static void cancelAll() {
         for (ArsenalState arsenal : List.copyOf(BY_OWNER.values())) {
             BY_OWNER.remove(arsenal.ownerId, arsenal);
             for (TrackedBlock tracked : List.copyOf(arsenal.blocks)) {
                 BY_ENTITY.remove(tracked.entity.getUUID(), tracked);
-                // Do not write world state during ServerStoppedEvent. This
-                // matches Quarry's shutdown cleanup and avoids unsafe chunk writes.
+                restoreSource(tracked.level, tracked.sourcePos, tracked.state);
                 tracked.entity.discard();
             }
             arsenal.blocks.clear();
@@ -758,6 +771,7 @@ public final class TelekineticArsenalManager {
         private final List<TrackedBlock> blocks = new ArrayList<>();
         private int age;
         private int shotsFired;
+        private long lastFireTick = Long.MIN_VALUE;
 
         private ArsenalState(ServerPlayer owner, ServerLevel level) {
             this.ownerId = owner.getUUID();

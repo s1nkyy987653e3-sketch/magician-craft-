@@ -140,6 +140,11 @@ class SkillTreeTest {
         assertNode(SkillNode.MINING_ABILITIES_4, 154, 0, 0x00838F, 10);
         assertEquals(SkillNode.MINING_ABILITIES_2, SkillNode.MINING_ABILITIES_4.getParent());
         assertEquals(2, SkillNode.MINING_ABILITIES_4.getTier());
+        Set<String> withoutRapidFists = new HashSet<>(Set.of(
+                SkillTree.ROOT_ID, SkillNode.MINING_ROOT.getId(),
+                SkillNode.MINING_ABILITIES_1.getId(), SkillNode.MINING_ABILITIES_2.getId()));
+        assertTrue(SkillTree.canUnlock(SkillNode.MINING_ABILITIES_4, withoutRapidFists, 10));
+        assertFalse(SkillTree.canUnlock(SkillNode.MINING_ABILITIES_4, withoutRapidFists, 9));
         assertChain(new SkillNode[] {
                 SkillNode.MINING_HARDNESS_1, SkillNode.MINING_HARDNESS_2,
                 SkillNode.MINING_HARDNESS_3, SkillNode.MINING_HARDNESS_4}, new int[][] {
