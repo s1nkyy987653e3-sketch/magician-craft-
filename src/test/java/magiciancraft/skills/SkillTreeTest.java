@@ -88,6 +88,13 @@ class SkillTreeTest {
     }
 
     @Test
+    void tierChecksAcceptLegacyAliasesWithoutTreatingThemAsCanonicalIds() {
+        assertTrue(SkillTree.isUnlocked(SkillNode.MINING_SPEED_1, Set.of("mining_speed")));
+        assertTrue(SkillTree.isUnlocked(SkillNode.COMBAT_FIST_4, Set.of("combat_fist_5")));
+        assertFalse(SkillTree.isUnlocked(SkillNode.MINING_SPEED_2, Set.of("mining_speed")));
+    }
+
+    @Test
     void minimalistGridHasExactCoordinatesColorsAndCosts() {
         assertNode(SkillNode.ROOT, 0, 0, 0xFFD700, 0);
         assertNode(SkillNode.MANA_ROOT, 0, -66, 0xFF8C00, 0);

@@ -111,6 +111,14 @@ public final class MiningAbilityManager {
                     "message.magiciancraft.mining_mana_required"), true);
             return false;
         }
+        if (ability == MiningSkills.Ability.RAPID_FISTS
+                && data.getCurrentMana() <= ability.getManaCost()) {
+            // Spending the last mana would immediately switch Mana Mode off and
+            // cancel the two-second drill before its first server tick.
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.mining_mana_required"), true);
+            return false;
+        }
         if (!hasValidTarget(player, ability)) {
             player.displayClientMessage(Component.translatable(
                     "message.magiciancraft.mining_no_target"), true);
@@ -321,7 +329,8 @@ public final class MiningAbilityManager {
         }
         for (int layer = 0; layer < RAPID_FIST_LAYERS; layer++) {
             for (BlockPos pos : tunnelPositions(player, layer)) {
-                if (MiningBreak.isBreakable(level, pos, level.getBlockState(pos))) {
+                if (!pos.equals(player.blockPosition())
+                        && MiningBreak.isBreakable(level, pos, level.getBlockState(pos))) {
                     return true;
                 }
             }

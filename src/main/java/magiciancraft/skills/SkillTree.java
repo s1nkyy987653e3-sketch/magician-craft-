@@ -13,7 +13,21 @@ public final class SkillTree {
     }
 
     public static boolean isUnlocked(SkillNode node, Set<String> unlocked) {
-        return node != null && (node.isAutoUnlocked() || unlocked.contains(node.getId()));
+        if (node == null) {
+            return false;
+        }
+        if (node.isAutoUnlocked()) {
+            return true;
+        }
+        if (unlocked == null) {
+            return false;
+        }
+        for (String id : unlocked) {
+            if (node.getId().equals(SkillNode.canonicalId(id))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
