@@ -4,7 +4,6 @@ import magiciancraft.MagicianCraft;
 import magiciancraft.client.gui.ManaHudOverlay;
 import magiciancraft.client.network.ClientSkillNetwork;
 import magiciancraft.mining.TelekineticBlockEntity;
-import net.minecraft.client.renderer.entity.FallingBlockRenderer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
@@ -39,6 +38,8 @@ public final class ClientModEvents {
 
     @SubscribeEvent
     public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerEntityRenderer(TelekineticBlockEntity.TYPE.get(), FallingBlockRenderer::new);
+        event.registerEntityRenderer(TelekineticBlockEntity.TYPE.get(), TelekineticBlockRenderer::new);
+        event.registerEntityRenderer(TelekineticBlockEntity.ARSENAL_TYPE.get(),
+                TelekineticBlockRenderer::new);
     }
 }

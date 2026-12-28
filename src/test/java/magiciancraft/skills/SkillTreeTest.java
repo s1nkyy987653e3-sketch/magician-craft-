@@ -137,12 +137,15 @@ class SkillTreeTest {
         assertNode(SkillNode.MINING_ABILITIES_1, 88, 0, 0x00838F, 1);
         assertNode(SkillNode.MINING_ABILITIES_2, 110, 0, 0x00838F, 5);
         assertNode(SkillNode.MINING_ABILITIES_3, 132, 0, 0x00838F, 4);
+        assertNode(SkillNode.MINING_ABILITIES_4, 154, 0, 0x00838F, 10);
+        assertEquals(SkillNode.MINING_ABILITIES_2, SkillNode.MINING_ABILITIES_4.getParent());
+        assertEquals(2, SkillNode.MINING_ABILITIES_4.getTier());
         assertChain(new SkillNode[] {
                 SkillNode.MINING_HARDNESS_1, SkillNode.MINING_HARDNESS_2,
                 SkillNode.MINING_HARDNESS_3, SkillNode.MINING_HARDNESS_4}, new int[][] {
                 {88, 22}, {110, 22}, {132, 22}, {154, 22}}, 0xD7CCC8);
 
-        assertEquals(51, SkillNode.all().size());
+        assertEquals(52, SkillNode.all().size());
         assertEquals(1, SkillNode.MANA_MAX_1.getCost());
         assertEquals(2, SkillNode.MANA_MAX_2.getCost());
         assertEquals(3, SkillNode.MANA_MAX_3.getCost());
@@ -165,6 +168,23 @@ class SkillTreeTest {
         assertEquals(16, combatNodes);
         assertEquals(4, SkillNode.COMBAT_LEVITATION_4.getTier());
         assertEquals(0, SkillNode.COMBAT_ROOT.getTier());
+    }
+
+    @Test
+    void magicStanceDefaultsPersistsAndCopies() {
+        SkillDataImpl original = new SkillDataImpl();
+        assertEquals(MagicStance.MINING, original.getMagicStance());
+        original.setMagicStance(MagicStance.COMBAT);
+
+        SkillDataImpl loaded = new SkillDataImpl();
+        loaded.deserializeNBT(original.serializeNBT());
+        assertEquals(MagicStance.COMBAT, loaded.getMagicStance());
+        SkillDataImpl copied = new SkillDataImpl();
+        copied.copyFrom(loaded);
+        assertEquals(MagicStance.COMBAT, copied.getMagicStance());
+
+        loaded.deserializeNBT(new CompoundTag());
+        assertEquals(MagicStance.MINING, loaded.getMagicStance());
     }
 
     @Test

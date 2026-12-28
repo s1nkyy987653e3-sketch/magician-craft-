@@ -48,7 +48,8 @@ public final class SkillModifiers {
                     // Combat abilities are handled by the server combat event listener.
                 }
                 case JUMP_BOOST, CHARACTER_PERK, MINING_SPEED, MINING_TITAN_SLAM,
-                        MINING_TELEKINESIS, MINING_RAPID_FISTS, BARE_HAND_MINING, NONE -> {
+                        MINING_TELEKINESIS, MINING_RAPID_FISTS, MINING_TELEKINETIC_ARSENAL,
+                        BARE_HAND_MINING, NONE -> {
                     // These effects are handled by their server-side event or ability manager.
                 }
             }

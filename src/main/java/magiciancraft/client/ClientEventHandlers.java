@@ -5,6 +5,7 @@ import magiciancraft.client.gui.SkillTreeScreen;
 import magiciancraft.network.MiningAbilityC2SPacket;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.network.ToggleManaModeC2SPacket;
+import magiciancraft.network.ToggleMagicStanceC2SPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
@@ -48,7 +49,11 @@ public final class ClientEventHandlers {
         Minecraft minecraft = Minecraft.getInstance();
         while (ClientKeyBindings.TOGGLE_MANA.consumeClick()) {
             if (minecraft.screen == null && minecraft.player != null && minecraft.getConnection() != null) {
-                SkillNetwork.channel().sendToServer(new ToggleManaModeC2SPacket());
+                if (minecraft.player.isShiftKeyDown()) {
+                    SkillNetwork.channel().sendToServer(new ToggleMagicStanceC2SPacket());
+                } else {
+                    SkillNetwork.channel().sendToServer(new ToggleManaModeC2SPacket());
+                }
             }
         }
         while (ClientKeyBindings.MINING_ABILITY.consumeClick()) {

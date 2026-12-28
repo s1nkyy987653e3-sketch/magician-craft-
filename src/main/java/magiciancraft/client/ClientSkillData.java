@@ -2,6 +2,7 @@ package magiciancraft.client;
 
 import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
+import magiciancraft.skills.MagicStance;
 import magiciancraft.skills.SkillNode;
 import magiciancraft.skills.SkillTree;
 
@@ -18,6 +19,7 @@ public final class ClientSkillData {
     private static int skillPoints;
     private static Map<ExperienceCategory, CategoryExperience> experience = defaultExperience();
     private static int miningAbilitySelection;
+    private static MagicStance magicStance = MagicStance.MINING;
 
     private ClientSkillData() {
     }
@@ -37,12 +39,18 @@ public final class ClientSkillData {
 
     public static synchronized void update(Collection<String> ids, int points,
                                            Map<ExperienceCategory, CategoryExperience> values) {
-        update(ids, points, values, 0);
+        update(ids, points, values, 0, MagicStance.MINING);
     }
 
     public static synchronized void update(Collection<String> ids, int points,
                                            Map<ExperienceCategory, CategoryExperience> values,
                                            int selection) {
+        update(ids, points, values, selection, MagicStance.MINING);
+    }
+
+    public static synchronized void update(Collection<String> ids, int points,
+                                           Map<ExperienceCategory, CategoryExperience> values,
+                                           int selection, MagicStance stance) {
         Set<String> copy = new HashSet<>();
         copy.add(SkillTree.ROOT_ID);
         for (String id : ids) {
@@ -53,7 +61,8 @@ public final class ClientSkillData {
         }
         unlockedSkills = Set.copyOf(copy);
         skillPoints = Math.max(0, points);
-        miningAbilitySelection = Math.max(0, Math.min(2, selection));
+        miningAbilitySelection = Math.max(0, Math.min(3, selection));
+        magicStance = stance == null ? MagicStance.MINING : stance;
         EnumMap<ExperienceCategory, CategoryExperience> progress =
                 new EnumMap<>(ExperienceCategory.class);
         for (ExperienceCategory category : ExperienceCategory.values()) {
@@ -74,6 +83,10 @@ public final class ClientSkillData {
         return miningAbilitySelection;
     }
 
+    public static synchronized MagicStance getMagicStance() {
+        return magicStance;
+    }
+
     public static synchronized CategoryExperience getProgress(ExperienceCategory category) {
         return experience.getOrDefault(category, CategoryExperience.EMPTY);
     }
@@ -87,5 +100,6 @@ public final class ClientSkillData {
         skillPoints = 0;
         experience = defaultExperience();
         miningAbilitySelection = 0;
+        magicStance = MagicStance.MINING;
     }
 }

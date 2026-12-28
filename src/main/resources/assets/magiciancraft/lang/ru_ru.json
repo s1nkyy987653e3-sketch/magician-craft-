@@ -138,5 +138,14 @@
   "message.magiciancraft.proc_levitation": "✦ Левитация активирована!",
   "message.magiciancraft.proc_slam": "✦ Удар о землю активирован!",
   "message.magiciancraft.proc_incineration": "✦ ИНЦИНЕРАЦИЯ! ✦",
-  "message.magiciancraft.mining_tier_required": "Уровень добычи голыми руками слишком низок для этого блока."
+  "message.magiciancraft.mining_tier_required": "Уровень добычи голыми руками слишком низок для этого блока.",
+  "skill.magiciancraft.mining_abilities_4.title": "Телекинетический Арсенал",
+  "skill.magiciancraft.mining_abilities_4.description": "В боевой позе извлекает 5 блоков вокруг вас, чтобы они парили уменьшенным гало за вашей спиной. Запускайте их по одному левой кнопкой мыши.",
+  "message.magiciancraft.stance.mining": "[Поза: %s]",
+  "message.magiciancraft.stance.mining.name": "ДОБЫЧА",
+  "message.magiciancraft.stance.combat": "[Поза: %s]",
+  "message.magiciancraft.stance.combat.name": "БОЙ",
+  "message.magiciancraft.stance_required": "Переключитесь на боевую позу для использования Телекинетического Арсенала.",
+  "message.magiciancraft.arsenal_active": "Телекинетический Арсенал уже активен.",
+  "message.magiciancraft.arsenal_empty_hand": "Снимите предмет, чтобы запустить арсенал."
 }

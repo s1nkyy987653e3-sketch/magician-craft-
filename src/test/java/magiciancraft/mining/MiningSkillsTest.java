@@ -83,14 +83,17 @@ class MiningSkillsTest {
         assertEquals("mining_abilities_1", MiningSkills.Ability.TITAN_SLAM.getNodeId());
         assertEquals("mining_abilities_2", MiningSkills.Ability.TELEKINETIC_QUARRY.getNodeId());
         assertEquals("mining_abilities_3", MiningSkills.Ability.RAPID_FISTS.getNodeId());
+        assertEquals("mining_abilities_4", MiningSkills.Ability.TELEKINETIC_ARSENAL.getNodeId());
         assertEquals(10.0F, MiningSkills.Ability.TITAN_SLAM.getManaCost());
         assertEquals(15.0F, MiningSkills.Ability.TELEKINETIC_QUARRY.getManaCost());
         assertEquals(20.0F, MiningSkills.Ability.RAPID_FISTS.getManaCost());
+        assertEquals(35.0F, MiningSkills.Ability.TELEKINETIC_ARSENAL.getManaCost());
         assertEquals(MiningSkills.Ability.TITAN_SLAM, MiningSkills.Ability.bySelection(0));
         assertEquals(MiningSkills.Ability.TELEKINETIC_QUARRY, MiningSkills.Ability.bySelection(1));
         assertEquals(MiningSkills.Ability.RAPID_FISTS, MiningSkills.Ability.bySelection(2));
+        assertEquals(MiningSkills.Ability.TELEKINETIC_ARSENAL, MiningSkills.Ability.bySelection(3));
         assertNull(MiningSkills.Ability.bySelection(-1));
-        assertNull(MiningSkills.Ability.bySelection(3));
+        assertNull(MiningSkills.Ability.bySelection(4));
         assertNull(MiningSkills.Ability.byNodeId("mining_speed_1"));
     }
 
@@ -98,7 +101,7 @@ class MiningSkillsTest {
     void selectionIsClampedAndPersisted() {
         SkillDataImpl data = new SkillDataImpl();
         data.setMiningAbilitySelection(99);
-        assertEquals(2, data.getMiningAbilitySelection());
+        assertEquals(3, data.getMiningAbilitySelection());
         data.setMiningAbilitySelection(-4);
         assertEquals(0, data.getMiningAbilitySelection());
         data.setMiningAbilitySelection(1);

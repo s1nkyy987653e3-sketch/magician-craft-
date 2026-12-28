@@ -37,6 +37,10 @@ public interface SkillData {
 
     void setManaActive(boolean manaActive);
 
+    MagicStance getMagicStance();
+
+    void setMagicStance(MagicStance stance);
+
     int getCritCycle();
 
     void setCritCycle(int critCycle);

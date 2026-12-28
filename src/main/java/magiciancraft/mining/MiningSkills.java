@@ -58,11 +58,12 @@ public final class MiningSkills {
     private MiningSkills() {
     }
 
-    /** Active abilities are ordered exactly as the three occupied middle-row cells. */
+    /** Active abilities are ordered exactly as the four middle-row cells. */
     public enum Ability {
         TITAN_SLAM("mining_abilities_1", 10.0F),
         TELEKINETIC_QUARRY("mining_abilities_2", 15.0F),
-        RAPID_FISTS("mining_abilities_3", 20.0F);
+        RAPID_FISTS("mining_abilities_3", 20.0F),
+        TELEKINETIC_ARSENAL("mining_abilities_4", 35.0F);
 
         private final String nodeId;
         private final float manaCost;

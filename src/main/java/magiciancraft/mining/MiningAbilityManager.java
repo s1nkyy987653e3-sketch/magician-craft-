@@ -91,6 +91,11 @@ public final class MiningAbilityManager {
                 || !player.isAlive() || player.isSpectator()) {
             return false;
         }
+        // The arsenal has its own transactional cast path. Do not let an
+        // unrelated Quarry hover consume this activation before validation.
+        if (ability == MiningSkills.Ability.TELEKINETIC_ARSENAL) {
+            return TelekineticArsenalManager.activate(player, data);
+        }
         // A second activation always resolves an existing hover, even if the
         // player cycled to another ability while the block was in the air.
         if (TelekineticQuarryManager.launchHeld(player)) {
@@ -137,6 +142,7 @@ public final class MiningAbilityManager {
                 case TITAN_SLAM -> breakTitanSlam(player);
                 case TELEKINETIC_QUARRY -> TelekineticQuarryManager.extract(player);
                 case RAPID_FISTS -> startRapidFists(player);
+                case TELEKINETIC_ARSENAL -> TelekineticArsenalManager.extract(player);
             };
         } catch (RuntimeException exception) {
             // Do not leave a half-spent ability behind if a modded block or
@@ -175,6 +181,7 @@ public final class MiningAbilityManager {
                     MiningBreak.canAbilityBreak(player, pos, player.level().getBlockState(pos)));
             case TELEKINETIC_QUARRY -> TelekineticQuarryManager.findTarget(player) != null;
             case RAPID_FISTS -> hasRapidFistTarget(player);
+            case TELEKINETIC_ARSENAL -> TelekineticArsenalManager.hasValidExtraction(player);
         };
     }
 
@@ -406,12 +413,14 @@ public final class MiningAbilityManager {
     @SubscribeEvent
     public static void serverStopped(ServerStoppedEvent event) {
         TelekineticQuarryManager.cancelAll();
+        TelekineticArsenalManager.cancelAll();
         RAPID_FISTS.clear();
     }
 
     private static void cancelAll(ServerPlayer player) {
         RAPID_FISTS.remove(player.getUUID());
         TelekineticQuarryManager.cancelOwned(player);
+        TelekineticArsenalManager.cancelOwned(player);
     }
 
     private static final class RapidFistState {

@@ -112,6 +112,7 @@ public final class TelekineticQuarryManager {
                     16, 0.3D, 0.3D, 0.3D, 0.04D);
             level.playSound(null, sourcePos, SoundEvents.FIRE_EXTINGUISH,
                     SoundSource.BLOCKS, 0.8F, 1.25F);
+            sendLiftingEffects(level, state, sourcePos);
             return true;
         } catch (RuntimeException exception) {
             if (tracked != null) {
@@ -213,6 +214,7 @@ public final class TelekineticQuarryManager {
         tracked.entity.hurtMarked = true;
         tracked.level.playSound(null, tracked.entity.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
                 SoundSource.BLOCKS, 0.9F, 0.75F);
+        sendFlightEffects(tracked, tracked.entity.position());
         return true;
     }
 
@@ -280,7 +282,34 @@ public final class TelekineticQuarryManager {
         if (tracked.age % 5 == 0) {
             tracked.level.sendParticles(ParticleTypes.SOUL, next.x, next.y, next.z,
                     3, 0.18D, 0.18D, 0.18D, 0.025D);
+            sendHoverEffects(tracked, next);
         }
+    }
+
+    private static void sendLiftingEffects(ServerLevel level, BlockState state, BlockPos pos) {
+        double x = pos.getX() + 0.5D;
+        double y = pos.getY() + 0.5D;
+        double z = pos.getZ() + 0.5D;
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state),
+                x, y, z, 16, 0.3D, 0.45D, 0.3D, 0.05D);
+        level.sendParticles(ParticleTypes.ENCHANT, x, y + 0.25D, z,
+                8, 0.25D, 0.35D, 0.25D, 0.04D);
+        level.sendParticles(ParticleTypes.PORTAL, x, y + 0.35D, z,
+                4, 0.2D, 0.3D, 0.2D, 0.03D);
+    }
+
+    private static void sendHoverEffects(TelekineticBlock tracked, Vec3 point) {
+        tracked.level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, tracked.state),
+                point.x, point.y + 0.15D, point.z, 3, 0.16D, 0.35D, 0.16D, 0.025D);
+        tracked.level.sendParticles(tracked.age % 10 == 0 ? ParticleTypes.ENCHANT : ParticleTypes.PORTAL,
+                point.x, point.y + 0.25D, point.z, 2, 0.15D, 0.25D, 0.15D, 0.025D);
+    }
+
+    private static void sendFlightEffects(TelekineticBlock tracked, Vec3 point) {
+        tracked.level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, tracked.state),
+                point.x, point.y + 0.2D, point.z, 2, 0.08D, 0.08D, 0.08D, 0.01D);
+        tracked.level.sendParticles(ParticleTypes.PORTAL,
+                point.x, point.y + 0.25D, point.z, 1, 0.12D, 0.12D, 0.12D, 0.02D);
     }
 
     private static Vec3 hoverPosition(ServerPlayer owner) {
@@ -336,6 +365,7 @@ public final class TelekineticQuarryManager {
         }
         tracked.launchVelocity = velocity.scale(0.98D).add(0.0D, -0.04D, 0.0D);
         tracked.entity.setDeltaMovement(tracked.launchVelocity);
+        sendFlightEffects(tracked, moved);
     }
 
     private static Collision findEntityCollision(TelekineticBlock tracked, Vec3 current, Vec3 next) {
@@ -443,21 +473,21 @@ public final class TelekineticQuarryManager {
 
     @SubscribeEvent
     public static void leftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
-        if (event.getEntity() instanceof ServerPlayer player && launchHeld(player)) {
+        if (!event.isCanceled() && event.getEntity() instanceof ServerPlayer player && launchHeld(player)) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public static void leftClickEmpty(PlayerInteractEvent.LeftClickEmpty event) {
-        if (event.getEntity() instanceof ServerPlayer player && launchHeld(player)) {
+        if (!event.isCanceled() && event.getEntity() instanceof ServerPlayer player && launchHeld(player)) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH, receiveCanceled = true)
     public static void attackEntity(AttackEntityEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && launchHeld(player)) {
+        if (!event.isCanceled() && event.getEntity() instanceof ServerPlayer player && launchHeld(player)) {
             event.setCanceled(true);
         }
     }

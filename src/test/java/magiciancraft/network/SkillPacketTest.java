@@ -2,6 +2,7 @@ package magiciancraft.network;
 
 import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
+import magiciancraft.skills.MagicStance;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.Test;
@@ -90,11 +91,13 @@ class SkillPacketTest {
                             ExperienceCategory.COMBAT, new CategoryExperience(75.5F, 2),
                             ExperienceCategory.MANA, new CategoryExperience(20.0F, 1),
                             ExperienceCategory.CHARACTER, new CategoryExperience(5.0F, 0),
-                            ExperienceCategory.MINING, new CategoryExperience(12.0F, 1)), 2), buffer);
+                            ExperienceCategory.MINING, new CategoryExperience(12.0F, 1)), 2,
+                    MagicStance.COMBAT), buffer);
             SyncSkillsS2CPacket decoded = SyncSkillsS2CPacket.decode(buffer);
             assertEquals(Set.of("root", "mana_root"), decoded.getUnlockedSkills());
             assertEquals(4, decoded.getSkillPoints());
             assertEquals(2, decoded.getMiningAbilitySelection());
+            assertEquals(MagicStance.COMBAT, decoded.getMagicStance());
             for (ExperienceCategory category : ExperienceCategory.values()) {
                 assertEquals(new CategoryExperience(
                         switch (category) {

@@ -22,6 +22,7 @@ public final class SkillDataImpl implements SkillData {
     private static final String MAX_MANA_KEY = "MaxMana";
     private static final String MANA_REGEN_KEY = "ManaRegen";
     private static final String MANA_ACTIVE_KEY = "ManaActive";
+    private static final String MAGIC_STANCE_KEY = "MagicStance";
     private static final String CRIT_CYCLE_KEY = "CritCycle";
     private static final String MINING_ABILITY_SELECTION_KEY = "MiningAbilitySelection";
 
@@ -36,6 +37,7 @@ public final class SkillDataImpl implements SkillData {
     private float maxMana = DEFAULT_MANA;
     private float manaRegen = DEFAULT_MANA_REGEN;
     private boolean manaActive;
+    private MagicStance magicStance = MagicStance.MINING;
     private int critCycle;
     private int miningAbilitySelection;
 
@@ -146,6 +148,16 @@ public final class SkillDataImpl implements SkillData {
     }
 
     @Override
+    public MagicStance getMagicStance() {
+        return magicStance;
+    }
+
+    @Override
+    public void setMagicStance(MagicStance stance) {
+        this.magicStance = stance == null ? MagicStance.MINING : stance;
+    }
+
+    @Override
     public int getCritCycle() {
         return critCycle;
     }
@@ -162,7 +174,7 @@ public final class SkillDataImpl implements SkillData {
 
     @Override
     public void setMiningAbilitySelection(int selection) {
-        this.miningAbilitySelection = Math.max(0, Math.min(2, selection));
+        this.miningAbilitySelection = Math.max(0, Math.min(3, selection));
     }
 
     @Override
@@ -197,6 +209,7 @@ public final class SkillDataImpl implements SkillData {
         setManaRegen(other.getManaRegen());
         setCurrentMana(other.getCurrentMana());
         setManaActive(other.isManaActive());
+        setMagicStance(other.getMagicStance());
         setCritCycle(other.getCritCycle());
         setMiningAbilitySelection(other.getMiningAbilitySelection());
     }
@@ -236,6 +249,7 @@ public final class SkillDataImpl implements SkillData {
         tag.putFloat(MAX_MANA_KEY, maxMana);
         tag.putFloat(MANA_REGEN_KEY, manaRegen);
         tag.putBoolean(MANA_ACTIVE_KEY, isManaActive());
+        tag.putString(MAGIC_STANCE_KEY, magicStance.getId());
         tag.putInt(CRIT_CYCLE_KEY, critCycle);
         tag.putInt(MINING_ABILITY_SELECTION_KEY, miningAbilitySelection);
         return tag;
@@ -265,6 +279,8 @@ public final class SkillDataImpl implements SkillData {
         setManaRegen(tag.contains(MANA_REGEN_KEY) ? tag.getFloat(MANA_REGEN_KEY) : DEFAULT_MANA_REGEN);
         setCurrentMana(tag.contains(CURRENT_MANA_KEY) ? tag.getFloat(CURRENT_MANA_KEY) : DEFAULT_MANA);
         setManaActive(tag.contains(MANA_ACTIVE_KEY) && tag.getBoolean(MANA_ACTIVE_KEY));
+        setMagicStance(tag.contains(MAGIC_STANCE_KEY)
+                ? MagicStance.fromId(tag.getString(MAGIC_STANCE_KEY)) : MagicStance.MINING);
         setCritCycle(tag.getInt(CRIT_CYCLE_KEY));
         setMiningAbilitySelection(tag.getInt(MINING_ABILITY_SELECTION_KEY));
     }

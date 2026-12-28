@@ -65,8 +65,7 @@ public enum SkillNode {
     MINING_ABILITIES_1("mining_abilities_1", "mining_root", SkillCategory.MINING, 88, 0, 0x00838F, 1, false, Effect.MINING_TITAN_SLAM),
     MINING_ABILITIES_2("mining_abilities_2", "mining_abilities_1", SkillCategory.MINING, 110, 0, 0x00838F, 5, false, Effect.MINING_TELEKINESIS),
     MINING_ABILITIES_3("mining_abilities_3", "mining_abilities_2", SkillCategory.MINING, 132, 0, 0x00838F, 4, false, Effect.MINING_RAPID_FISTS),
-    // The fourth middle cell is intentionally empty: the sketch lists three
-    // active abilities, not a fourth ability.
+    MINING_ABILITIES_4("mining_abilities_4", "mining_abilities_2", SkillCategory.MINING, 154, 0, 0x00838F, 10, false, Effect.MINING_TELEKINETIC_ARSENAL),
     MINING_HARDNESS_1("mining_hardness_1", "mining_root", SkillCategory.MINING, 88, 22, 0xD7CCC8, 1, false, Effect.BARE_HAND_MINING),
     MINING_HARDNESS_2("mining_hardness_2", "mining_hardness_1", SkillCategory.MINING, 110, 22, 0xD7CCC8, 2, false, Effect.BARE_HAND_MINING),
     MINING_HARDNESS_3("mining_hardness_3", "mining_hardness_2", SkillCategory.MINING, 132, 22, 0xD7CCC8, 3, false, Effect.BARE_HAND_MINING),
@@ -102,6 +101,7 @@ public enum SkillNode {
         MINING_TITAN_SLAM,
         MINING_TELEKINESIS,
         MINING_RAPID_FISTS,
+        MINING_TELEKINETIC_ARSENAL,
         BARE_HAND_MINING
     }
 
@@ -201,6 +201,11 @@ public enum SkillNode {
 
     /** Returns the numeric upgrade tier, or zero for a non-tier node. */
     public int getTier() {
+        // The fourth ability slot is the second telekinesis tier, not a fourth
+        // tier of the same ability chain.
+        if (this == MINING_ABILITIES_4) {
+            return 2;
+        }
         String[] parts = id.split("_");
         if (parts.length == 0) {
             return 0;
@@ -254,6 +259,7 @@ public enum SkillNode {
                 case MINING_TITAN_SLAM -> "T";
                 case MINING_TELEKINESIS -> "Q";
                 case MINING_RAPID_FISTS -> "R";
+                case MINING_TELEKINETIC_ARSENAL -> "A";
                 case BARE_HAND_MINING -> "H";
                 case JUMP_BOOST -> "J";
                 case CHARACTER_PERK -> "P";

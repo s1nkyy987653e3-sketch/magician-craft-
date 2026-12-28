@@ -1,8 +1,11 @@
 package magiciancraft.client.gui;
 
 import magiciancraft.client.ClientManaData;
+import magiciancraft.client.ClientSkillData;
+import magiciancraft.skills.MagicStance;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 
 import java.util.Locale;
@@ -47,6 +50,12 @@ public final class ManaHudOverlay {
         String text = format(current) + " / " + format(max);
         int textX = x + (BAR_WIDTH - minecraft.font.width(text)) / 2;
         graphics.drawString(minecraft.font, text, textX, y + 1, 0xFFFFFFFF);
+
+        MagicStance stance = ClientSkillData.getMagicStance();
+        String stanceText = Component.translatable(
+                "message.magiciancraft.stance." + stance.getId() + ".name").getString();
+        graphics.drawString(minecraft.font, stanceText, x + BAR_WIDTH + 6, y + 1,
+                stance == MagicStance.COMBAT ? 0xFFFFD700 : 0xFF55FF55);
         // Reserve space so subsequently rendered left-side vanilla bars do not overlap.
         gui.leftHeight += ROW_HEIGHT;
     }

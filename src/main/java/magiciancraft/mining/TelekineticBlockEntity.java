@@ -1,24 +1,38 @@
 package magiciancraft.mining;
 
 import magiciancraft.MagicianCraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
+import java.util.UUID;
+
 /**
  * A falling-block renderer without vanilla falling-block ticking.
  *
- * <p>Quarry owns movement and impact resolution. In particular, the native
- * FallingBlockEntity.tick method must not run: it can land on the spawn
- * position, create an item, or remove the visual before the server decides
- * that a launch collision happened.</p>
+ * <p>Quarry and the arsenal own movement and impact resolution. In particular,
+ * the native FallingBlockEntity.tick method must not run: it can land on the
+ * spawn position, create an item, or remove the visual before the server
+ * decides that a launch collision happened.</p>
  */
 public final class TelekineticBlockEntity extends FallingBlockEntity {
+    public static final float ARSENAL_SCALE = 0.45F;
+
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MagicianCraft.MODID);
 
@@ -31,6 +45,16 @@ public final class TelekineticBlockEntity extends FallingBlockEntity {
                     .noSave()
                     .build(MagicianCraft.MODID + ":telekinetic_block"));
 
+    /** Separate type lets the client renderer apply miniature scale without extra entity data. */
+    public static final RegistryObject<EntityType<TelekineticBlockEntity>> ARSENAL_TYPE =
+            ENTITY_TYPES.register("telekinetic_arsenal_block", () -> EntityType.Builder
+                    .<TelekineticBlockEntity>of(TelekineticBlockEntity::new, MobCategory.MISC)
+                    .sized(ARSENAL_SCALE, ARSENAL_SCALE)
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .noSave()
+                    .build(MagicianCraft.MODID + ":telekinetic_arsenal_block"));
+
     public TelekineticBlockEntity(EntityType<TelekineticBlockEntity> type, Level level) {
         super(type, level);
     }
@@ -39,12 +63,55 @@ public final class TelekineticBlockEntity extends FallingBlockEntity {
         ENTITY_TYPES.register(modEventBus);
     }
 
+    /** Creates an arsenal visual with its block state stored before the spawn packet is sent. */
+    public static TelekineticBlockEntity createArsenal(Level level, BlockState state) {
+        TelekineticBlockEntity entity = new TelekineticBlockEntity(ARSENAL_TYPE.get(), level);
+        CompoundTag tag = new CompoundTag();
+        tag.putString("id", ARSENAL_TYPE.getId().toString());
+        tag.putUUID("UUID", UUID.randomUUID());
+        tag.put("Pos", doubleList(0.0D, 0.0D, 0.0D));
+        tag.put("Motion", doubleList(0.0D, 0.0D, 0.0D));
+        tag.put("Rotation", floatList(0.0F, 0.0F));
+        tag.put("BlockState", NbtUtils.writeBlockState(state));
+        tag.putBoolean("CancelDrop", true);
+        tag.putBoolean("DropItem", false);
+        tag.putBoolean("HurtEntities", false);
+        tag.putBoolean("NoGravity", true);
+        entity.load(tag);
+        return entity;
+    }
+
+    private static ListTag doubleList(double... values) {
+        ListTag list = new ListTag();
+        for (double value : values) {
+            list.add(DoubleTag.valueOf(value));
+        }
+        return list;
+    }
+
+    private static ListTag floatList(float... values) {
+        ListTag list = new ListTag();
+        for (float value : values) {
+            list.add(FloatTag.valueOf(value));
+        }
+        return list;
+    }
+
+    /**
+     * Explicitly retain FallingBlockEntity's block-state spawn contract. The
+     * matching superclass recreateFromPacket restores Block.stateById(data).
+     */
+    @Override
+    public Packet<ClientGamePacketListener> getAddEntityPacket() {
+        return new ClientboundAddEntityPacket(this, Block.getId(this.getBlockState()));
+    }
+
     @Override
     public void tick() {
         if (this.level().isClientSide) {
             // Entity.baseTick supplies client position interpolation. Do not
             // call FallingBlockEntity.tick(): its landing and drop logic would
-            // race the server-owned Quarry impact handling.
+            // race the server-owned impact handling.
             this.baseTick();
         } else {
             // The manager owns all server movement and collision checks.

@@ -2,6 +2,7 @@ package magiciancraft.network;
 
 import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
+import magiciancraft.skills.MagicStance;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.network.NetworkEvent;
 
@@ -21,23 +22,31 @@ public final class SyncSkillsS2CPacket {
     private final int skillPoints;
     private final Map<ExperienceCategory, CategoryExperience> experience;
     private final int miningAbilitySelection;
+    private final MagicStance magicStance;
 
     /** Kept for callers that only need the original skill snapshot. */
     public SyncSkillsS2CPacket(Collection<String> unlockedSkills, int skillPoints) {
-        this(unlockedSkills, skillPoints, Collections.emptyMap(), 0);
+        this(unlockedSkills, skillPoints, Collections.emptyMap(), 0, MagicStance.MINING);
     }
 
     public SyncSkillsS2CPacket(Collection<String> unlockedSkills, int skillPoints,
                                Map<ExperienceCategory, CategoryExperience> experience) {
-        this(unlockedSkills, skillPoints, experience, 0);
+        this(unlockedSkills, skillPoints, experience, 0, MagicStance.MINING);
     }
 
     public SyncSkillsS2CPacket(Collection<String> unlockedSkills, int skillPoints,
                                Map<ExperienceCategory, CategoryExperience> experience,
                                int miningAbilitySelection) {
+        this(unlockedSkills, skillPoints, experience, miningAbilitySelection, MagicStance.MINING);
+    }
+
+    public SyncSkillsS2CPacket(Collection<String> unlockedSkills, int skillPoints,
+                               Map<ExperienceCategory, CategoryExperience> experience,
+                               int miningAbilitySelection, MagicStance magicStance) {
         this.unlockedSkills = Set.copyOf(unlockedSkills);
         this.skillPoints = Math.max(0, skillPoints);
-        this.miningAbilitySelection = Math.max(0, Math.min(2, miningAbilitySelection));
+        this.miningAbilitySelection = Math.max(0, Math.min(3, miningAbilitySelection));
+        this.magicStance = magicStance == null ? MagicStance.MINING : magicStance;
         EnumMap<ExperienceCategory, CategoryExperience> copy = new EnumMap<>(ExperienceCategory.class);
         for (ExperienceCategory category : ExperienceCategory.values()) {
             copy.put(category, experience.getOrDefault(category, CategoryExperience.EMPTY));
@@ -61,6 +70,10 @@ public final class SyncSkillsS2CPacket {
         return miningAbilitySelection;
     }
 
+    public MagicStance getMagicStance() {
+        return magicStance;
+    }
+
     public CategoryExperience getProgress(ExperienceCategory category) {
         return experience.getOrDefault(category, CategoryExperience.EMPTY);
     }
@@ -77,6 +90,7 @@ public final class SyncSkillsS2CPacket {
             buffer.writeVarInt(value.level());
         }
         buffer.writeVarInt(packet.miningAbilitySelection);
+        buffer.writeVarInt(packet.magicStance.ordinal());
     }
 
     public static SyncSkillsS2CPacket decode(FriendlyByteBuf buffer) {
@@ -97,7 +111,8 @@ public final class SyncSkillsS2CPacket {
             experience.put(category, new CategoryExperience(xp, level));
         }
         int miningAbilitySelection = buffer.readVarInt();
-        return new SyncSkillsS2CPacket(unlocked, points, experience, miningAbilitySelection);
+        MagicStance magicStance = MagicStance.fromOrdinal(buffer.readVarInt());
+        return new SyncSkillsS2CPacket(unlocked, points, experience, miningAbilitySelection, magicStance);
     }
 
     /** Called on the client main thread; the registered handler is client-only. */
