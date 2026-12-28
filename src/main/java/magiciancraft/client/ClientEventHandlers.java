@@ -22,6 +22,7 @@ public final class ClientEventHandlers {
     /* The first ordinary V is the Titan Slam shortcut; later V presses use
      * the server-saved selection after a Sneak+V cycle. */
     private static boolean miningActivationSeen;
+    private static boolean miningAbilityWasDown;
 
     private ClientEventHandlers() {
     }
@@ -66,6 +67,15 @@ public final class ClientEventHandlers {
                 SkillNetwork.channel().sendToServer(new MiningAbilityC2SPacket(action));
             }
         }
+        boolean abilityDown = ClientKeyBindings.MINING_ABILITY.isDown();
+        if (miningAbilityWasDown && !abilityDown && minecraft.screen == null
+                && minecraft.player != null && minecraft.getConnection() != null) {
+            // Release is a launch intent only; the server decides whether a
+            // Quarry hover actually exists and never charges mana for it.
+            SkillNetwork.channel().sendToServer(
+                    new MiningAbilityC2SPacket(MiningAbilityC2SPacket.Action.LAUNCH));
+        }
+        miningAbilityWasDown = abilityDown;
     }
 
     @SubscribeEvent
@@ -74,5 +84,6 @@ public final class ClientEventHandlers {
         ClientManaData.clear();
         ClientCameraEffects.clear();
         miningActivationSeen = false;
+        miningAbilityWasDown = false;
     }
 }

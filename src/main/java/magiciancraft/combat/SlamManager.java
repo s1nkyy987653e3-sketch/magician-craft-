@@ -4,6 +4,7 @@ import magiciancraft.MagicianCraft;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
@@ -38,8 +39,8 @@ public final class SlamManager {
                 || !(target.level() instanceof ServerLevel level)) {
             return false;
         }
-        UUID id = target.getUUID();
-        SlamState previous = ACTIVE.remove(id);
+        UUID targetId = target.getUUID();
+        SlamState previous = ACTIVE.remove(targetId);
         if (previous != null) {
             restore(previous);
         }
@@ -54,7 +55,8 @@ public final class SlamManager {
         target.setDeltaMovement(new Vec3(0.0D, LAUNCH_VELOCITY, 0.0D));
         target.hurtMarked = true;
         target.fallDistance = 0.0F;
-        ACTIVE.put(id, new SlamState(owner, target, level, originalNoGravity, launchStartY));
+        ACTIVE.put(targetId, new SlamState(owner.getUUID(), targetId, level,
+                originalNoGravity, launchStartY));
         level.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT,
                 target.getX(), target.getY() + 0.5D, target.getZ(),
                 12, 0.3D, 0.3D, 0.3D, 0.06D);
@@ -67,77 +69,90 @@ public final class SlamManager {
             return;
         }
         for (SlamState state : List.copyOf(ACTIVE.values())) {
-            UUID id = state.target.getUUID();
-            if (ACTIVE.get(id) != state) {
+            if (ACTIVE.get(state.targetId) != state) {
                 continue;
             }
-            if (!isValid(state)) {
+            LivingEntity target = currentTarget(state);
+            ServerPlayer owner = currentOwner(state);
+            if (!isValid(state, target, owner)) {
                 cancel(state);
                 continue;
             }
             state.remainingTicks--;
             if (state.phase == Phase.UPWARD && state.remainingTicks <= DURATION_TICKS - UPWARD_TICKS) {
-                // Different mob movement implementations must not change the
-                // requested 2.5–3.5 block apex. Correct only large deviations.
+                // Correct the complete upward phase to the requested apex. This
+                // avoids mob-specific gravity or movement changing the height.
                 double desiredY = state.launchStartY + LAUNCH_HEIGHT;
-                if (Math.abs(state.target.getY() - desiredY) > 0.5D) {
-                    state.target.teleportTo(state.target.getX(), desiredY, state.target.getZ());
-                }
+                target.teleportTo(target.getX(), desiredY, target.getZ());
                 state.phase = Phase.DOWNWARD;
-                state.target.setOnGround(false);
-                state.target.setNoGravity(false);
-                state.target.setDeltaMovement(new Vec3(0.0D, -1.5D, 0.0D));
-                state.target.hurtMarked = true;
-                state.target.fallDistance = 0.0F;
+                target.setOnGround(false);
+                target.setNoGravity(false);
+                target.setDeltaMovement(new Vec3(0.0D, -1.5D, 0.0D));
+                target.hurtMarked = true;
+                target.fallDistance = 0.0F;
             }
             if (state.phase == Phase.DOWNWARD) {
                 state.downwardTicks++;
-                if ((state.downwardTicks >= 2 && state.target.onGround()) || state.remainingTicks <= 0) {
+                if ((state.downwardTicks >= 2 && target.onGround()) || state.remainingTicks <= 0) {
                     impact(state);
                 }
             }
         }
     }
 
-    private static boolean isValid(SlamState state) {
-        LivingEntity target = state.target;
-        return target.isAlive() && !target.isRemoved() && target.level() == state.level
-                && state.owner.isAlive() && !state.owner.isRemoved() && state.owner.level() == state.level;
+    private static ServerPlayer currentOwner(SlamState state) {
+        return state.level.getPlayerByUUID(state.ownerId);
+    }
+
+    private static LivingEntity currentTarget(SlamState state) {
+        Entity entity = state.level.getEntity(state.targetId);
+        return entity instanceof LivingEntity living ? living : null;
+    }
+
+    private static boolean isValid(SlamState state, LivingEntity target, ServerPlayer owner) {
+        return target != null && target.isAlive() && !target.isRemoved() && target.level() == state.level
+                && owner != null && owner.isAlive() && !owner.isRemoved() && owner.level() == state.level;
     }
 
     private static void impact(SlamState state) {
-        UUID id = state.target.getUUID();
-        if (!ACTIVE.remove(id, state)) {
+        if (!ACTIVE.remove(state.targetId, state)) {
             return;
         }
-        LivingEntity target = state.target;
+        LivingEntity target = currentTarget(state);
+        ServerPlayer owner = currentOwner(state);
+        if (target == null || owner == null) {
+            return;
+        }
         target.setDeltaMovement(Vec3.ZERO);
         target.setNoGravity(state.originalNoGravity);
         target.fallDistance = 0.0F;
-        CombatVisuals.slamImpact(state.owner, target);
-        DamageSource source = state.level.damageSources().playerAttack(state.owner);
+        CombatVisuals.slamImpact(owner, target);
+        DamageSource source = state.level.damageSources().playerAttack(owner);
         float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
-        CombatAbilityEvents.runWithoutProcs(state.owner, () -> target.hurt(source, fatalDamage));
+        CombatAbilityEvents.runWithoutProcs(owner, () -> target.hurt(source, fatalDamage));
         if (target.isAlive()) {
             target.kill();
         }
         if (target.isAlive() && !target.isRemoved()) {
-            CombatEngagementManager.endAbility(target, state.owner.getUUID());
+            CombatEngagementManager.endAbility(target, state.ownerId);
         } else {
             CombatEngagementManager.clear(target);
         }
     }
 
     private static void cancel(SlamState state) {
-        if (ACTIVE.remove(state.target.getUUID(), state)) {
+        if (ACTIVE.remove(state.targetId, state)) {
             restore(state);
-            CombatEngagementManager.endAbility(state.target, state.owner.getUUID());
+            LivingEntity target = currentTarget(state);
+            if (target != null) {
+                CombatEngagementManager.endAbility(target, state.ownerId);
+            }
         }
     }
 
     private static void restore(SlamState state) {
-        LivingEntity target = state.target;
-        if (target.isAlive() && !target.isRemoved()) {
+        LivingEntity target = currentTarget(state);
+        if (target != null && target.isAlive() && !target.isRemoved()) {
             target.setNoGravity(state.originalNoGravity);
             target.setDeltaMovement(Vec3.ZERO);
             target.fallDistance = 0.0F;
@@ -175,6 +190,13 @@ public final class SlamManager {
     }
 
     @SubscribeEvent
+    public static void playerRespawned(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer owner) {
+            cancelOwned(owner);
+        }
+    }
+
+    @SubscribeEvent
     public static void changedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer owner) {
             cancelOwned(owner);
@@ -191,7 +213,7 @@ public final class SlamManager {
 
     private static void cancelOwned(ServerPlayer owner) {
         for (SlamState state : List.copyOf(ACTIVE.values())) {
-            if (state.owner.getUUID().equals(owner.getUUID())) {
+            if (state.ownerId.equals(owner.getUUID())) {
                 cancel(state);
             }
         }
@@ -203,8 +225,8 @@ public final class SlamManager {
     }
 
     private static final class SlamState {
-        private final ServerPlayer owner;
-        private final LivingEntity target;
+        private final UUID ownerId;
+        private final UUID targetId;
         private final ServerLevel level;
         private final boolean originalNoGravity;
         private final double launchStartY;
@@ -212,10 +234,10 @@ public final class SlamManager {
         private int downwardTicks;
         private Phase phase = Phase.UPWARD;
 
-        private SlamState(ServerPlayer owner, LivingEntity target, ServerLevel level,
+        private SlamState(UUID ownerId, UUID targetId, ServerLevel level,
                           boolean originalNoGravity, double launchStartY) {
-            this.owner = owner;
-            this.target = target;
+            this.ownerId = ownerId;
+            this.targetId = targetId;
             this.level = level;
             this.originalNoGravity = originalNoGravity;
             this.launchStartY = launchStartY;

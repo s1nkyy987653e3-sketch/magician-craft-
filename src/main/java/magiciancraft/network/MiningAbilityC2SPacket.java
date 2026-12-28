@@ -1,6 +1,7 @@
 package magiciancraft.network;
 
 import magiciancraft.mining.MiningAbilityManager;
+import magiciancraft.mining.TelekineticQuarryManager;
 import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import net.minecraft.network.FriendlyByteBuf;
@@ -15,7 +16,8 @@ public final class MiningAbilityC2SPacket {
     public enum Action {
         ACTIVATE,
         ACTIVATE_TITAN_SLAM,
-        CYCLE
+        CYCLE,
+        LAUNCH
     }
 
     private final Action action;
@@ -55,6 +57,7 @@ public final class MiningAbilityC2SPacket {
             case ACTIVATE -> MiningAbilityManager.activateSelected(sender, data);
             case ACTIVATE_TITAN_SLAM -> MiningAbilityManager.activateTitanSlam(sender, data);
             case CYCLE -> MiningAbilityManager.cycle(sender, data);
+            case LAUNCH -> TelekineticQuarryManager.launchHeld(sender);
         }
     }
 }

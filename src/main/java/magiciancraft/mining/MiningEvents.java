@@ -24,11 +24,12 @@ public final class MiningEvents {
         if (player.level().isClientSide || event.isCanceled()) {
             return;
         }
-        if (PureMagicianEvents.isBannedTool(player.getMainHandItem())
-                || (player.getMainHandItem().isEmpty()
-                && !MiningManager.canPlayerMineBlock(asServerPlayer(player), event.getState()))) {
+        if (!MiningManager.canPlayerMineBlock(asServerPlayer(player), event.getState())) {
             // Cancellation is stronger than a zero speed: vanilla cannot start
             // or continue a break, and other mods still see the same decision.
+            if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
+                PureMagicianEvents.rejectBannedTool(player, player.getMainHandItem());
+            }
             event.setNewSpeed(0.0F);
             event.setCanceled(true);
             return;
@@ -54,9 +55,10 @@ public final class MiningEvents {
         if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player)) {
             return;
         }
-        if (PureMagicianEvents.isBannedTool(player.getMainHandItem())
-                || (player.getMainHandItem().isEmpty()
-                && !MiningManager.canPlayerMineBlock(player, event.getState()))) {
+        if (!MiningManager.canPlayerMineBlock(player, event.getState())) {
+            if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
+                PureMagicianEvents.rejectBannedTool(player, player.getMainHandItem());
+            }
             event.setCanceled(true);
         }
     }
@@ -73,14 +75,8 @@ public final class MiningEvents {
             event.setCanHarvest(MiningManager.canPlayerMineBlock(serverPlayer, event.getTargetBlock()));
             return;
         }
-        if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
-            event.setCanHarvest(false);
-            return;
-        }
-        if (player.getMainHandItem().isEmpty()) {
-            event.setCanHarvest(player instanceof ServerPlayer serverPlayer
-                    && MiningManager.canPlayerMineBlock(serverPlayer, event.getTargetBlock()));
-        }
+        event.setCanHarvest(player instanceof ServerPlayer serverPlayer
+                && MiningManager.canPlayerMineBlock(serverPlayer, event.getTargetBlock()));
     }
 
     private static ServerPlayer asServerPlayer(Player player) {
