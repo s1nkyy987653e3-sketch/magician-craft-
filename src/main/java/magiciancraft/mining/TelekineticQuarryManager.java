@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.item.ItemStack;
@@ -286,7 +287,7 @@ public final class TelekineticQuarryManager {
         Vec3 next = current.add(tracked.launchVelocity);
         LivingEntity collision = findCollision(tracked, current, next);
         if (collision != null) {
-            tracked.collisionTarget = collision;
+            tracked.collisionTargetId = collision.getUUID();
             impact(tracked, true);
             return;
         }
@@ -371,8 +372,9 @@ public final class TelekineticQuarryManager {
     }
 
     private static void damageEntities(TelekineticBlock tracked, Vec3 impact, ServerPlayer owner) {
-        List<LivingEntity> targets = tracked.collisionTarget != null
-                ? List.of(tracked.collisionTarget)
+        LivingEntity collisionTarget = currentCollisionTarget(tracked);
+        List<LivingEntity> targets = tracked.collisionTargetId != null
+                ? (collisionTarget == null ? List.<LivingEntity>of() : List.of(collisionTarget))
                 : List.copyOf(tracked.level.getEntitiesOfClass(LivingEntity.class,
                         tracked.entity.getBoundingBox().inflate(1.0D),
                         entity -> !entity.getUUID().equals(owner.getUUID()) && entity.isAlive()));
@@ -392,6 +394,14 @@ public final class TelekineticQuarryManager {
                 }
             }
         }
+    }
+
+    private static LivingEntity currentCollisionTarget(TelekineticBlock tracked) {
+        if (tracked.collisionTargetId == null) {
+            return null;
+        }
+        Entity entity = tracked.level.getEntity(tracked.collisionTargetId);
+        return entity instanceof LivingEntity living ? living : null;
     }
 
     @SubscribeEvent
@@ -515,7 +525,7 @@ public final class TelekineticQuarryManager {
         private int age;
         private Vec3 lastPosition;
         private Vec3 launchVelocity = Vec3.ZERO;
-        private LivingEntity collisionTarget;
+        private UUID collisionTargetId;
 
         private TelekineticBlock(ServerPlayer owner, FallingBlockEntity entity,
                                  ServerLevel level, BlockState state, BlockPos sourcePos) {

@@ -235,6 +235,7 @@ public final class MiningAbilityManager {
         RapidFistState state = new RapidFistState(player, level);
         RAPID_FISTS.put(player.getUUID(), state);
         try {
+            player.swing(InteractionHand.MAIN_HAND);
             drillRapidFistLayer(state, 0);
             return true;
         } catch (RuntimeException exception) {

@@ -4,7 +4,11 @@ import magiciancraft.MagicianCraft;
 import magiciancraft.PureMagicianEvents;
 import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.BlockEvent;
@@ -24,7 +28,9 @@ public final class MiningEvents {
         if (player.level().isClientSide || event.isCanceled()) {
             return;
         }
-        if (!MiningManager.canPlayerMineBlock(asServerPlayer(player), event.getState())) {
+        boolean unbreakable = event.getPosition()
+                .map(pos -> isUnbreakable(player, pos, event.getState())).orElse(false);
+        if (unbreakable || !MiningManager.canPlayerMineBlock(asServerPlayer(player), event.getState())) {
             // Cancellation is stronger than a zero speed: vanilla cannot start
             // or continue a break, and other mods still see the same decision.
             if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
@@ -55,7 +61,8 @@ public final class MiningEvents {
         if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player)) {
             return;
         }
-        if (!MiningManager.canPlayerMineBlock(player, event.getState())) {
+        if (isUnbreakable(player, event.getPos(), event.getState())
+                || !MiningManager.canPlayerMineBlock(player, event.getState())) {
             if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
                 PureMagicianEvents.rejectBannedTool(player, player.getMainHandItem());
             }
@@ -77,6 +84,11 @@ public final class MiningEvents {
         }
         event.setCanHarvest(player instanceof ServerPlayer serverPlayer
                 && MiningManager.canPlayerMineBlock(serverPlayer, event.getTargetBlock()));
+    }
+
+    private static boolean isUnbreakable(Player player, BlockPos pos, BlockState state) {
+        return player.level() instanceof ServerLevel level
+                && (state.is(Blocks.BEDROCK) || state.getDestroySpeed(level, pos) < 0.0F);
     }
 
     private static ServerPlayer asServerPlayer(Player player) {

@@ -4,6 +4,7 @@ import magiciancraft.skills.SkillData;
 import magiciancraft.skills.SkillTiers;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Set;
@@ -131,6 +132,9 @@ public final class MiningSkills {
     public static int requiredMineTier(BlockState state) {
         if (state == null || state.isAir()) {
             return MAX_HARDNESS_TIER;
+        }
+        if (state.is(Blocks.BEDROCK)) {
+            return Integer.MAX_VALUE;
         }
         if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES) || state.is(BlockTags.PLANKS)) {
             return 0;
