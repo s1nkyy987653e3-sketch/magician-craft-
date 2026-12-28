@@ -58,7 +58,7 @@
   "skill.magiciancraft.mining_hardness_1.title": "Stone Age",
   "skill.magiciancraft.mining_hardness_1.description": "Toolless harvesting: stone, cobblestone, deepslate, sandstone, granite, diorite and andesite.",
   "key.categories.magiciancraft": "Magician Craft+",
-  "key.magiciancraft.toggle_mana": "Toggle Mana Mode",
+  "key.magiciancraft.toggle_mana": "Toggle Mana Mode (Shift: Stance)",
   "message.magiciancraft.mana_empty": "Mana depleted — mana mode disabled.",
   "skill.magiciancraft.combat_fist_1.title": "Fist Mastery I",
   "skill.magiciancraft.combat_fist_1.description": "Grants +1 attack damage; empty-hand hits deal +3 bonus damage while mana mode is active.",

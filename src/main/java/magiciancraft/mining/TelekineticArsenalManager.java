@@ -235,7 +235,10 @@ public final class TelekineticArsenalManager {
                 if (entity.getBlockState().isAir()) {
                     throw new IllegalStateException("Could not create an arsenal block visual");
                 }
-                Vec3 start = Vec3.atCenterOf(sourcePos);
+                // Falling-block rendering and the entity bounding box both use
+                // a bottom-center origin; keep the visual and swept hitbox aligned.
+                Vec3 start = new Vec3(sourcePos.getX() + 0.5D, sourcePos.getY(),
+                        sourcePos.getZ() + 0.5D);
                 entity.setPos(start.x, start.y, start.z);
                 configureHolding(entity);
                 TrackedBlock tracked = new TrackedBlock(arsenal, entity, sourcePos, sourceState, i);
