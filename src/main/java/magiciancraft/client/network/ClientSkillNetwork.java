@@ -4,6 +4,7 @@ import magiciancraft.network.SkillNetwork;
 import magiciancraft.network.SyncManaS2CPacket;
 import magiciancraft.network.SyncSkillsS2CPacket;
 import magiciancraft.network.UnlockSkillC2SPacket;
+import magiciancraft.client.ClientCameraEffects;
 import magiciancraft.client.ClientManaData;
 import magiciancraft.client.ClientSkillData;
 import net.minecraft.client.Minecraft;
@@ -17,6 +18,7 @@ public final class ClientSkillNetwork {
     public static void register() {
         SkillNetwork.setClientSyncHandler(ClientSkillNetwork::handleSync);
         SkillNetwork.setClientManaSyncHandler(ClientSkillNetwork::handleManaSync);
+        SkillNetwork.setClientCombatVisualHandler(ClientCameraEffects::receive);
     }
 
     public static void handleSync(SyncSkillsS2CPacket packet) {

@@ -18,11 +18,12 @@ import java.util.function.Consumer;
 
 /** Registers the mod channel during common setup. */
 public final class SkillNetwork {
-    private static final String PROTOCOL_VERSION = "4";
+    private static final String PROTOCOL_VERSION = "5";
     private static final long MANA_SYNC_INTERVAL_TICKS = 5L;
     private static SimpleChannel channel;
     private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
     private static Consumer<SyncManaS2CPacket> clientManaSyncHandler = packet -> { };
+    private static Consumer<CombatVisualS2CPacket> clientCombatVisualHandler = packet -> { };
     private static final Map<UUID, Long> LAST_MANA_SYNC = new HashMap<>();
 
     private SkillNetwork() {
@@ -63,6 +64,11 @@ public final class SkillNetwork {
                 .decoder(MiningAbilityC2SPacket::decode)
                 .consumerMainThread(MiningAbilityC2SPacket::handle)
                 .add();
+        newChannel.messageBuilder(CombatVisualS2CPacket.class, 5, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(CombatVisualS2CPacket::encode)
+                .decoder(CombatVisualS2CPacket::decode)
+                .consumerMainThread(CombatVisualS2CPacket::handle)
+                .add();
         channel = newChannel;
     }
 
@@ -88,6 +94,14 @@ public final class SkillNetwork {
 
     public static void handleClientManaSync(SyncManaS2CPacket packet) {
         clientManaSyncHandler.accept(packet);
+    }
+
+    public static void setClientCombatVisualHandler(Consumer<CombatVisualS2CPacket> handler) {
+        clientCombatVisualHandler = Objects.requireNonNull(handler, "handler");
+    }
+
+    public static void handleClientCombatVisual(CombatVisualS2CPacket packet) {
+        clientCombatVisualHandler.accept(packet);
     }
 
     public static void sync(Player player, SkillData data) {
@@ -117,6 +131,13 @@ public final class SkillNetwork {
         channel.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
                 new SyncManaS2CPacket(data.getCurrentMana(), data.getMaxMana(),
                         data.getManaRegen(), data.isManaActive()));
+    }
+
+    /** Sends a visual cue only to the supplied client; no server state is changed. */
+    public static void sendCombatVisual(ServerPlayer player, CombatVisualS2CPacket packet) {
+        if (channel != null && player != null) {
+            channel.send(PacketDistributor.PLAYER.with(() -> player), packet);
+        }
     }
 
     public static void clearManaSync(UUID playerId) {

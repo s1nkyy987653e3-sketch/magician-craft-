@@ -25,6 +25,19 @@ class SkillPacketTest {
     }
 
     @Test
+    void miningActionPacketRoundTrip() {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            MiningAbilityC2SPacket.encode(new MiningAbilityC2SPacket(
+                    MiningAbilityC2SPacket.Action.CYCLE), buffer);
+            assertEquals(MiningAbilityC2SPacket.Action.CYCLE,
+                    MiningAbilityC2SPacket.decode(buffer).getAction());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void manaPacketRoundTrip() {
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
@@ -40,6 +53,20 @@ class SkillPacketTest {
     }
 
     @Test
+    void combatVisualPacketRoundTrip() {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            CombatVisualS2CPacket.encode(new CombatVisualS2CPacket(
+                    CombatVisualS2CPacket.Kind.SLAM_IMPACT, 0.8F), buffer);
+            CombatVisualS2CPacket decoded = CombatVisualS2CPacket.decode(buffer);
+            assertEquals(CombatVisualS2CPacket.Kind.SLAM_IMPACT, decoded.getKind());
+            assertEquals(0.8F, decoded.getStrength());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void syncPacketRoundTrip() {
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
@@ -49,10 +76,11 @@ class SkillPacketTest {
                             ExperienceCategory.COMBAT, new CategoryExperience(75.5F, 2),
                             ExperienceCategory.MANA, new CategoryExperience(20.0F, 1),
                             ExperienceCategory.CHARACTER, new CategoryExperience(5.0F, 0),
-                            ExperienceCategory.MINING, new CategoryExperience(12.0F, 1))), buffer);
+                            ExperienceCategory.MINING, new CategoryExperience(12.0F, 1)), 2), buffer);
             SyncSkillsS2CPacket decoded = SyncSkillsS2CPacket.decode(buffer);
             assertEquals(Set.of("root", "mana_root"), decoded.getUnlockedSkills());
             assertEquals(4, decoded.getSkillPoints());
+            assertEquals(2, decoded.getMiningAbilitySelection());
             for (ExperienceCategory category : ExperienceCategory.values()) {
                 assertEquals(new CategoryExperience(
                         switch (category) {

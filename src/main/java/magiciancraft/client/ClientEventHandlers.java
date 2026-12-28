@@ -72,6 +72,7 @@ public final class ClientEventHandlers {
     public static void loggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientSkillData.clear();
         ClientManaData.clear();
+        ClientCameraEffects.clear();
         miningActivationSeen = false;
     }
 }

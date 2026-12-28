@@ -160,7 +160,8 @@ public final class CombatAbilityEvents {
                                           CombatAbilityCycle.Ability selected, int tier) {
         int durationTicks = switch (selected) {
             case LEVITATION -> LEVITATION_DURATION[tier] * 20;
-            case SLAM, INCINERATION -> 1;
+            case SLAM -> SlamManager.DURATION_TICKS;
+            case INCINERATION -> 1;
         };
         if (!CombatEngagementManager.beginAbility(target, player.getUUID(), durationTicks)) {
             return false;
@@ -206,35 +207,14 @@ public final class CombatAbilityEvents {
 
     private static boolean trySlam(ServerPlayer player, LivingEntity target,
                                    SkillData data, int tier) {
-        if (tier <= 0 || !(target.level() instanceof ServerLevel level)) {
+        if (tier <= 0 || !(target.level() instanceof ServerLevel)) {
             return false;
         }
         float cost = 8.0F + tier * 2.0F;
         if (!ManaManager.tryConsume(player, data, cost)) {
             return false;
         }
-
-        boolean originalNoGravity = target.isNoGravity();
-        target.teleportTo(target.getX(), target.getY() + 1.0D, target.getZ());
-        target.setNoGravity(false);
-        target.setDeltaMovement(new Vec3(0.0D, 1.0D, 0.0D));
-        target.fallDistance = 0.0F;
-        level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY() + 0.5D, target.getZ(),
-                18, 0.35D, 0.35D, 0.35D, 0.08D);
-        level.playSound(null, target.blockPosition(), SoundEvents.GENERIC_EXPLODE,
-                SoundSource.HOSTILE, 0.8F, 1.2F);
-        DamageSource source = level.damageSources().playerAttack(player);
-        float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
-        try {
-            target.setDeltaMovement(new Vec3(0.0D, -1.5D, 0.0D));
-            runWithoutProcs(player, () -> target.hurt(source, fatalDamage));
-            if (target.isAlive()) {
-                target.kill();
-            }
-        } finally {
-            target.setNoGravity(originalNoGravity);
-        }
-        return true;
+        return SlamManager.apply(player, target);
     }
 
     private static boolean tryIncineration(ServerPlayer player, LivingEntity target,
@@ -247,16 +227,7 @@ public final class CombatAbilityEvents {
             return false;
         }
 
-        double x = target.getX();
-        double y = target.getY() + target.getBbHeight() * 0.5D;
-        double z = target.getZ();
-        level.sendParticles(ParticleTypes.LAVA, x, y, z, 24, 0.35D, 0.5D, 0.35D, 0.05D);
-        level.sendParticles(ParticleTypes.FLAME, x, y, z, 30, 0.35D, 0.5D, 0.35D, 0.08D);
-        level.sendParticles(ParticleTypes.SMOKE, x, y, z, 20, 0.35D, 0.5D, 0.35D, 0.03D);
-        level.playSound(null, target.blockPosition(), SoundEvents.LAVA_EXTINGUISH,
-                SoundSource.HOSTILE, 1.0F, 0.8F);
-        level.playSound(null, target.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
-                SoundSource.HOSTILE, 0.8F, 0.7F);
+        CombatVisuals.incineration(player, target);
         DamageSource source = level.damageSources().onFire();
         float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
         runWithoutProcs(player, () -> target.hurt(source, fatalDamage));

@@ -64,6 +64,7 @@ public final class SuspensionManager {
         target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, durationTicks, 0,
                 false, false, true));
         target.fallDistance = 0.0F;
+        CombatVisuals.levitationStart(owner, target);
         return true;
     }
 
@@ -88,6 +89,15 @@ public final class SuspensionManager {
             suspension.ticksUntilDamage--;
             LivingEntity target = suspension.target;
             target.fallDistance = 0.0F;
+            if (suspension.level.getGameTime() % 2L == 0L) {
+                CombatVisuals.levitationTick(target);
+            }
+            if (!target.onGround()) {
+                suspension.leftGround = true;
+            } else if (suspension.leftGround && !suspension.impactEmitted) {
+                suspension.impactEmitted = true;
+                CombatVisuals.levitationImpact(suspension.owner, target);
+            }
 
             if (suspension.ticksUntilDamage <= 0) {
                 suspension.ticksUntilDamage = TICKS_PER_SECOND;
@@ -106,6 +116,10 @@ public final class SuspensionManager {
                 }
             }
             if (suspension.remainingTicks <= 0) {
+                if (suspension.leftGround && !suspension.impactEmitted) {
+                    suspension.impactEmitted = true;
+                    CombatVisuals.levitationImpact(suspension.owner, target);
+                }
                 finish(suspension);
                 ACTIVE.remove(id, suspension);
             }
@@ -115,6 +129,10 @@ public final class SuspensionManager {
     @SubscribeEvent
     public static void entityDied(LivingDeathEvent event) {
         LivingEntity target = event.getEntity();
+        Suspension suspension = ACTIVE.get(target.getUUID());
+        if (suspension != null && !target.onGround()) {
+            CombatVisuals.levitationDeath(suspension.owner, target);
+        }
         cancel(target);
         CombatEngagementManager.clear(target);
     }
@@ -201,6 +219,8 @@ public final class SuspensionManager {
         private final MobEffectInstance originalLevitation;
         private int remainingTicks;
         private int ticksUntilDamage = TICKS_PER_SECOND;
+        private boolean leftGround;
+        private boolean impactEmitted;
 
         private Suspension(ServerPlayer owner, LivingEntity target, ServerLevel level,
                            int remainingTicks, float damagePerSecond,
