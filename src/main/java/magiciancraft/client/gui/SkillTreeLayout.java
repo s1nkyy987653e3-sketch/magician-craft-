@@ -4,6 +4,8 @@ import magiciancraft.skills.SkillNode;
 
 /** Converts the sketch's virtual-pixel node positions into button bounds. */
 public final class SkillTreeLayout {
+    public static final int DEFAULT_NODE_SIZE = 18;
+
     private final int nodeSize;
     private final float centerX;
     private final float centerY;

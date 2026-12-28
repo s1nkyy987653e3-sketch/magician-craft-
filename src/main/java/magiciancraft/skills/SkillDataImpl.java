@@ -23,6 +23,7 @@ public final class SkillDataImpl implements SkillData {
     private static final String MANA_REGEN_KEY = "ManaRegen";
     private static final String MANA_ACTIVE_KEY = "ManaActive";
     private static final String CRIT_CYCLE_KEY = "CritCycle";
+    private static final String MINING_ABILITY_SELECTION_KEY = "MiningAbilitySelection";
 
     private static final float DEFAULT_MANA = 50.0F;
     private static final float DEFAULT_MANA_REGEN = 2.0F;
@@ -36,6 +37,7 @@ public final class SkillDataImpl implements SkillData {
     private float manaRegen = DEFAULT_MANA_REGEN;
     private boolean manaActive;
     private int critCycle;
+    private int miningAbilitySelection;
 
     public SkillDataImpl() {
         unlockedSkills.add(SkillTree.ROOT_ID);
@@ -56,13 +58,15 @@ public final class SkillDataImpl implements SkillData {
 
     @Override
     public boolean isUnlocked(String id) {
-        return SkillTree.ROOT_ID.equals(id) || unlockedSkills.contains(id);
+        String canonical = SkillNode.canonicalId(id);
+        return SkillTree.ROOT_ID.equals(canonical) || (canonical != null && unlockedSkills.contains(canonical));
     }
 
     @Override
     public void unlock(String id) {
-        if (SkillNode.byId(id) != null) {
-            unlockedSkills.add(id);
+        SkillNode node = SkillNode.byId(id);
+        if (node != null) {
+            unlockedSkills.add(node.getId());
             unlockedSkills.add(SkillTree.ROOT_ID);
         }
     }
@@ -152,6 +156,16 @@ public final class SkillDataImpl implements SkillData {
     }
 
     @Override
+    public int getMiningAbilitySelection() {
+        return miningAbilitySelection;
+    }
+
+    @Override
+    public void setMiningAbilitySelection(int selection) {
+        this.miningAbilitySelection = Math.max(0, Math.min(2, selection));
+    }
+
+    @Override
     public CategoryExperience getProgress(ExperienceCategory category) {
         return progress.getOrDefault(category, CategoryExperience.EMPTY);
     }
@@ -171,7 +185,12 @@ public final class SkillDataImpl implements SkillData {
     @Override
     public void copyFrom(SkillData other) {
         unlockedSkills.clear();
-        unlockedSkills.addAll(other.getUnlockedSkills());
+        for (String id : other.getUnlockedSkills()) {
+            String canonical = SkillNode.canonicalId(id);
+            if (canonical != null) {
+                unlockedSkills.add(canonical);
+            }
+        }
         unlockedSkills.add(SkillTree.ROOT_ID);
         skillPoints = Math.max(0, other.getSkillPoints());
         for (ExperienceCategory category : ExperienceCategory.values()) {
@@ -182,6 +201,7 @@ public final class SkillDataImpl implements SkillData {
         setCurrentMana(other.getCurrentMana());
         setManaActive(other.isManaActive());
         setCritCycle(other.getCritCycle());
+        setMiningAbilitySelection(other.getMiningAbilitySelection());
     }
 
     @Override
@@ -206,6 +226,7 @@ public final class SkillDataImpl implements SkillData {
         tag.putFloat(MANA_REGEN_KEY, manaRegen);
         tag.putBoolean(MANA_ACTIVE_KEY, isManaActive());
         tag.putInt(CRIT_CYCLE_KEY, critCycle);
+        tag.putInt(MINING_ABILITY_SELECTION_KEY, miningAbilitySelection);
         return tag;
     }
 
@@ -215,9 +236,9 @@ public final class SkillDataImpl implements SkillData {
         unlockedSkills.add(SkillTree.ROOT_ID);
         ListTag unlocked = tag.getList(UNLOCKED_KEY, Tag.TAG_STRING);
         for (int i = 0; i < unlocked.size(); i++) {
-            String id = unlocked.getString(i);
-            if (SkillNode.byId(id) != null) {
-                unlockedSkills.add(id);
+            String canonical = SkillNode.canonicalId(unlocked.getString(i));
+            if (canonical != null) {
+                unlockedSkills.add(canonical);
             }
         }
         skillPoints = Math.max(0, tag.getInt(POINTS_KEY));
@@ -236,5 +257,6 @@ public final class SkillDataImpl implements SkillData {
         setCurrentMana(tag.contains(CURRENT_MANA_KEY) ? tag.getFloat(CURRENT_MANA_KEY) : DEFAULT_MANA);
         setManaActive(tag.contains(MANA_ACTIVE_KEY) && tag.getBoolean(MANA_ACTIVE_KEY));
         setCritCycle(tag.getInt(CRIT_CYCLE_KEY));
+        setMiningAbilitySelection(tag.getInt(MINING_ABILITY_SELECTION_KEY));
     }
 }

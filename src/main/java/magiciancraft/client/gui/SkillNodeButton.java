@@ -60,12 +60,12 @@ public final class SkillNodeButton extends ExtendedButton {
         graphics.drawCenteredString(Minecraft.getInstance().font, node.getGlyph(),
                 x + width / 2, y + (height - 8) / 2, 0xFFFFFFFF);
         if (node.getTier() > 0) {
-            int badgeX = x + width - 3;
-            int badgeY = y - 3;
-            graphics.fill(badgeX - 5, badgeY - 5, badgeX + 5, badgeY + 5, 0xFF101015);
-            graphics.fill(badgeX - 4, badgeY - 4, badgeX + 4, badgeY + 4, 0xFF6B5A2A);
+            // Keep the tier badge inside the button so adjacent grid cells stay clear.
+            int badgeX = x + width - 4;
+            int badgeY = y + 4;
+            graphics.fill(badgeX - 3, badgeY - 3, badgeX + 3, badgeY + 3, 0xFF101015);
             graphics.drawCenteredString(Minecraft.getInstance().font,
-                    Integer.toString(node.getTier()), badgeX, badgeY - 4, 0xFFFFD54A);
+                    Integer.toString(node.getTier()), badgeX, badgeY - 3, 0xFFFFD54A);
         }
     }
 }

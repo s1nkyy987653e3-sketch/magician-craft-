@@ -36,13 +36,14 @@ public final class SkillModifiers {
                         MANA_REGEN_AMOUNT, enabled);
                 case MOVEMENT_SPEED -> applyAttribute(player, Attributes.MOVEMENT_SPEED, node,
                         SPEED_AMOUNT, enabled);
-                case ATTACK_DAMAGE -> applyAttribute(player, Attributes.ATTACK_DAMAGE, node,
+                case ATTACK_DAMAGE, FIST_AND_ATTACK_DAMAGE -> applyAttribute(player, Attributes.ATTACK_DAMAGE, node,
                         DAMAGE_AMOUNT, enabled);
                 case FIST_DAMAGE, LEVITATION, SLAM, INCINERATION -> {
                     // Combat abilities are handled by the server combat event listener.
                 }
-                case MINING_SPEED, NONE -> {
-                    // Mining speed is handled by PlayerEvent.BreakSpeed.
+                case JUMP_BOOST, CHARACTER_PERK, MINING_SPEED, MINING_TITAN_SLAM,
+                        MINING_TELEKINESIS, MINING_RAPID_FISTS, BARE_HAND_MINING, NONE -> {
+                    // These effects are handled by their server-side event or ability manager.
                 }
             }
         }

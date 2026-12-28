@@ -5,7 +5,9 @@ import java.util.Set;
 /** Server- and client-shared rules for reading and unlocking the skill tree. */
 public final class SkillTree {
     public static final String ROOT_ID = "root";
-    public static final String MINING_SPEED_ID = "mining_speed";
+    public static final String MINING_SPEED_ID = "mining_speed_1";
+    @Deprecated
+    public static final String LEGACY_MINING_SPEED_ID = "mining_speed";
 
     private SkillTree() {
     }

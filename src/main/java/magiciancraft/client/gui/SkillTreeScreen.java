@@ -23,9 +23,8 @@ import java.util.Set;
 
 /** Client-only skill tree screen with pan, zoom and category XP indicators. */
 public final class SkillTreeScreen extends Screen {
-    // The sketch has a few centres only 18 pixels apart. A 14-pixel button
-    // preserves those exact coordinates without overlapping hitboxes.
-    private static final int NODE_SIZE = 14;
+    // Eighteen-pixel buttons leave a four-pixel gap on the 22px grid.
+    private static final int NODE_SIZE = SkillTreeLayout.DEFAULT_NODE_SIZE;
     private static final double PAN_SPEED = 4.0D;
 
     private final Screen parent;
@@ -126,84 +125,13 @@ public final class SkillTreeScreen extends Screen {
             }
             boolean active = isUnlocked(node) || isAvailable(node);
             int color = active ? 0xFF000000 | node.getColor() : 0xFF55545C;
-            drawMeanderingConnection(graphics,
+            // The minimalist grid uses direct, crisp connectors rather than arcs.
+            drawLine(graphics,
                     parentButton.getX() + parentButton.getWidth() / 2,
                     parentButton.getY() + parentButton.getHeight() / 2,
                     childButton.getX() + childButton.getWidth() / 2,
                     childButton.getY() + childButton.getHeight() / 2,
-                    node, color);
-        }
-    }
-
-    /**
-     * Builds a deterministic winding path, then draws each portion as quantized
-     * horizontal/vertical pixels. No smooth, straight connector is used.
-     */
-    private static void drawMeanderingConnection(GuiGraphics graphics, int x1, int y1, int x2, int y2,
-                                                  SkillNode node, int color) {
-        double dx = x2 - x1;
-        double dy = y2 - y1;
-        double distance = Math.sqrt(dx * dx + dy * dy);
-        if (distance < 1.0D) {
-            drawPixelatedStepLine(graphics, x1, y1, x2, y2, color);
-            return;
-        }
-
-        int segments = Math.max(3, Math.min(7, (int) (distance / 36.0D) + 2));
-        double bend = connectionBend(node);
-        double amplitude = Math.min(20.0D, Math.max(5.0D, distance * 0.11D));
-        double normalX = -dy / distance;
-        double normalY = dx / distance;
-        long seed = node.getId().hashCode();
-        int previousX = x1;
-        int previousY = y1;
-        for (int step = 1; step <= segments; step++) {
-            int nextX = x2;
-            int nextY = y2;
-            if (step < segments) {
-                double t = (double) step / segments;
-                double direction = step % 2 == 0 ? -bend : bend;
-                double variation = 0.75D + ((seed + step * 31L) & 0xFFL) / 255.0D * 0.5D;
-                double offset = direction * amplitude * variation;
-                nextX = quantize(x1 + dx * t + normalX * offset);
-                nextY = quantize(y1 + dy * t + normalY * offset);
-            }
-            drawPixelatedStepLine(graphics, previousX, previousY, nextX, nextY, color);
-            previousX = nextX;
-            previousY = nextY;
-        }
-    }
-
-    private static int quantize(double value) {
-        return (int) Math.round(value / 4.0D) * 4;
-    }
-
-    private static float connectionBend(SkillNode node) {
-        String id = node.getId();
-        if (id.contains("mana_max") || id.contains("combat_fist")
-                || id.contains("combat_damage") || id.contains("char_speed")) {
-            return -1.0F;
-        }
-        if (id.contains("mana_regen") || id.contains("combat_levitation")
-                || id.contains("char_jump")) {
-            return 1.0F;
-        }
-        if (id.contains("combat_slam") || id.contains("combat_incineration")
-                || id.contains("mining")) {
-            return -1.0F;
-        }
-        return (node.getX() + node.getY()) % 2 == 0 ? 1.0F : -1.0F;
-    }
-
-    /** Draws an axis-aligned, two-segment pixel step between two path points. */
-    private static void drawPixelatedStepLine(GuiGraphics graphics, int x1, int y1, int x2, int y2,
-                                               int color) {
-        if ((x1 + y1 + x2 + y2) % 2 == 0) {
-            drawLine(graphics, x1, y1, x2, y1, color);
-            drawLine(graphics, x2, y1, x2, y2, color);
-        } else {
-            drawLine(graphics, x1, y1, x1, y2, color);
-            drawLine(graphics, x1, y2, x2, y2, color);
+                    color);
         }
     }
 
@@ -215,7 +143,7 @@ public final class SkillTreeScreen extends Screen {
         int sy = y1 < y2 ? 1 : -1;
         int error = dx + dy;
         while (true) {
-            graphics.fill(x1, y1, x1 + 2, y1 + 2, color);
+            graphics.fill(x1, y1, x1 + 1, y1 + 1, color);
             if (x1 == x2 && y1 == y2) {
                 break;
             }

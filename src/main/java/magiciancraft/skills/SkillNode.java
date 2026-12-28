@@ -9,67 +9,80 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Static definition of a skill node. Coordinates are virtual tree pixels
- * relative to the root, matching the skill-tree sketch rather than grid cells.
+ * Static definition of a skill node. Coordinates are virtual tree pixels on a
+ * uniform 22-pixel grid, relative to the root at {@code (0, 0)}.
  */
 public enum SkillNode {
     ROOT("root", null, SkillCategory.CORE, 0, 0, 0xFFD700, 0, true, Effect.NONE),
 
-    MANA_ROOT("mana_root", "root", SkillCategory.MANA, 80, -40, 0xFF8C00, 0, false, Effect.NONE),
-    MANA_MAX_1("mana_max_1", "mana_root", SkillCategory.MANA, 70, -85, 0x2E7D32, 1, false, Effect.MANA_MAX),
-    MANA_MAX_2("mana_max_2", "mana_max_1", SkillCategory.MANA, 60, -125, 0x2E7D32, 1, false, Effect.MANA_MAX),
-    MANA_MAX_3("mana_max_3", "mana_max_2", SkillCategory.MANA, 55, -170, 0x2E7D32, 1, false, Effect.MANA_MAX),
-    MANA_MAX_4("mana_max_4", "mana_max_3", SkillCategory.MANA, 45, -210, 0x2E7D32, 1, false, Effect.MANA_MAX),
-    MANA_MAX_5("mana_max_5", "mana_max_4", SkillCategory.MANA, 55, -255, 0x2E7D32, 1, false, Effect.MANA_MAX),
-    MANA_REGEN_1("mana_regen_1", "mana_root", SkillCategory.MANA, 120, -65, 0x00838F, 1, false, Effect.MANA_REGEN),
-    MANA_REGEN_2("mana_regen_2", "mana_regen_1", SkillCategory.MANA, 145, -95, 0x00838F, 1, false, Effect.MANA_REGEN),
-    MANA_REGEN_3("mana_regen_3", "mana_regen_2", SkillCategory.MANA, 160, -140, 0x00838F, 1, false, Effect.MANA_REGEN),
-    MANA_REGEN_4("mana_regen_4", "mana_regen_3", SkillCategory.MANA, 185, -180, 0x00838F, 1, false, Effect.MANA_REGEN),
-    MANA_REGEN_5("mana_regen_5", "mana_regen_4", SkillCategory.MANA, 205, -220, 0x00838F, 1, false, Effect.MANA_REGEN),
+    MANA_ROOT("mana_root", "root", SkillCategory.MANA, 0, -66, 0xFF8C00, 0, false, Effect.NONE),
+    MANA_MAX_1("mana_max_1", "mana_root", SkillCategory.MANA, -22, -88, 0x2E7D32, 1, false, Effect.MANA_MAX),
+    MANA_MAX_2("mana_max_2", "mana_max_1", SkillCategory.MANA, -22, -110, 0x2E7D32, 2, false, Effect.MANA_MAX),
+    MANA_MAX_3("mana_max_3", "mana_max_2", SkillCategory.MANA, -22, -132, 0x2E7D32, 3, false, Effect.MANA_MAX),
+    MANA_MAX_4("mana_max_4", "mana_max_3", SkillCategory.MANA, -22, -154, 0x2E7D32, 4, false, Effect.MANA_MAX),
+    MANA_MAX_5("mana_max_5", "mana_max_4", SkillCategory.MANA, -22, -176, 0x2E7D32, 5, false, Effect.MANA_MAX),
+    MANA_REGEN_1("mana_regen_1", "mana_root", SkillCategory.MANA, 22, -88, 0x00838F, 1, false, Effect.MANA_REGEN),
+    MANA_REGEN_2("mana_regen_2", "mana_regen_1", SkillCategory.MANA, 22, -110, 0x00838F, 2, false, Effect.MANA_REGEN),
+    MANA_REGEN_3("mana_regen_3", "mana_regen_2", SkillCategory.MANA, 22, -132, 0x00838F, 3, false, Effect.MANA_REGEN),
+    MANA_REGEN_4("mana_regen_4", "mana_regen_3", SkillCategory.MANA, 22, -154, 0x00838F, 4, false, Effect.MANA_REGEN),
+    MANA_REGEN_5("mana_regen_5", "mana_regen_4", SkillCategory.MANA, 22, -176, 0x00838F, 5, false, Effect.MANA_REGEN),
 
-    CHAR_ROOT("char_root", "root", SkillCategory.CHARACTER, -15, 70, 0xFF8C00, 0, false, Effect.NONE),
-    CHAR_SPEED("char_speed", "char_root", SkillCategory.CHARACTER, -45, 105, 0x8E24AA, 1, false, Effect.MOVEMENT_SPEED),
-    CHAR_JUMP("char_jump", "char_root", SkillCategory.CHARACTER, -15, 125, 0x424242, 1, false, Effect.NONE),
-    CHAR_ABILITIES_1("char_abilities_1", "char_root", SkillCategory.CHARACTER, 20, 100, 0xFFF176, 1, false, Effect.NONE),
+    CHAR_ROOT("char_root", "root", SkillCategory.CHARACTER, 0, 66, 0xFF8C00, 0, false, Effect.NONE),
+    CHAR_SPEED_1("char_speed_1", "char_root", SkillCategory.CHARACTER, -22, 88, 0x8E24AA, 1, false, Effect.MOVEMENT_SPEED),
+    CHAR_SPEED_2("char_speed_2", "char_speed_1", SkillCategory.CHARACTER, -22, 110, 0x8E24AA, 2, false, Effect.MOVEMENT_SPEED),
+    CHAR_SPEED_3("char_speed_3", "char_speed_2", SkillCategory.CHARACTER, -22, 132, 0x8E24AA, 3, false, Effect.MOVEMENT_SPEED),
+    CHAR_JUMP_1("char_jump_1", "char_root", SkillCategory.CHARACTER, 0, 88, 0x424242, 1, false, Effect.JUMP_BOOST),
+    CHAR_JUMP_2("char_jump_2", "char_jump_1", SkillCategory.CHARACTER, 0, 110, 0x424242, 2, false, Effect.JUMP_BOOST),
+    CHAR_JUMP_3("char_jump_3", "char_jump_2", SkillCategory.CHARACTER, 0, 132, 0x424242, 3, false, Effect.JUMP_BOOST),
+    CHAR_PERKS_1("char_perks_1", "char_root", SkillCategory.CHARACTER, 22, 88, 0xFFF176, 1, false, Effect.CHARACTER_PERK),
+    CHAR_PERKS_2("char_perks_2", "char_perks_1", SkillCategory.CHARACTER, 22, 110, 0xFFF176, 2, false, Effect.CHARACTER_PERK),
+    CHAR_PERKS_3("char_perks_3", "char_perks_2", SkillCategory.CHARACTER, 22, 132, 0xFFF176, 3, false, Effect.CHARACTER_PERK),
 
-    COMBAT_ROOT("combat_root", "root", SkillCategory.COMBAT, -80, 5, 0xFF8C00, 0, false, Effect.NONE),
-    // The sketch specifies the four ability chains, not these two existing
-    // prerequisites. Keep them on a short rail above the combat hub so saved
-    // skills and their progression are not discarded.
-    COMBAT_DAMAGE("combat_damage", "combat_root", SkillCategory.COMBAT, -80, -75, 0xC62828, 1, false, Effect.ATTACK_DAMAGE),
-    COMBAT_ABILITIES_1("combat_abilities_1", "combat_root", SkillCategory.COMBAT, -80, -40, 0xFF8C00, 1, false, Effect.NONE),
+    COMBAT_ROOT("combat_root", "root", SkillCategory.COMBAT, -66, 0, 0xFF8C00, 0, false, Effect.NONE),
+    // Four rows (chains) by four columns (tiers), all on the same 22px grid.
+    COMBAT_FIST_1("combat_fist_1", "combat_root", SkillCategory.COMBAT, -88, -33, 0xC62828, 1, false, Effect.FIST_AND_ATTACK_DAMAGE),
+    COMBAT_FIST_2("combat_fist_2", "combat_fist_1", SkillCategory.COMBAT, -110, -33, 0xC62828, 2, false, Effect.FIST_DAMAGE),
+    COMBAT_FIST_3("combat_fist_3", "combat_fist_2", SkillCategory.COMBAT, -132, -33, 0xC62828, 3, false, Effect.FIST_DAMAGE),
+    COMBAT_FIST_4("combat_fist_4", "combat_fist_3", SkillCategory.COMBAT, -154, -33, 0xC62828, 4, false, Effect.FIST_DAMAGE),
+    COMBAT_LEVITATION_1("combat_levitation_1", "combat_root", SkillCategory.COMBAT, -88, -11, 0x7CB342, 1, false, Effect.LEVITATION),
+    COMBAT_LEVITATION_2("combat_levitation_2", "combat_levitation_1", SkillCategory.COMBAT, -110, -11, 0x7CB342, 2, false, Effect.LEVITATION),
+    COMBAT_LEVITATION_3("combat_levitation_3", "combat_levitation_2", SkillCategory.COMBAT, -132, -11, 0x7CB342, 3, false, Effect.LEVITATION),
+    COMBAT_LEVITATION_4("combat_levitation_4", "combat_levitation_3", SkillCategory.COMBAT, -154, -11, 0x7CB342, 4, false, Effect.LEVITATION),
+    COMBAT_SLAM_1("combat_slam_1", "combat_root", SkillCategory.COMBAT, -88, 11, 0x4FC3F7, 1, false, Effect.SLAM),
+    COMBAT_SLAM_2("combat_slam_2", "combat_slam_1", SkillCategory.COMBAT, -110, 11, 0x4FC3F7, 2, false, Effect.SLAM),
+    COMBAT_SLAM_3("combat_slam_3", "combat_slam_2", SkillCategory.COMBAT, -132, 11, 0x4FC3F7, 3, false, Effect.SLAM),
+    COMBAT_SLAM_4("combat_slam_4", "combat_slam_3", SkillCategory.COMBAT, -154, 11, 0x4FC3F7, 4, false, Effect.SLAM),
+    COMBAT_INCINERATION_1("combat_incineration_1", "combat_root", SkillCategory.COMBAT, -88, 33, 0x795548, 1, false, Effect.INCINERATION),
+    COMBAT_INCINERATION_2("combat_incineration_2", "combat_incineration_1", SkillCategory.COMBAT, -110, 33, 0x795548, 2, false, Effect.INCINERATION),
+    COMBAT_INCINERATION_3("combat_incineration_3", "combat_incineration_2", SkillCategory.COMBAT, -132, 33, 0x795548, 3, false, Effect.INCINERATION),
+    COMBAT_INCINERATION_4("combat_incineration_4", "combat_incineration_3", SkillCategory.COMBAT, -154, 33, 0x795548, 5, false, Effect.INCINERATION),
 
-    COMBAT_FIST_1("combat_fist_1", "combat_damage", SkillCategory.COMBAT, -120, -25, 0xC62828, 1, false, Effect.FIST_DAMAGE),
-    COMBAT_FIST_2("combat_fist_2", "combat_fist_1", SkillCategory.COMBAT, -145, -55, 0xC62828, 1, false, Effect.FIST_DAMAGE),
-    COMBAT_FIST_3("combat_fist_3", "combat_fist_2", SkillCategory.COMBAT, -165, -85, 0xC62828, 1, false, Effect.FIST_DAMAGE),
-    COMBAT_FIST_4("combat_fist_4", "combat_fist_3", SkillCategory.COMBAT, -200, -100, 0xC62828, 1, false, Effect.FIST_DAMAGE),
-    COMBAT_FIST_5("combat_fist_5", "combat_fist_4", SkillCategory.COMBAT, -210, -140, 0xC62828, 1, false, Effect.FIST_DAMAGE),
+    MINING_ROOT("mining_root", "root", SkillCategory.MINING, 66, 0, 0xFF8C00, 0, false, Effect.NONE),
+    MINING_SPEED_1("mining_speed_1", "mining_root", SkillCategory.MINING, 88, -22, 0x9FA8DA, 1, false, Effect.MINING_SPEED),
+    MINING_SPEED_2("mining_speed_2", "mining_speed_1", SkillCategory.MINING, 110, -22, 0x9FA8DA, 2, false, Effect.MINING_SPEED),
+    MINING_SPEED_3("mining_speed_3", "mining_speed_2", SkillCategory.MINING, 132, -22, 0x9FA8DA, 3, false, Effect.MINING_SPEED),
+    MINING_SPEED_4("mining_speed_4", "mining_speed_3", SkillCategory.MINING, 154, -22, 0x9FA8DA, 4, false, Effect.MINING_SPEED),
+    MINING_ABILITIES_1("mining_abilities_1", "mining_root", SkillCategory.MINING, 88, 0, 0x00838F, 1, false, Effect.MINING_TITAN_SLAM),
+    MINING_ABILITIES_2("mining_abilities_2", "mining_abilities_1", SkillCategory.MINING, 110, 0, 0x00838F, 5, false, Effect.MINING_TELEKINESIS),
+    MINING_ABILITIES_3("mining_abilities_3", "mining_abilities_2", SkillCategory.MINING, 132, 0, 0x00838F, 4, false, Effect.MINING_RAPID_FISTS),
+    // The fourth middle cell is intentionally empty: the sketch lists three
+    // active abilities, not a fourth ability.
+    MINING_HARDNESS_1("mining_hardness_1", "mining_root", SkillCategory.MINING, 88, 22, 0xD7CCC8, 1, false, Effect.BARE_HAND_MINING),
+    MINING_HARDNESS_2("mining_hardness_2", "mining_hardness_1", SkillCategory.MINING, 110, 22, 0xD7CCC8, 2, false, Effect.BARE_HAND_MINING),
+    MINING_HARDNESS_3("mining_hardness_3", "mining_hardness_2", SkillCategory.MINING, 132, 22, 0xD7CCC8, 3, false, Effect.BARE_HAND_MINING),
+    MINING_HARDNESS_4("mining_hardness_4", "mining_hardness_3", SkillCategory.MINING, 154, 22, 0xD7CCC8, 5, false, Effect.BARE_HAND_MINING);
 
-    COMBAT_LEVITATION_1("combat_levitation_1", "combat_abilities_1", SkillCategory.COMBAT, -130, -10, 0x7CB342, 1, false, Effect.LEVITATION),
-    COMBAT_LEVITATION_2("combat_levitation_2", "combat_levitation_1", SkillCategory.COMBAT, -170, -10, 0x7CB342, 1, false, Effect.LEVITATION),
-    COMBAT_LEVITATION_3("combat_levitation_3", "combat_levitation_2", SkillCategory.COMBAT, -205, -25, 0x7CB342, 1, false, Effect.LEVITATION),
-    COMBAT_LEVITATION_4("combat_levitation_4", "combat_levitation_3", SkillCategory.COMBAT, -240, -35, 0x7CB342, 1, false, Effect.LEVITATION),
-    COMBAT_LEVITATION_5("combat_levitation_5", "combat_levitation_4", SkillCategory.COMBAT, -270, -45, 0x7CB342, 1, false, Effect.LEVITATION),
-
-    COMBAT_SLAM_1("combat_slam_1", "combat_abilities_1", SkillCategory.COMBAT, -115, 35, 0x4FC3F7, 1, false, Effect.SLAM),
-    COMBAT_SLAM_2("combat_slam_2", "combat_slam_1", SkillCategory.COMBAT, -145, 70, 0x4FC3F7, 1, false, Effect.SLAM),
-    COMBAT_SLAM_3("combat_slam_3", "combat_slam_2", SkillCategory.COMBAT, -175, 100, 0x4FC3F7, 1, false, Effect.SLAM),
-    COMBAT_SLAM_4("combat_slam_4", "combat_slam_3", SkillCategory.COMBAT, -195, 140, 0x4FC3F7, 1, false, Effect.SLAM),
-    COMBAT_SLAM_5("combat_slam_5", "combat_slam_4", SkillCategory.COMBAT, -210, 175, 0x4FC3F7, 1, false, Effect.SLAM),
-
-    COMBAT_INCINERATION_1("combat_incineration_1", "combat_abilities_1", SkillCategory.COMBAT, -95, 50, 0x795548, 1, false, Effect.INCINERATION),
-    COMBAT_INCINERATION_2("combat_incineration_2", "combat_incineration_1", SkillCategory.COMBAT, -100, 95, 0x795548, 1, false, Effect.INCINERATION),
-    COMBAT_INCINERATION_3("combat_incineration_3", "combat_incineration_2", SkillCategory.COMBAT, -110, 140, 0x795548, 1, false, Effect.INCINERATION),
-    COMBAT_INCINERATION_4("combat_incineration_4", "combat_incineration_3", SkillCategory.COMBAT, -125, 180, 0x795548, 1, false, Effect.INCINERATION),
-    COMBAT_INCINERATION_5("combat_incineration_5", "combat_incineration_4", SkillCategory.COMBAT, -130, 225, 0x795548, 1, false, Effect.INCINERATION),
-
-    MINING_ROOT("mining_root", "root", SkillCategory.MINING, 100, 10, 0xFF8C00, 0, false, Effect.NONE),
-    // Only three mining nodes exist. Fill the upper offshoot in declaration
-    // order and leave the unspecified lower positions empty rather than
-    // inventing new skill IDs or effects.
-    MINING_SPEED("mining_speed", "mining_root", SkillCategory.MINING, 130, -5, 0x9FA8DA, 1, false, Effect.MINING_SPEED),
-    MINING_ABILITIES_1("mining_abilities_1", "mining_root", SkillCategory.MINING, 155, -20, 0x9FA8DA, 1, false, Effect.NONE),
-    MINING_HARDNESS_1("mining_hardness_1", "mining_root", SkillCategory.MINING, 180, -20, 0x9FA8DA, 1, false, Effect.NONE);
+    /* Source-compatible aliases for code compiled against the previous tree. */
+    @Deprecated public static final SkillNode CHAR_SPEED = CHAR_SPEED_1;
+    @Deprecated public static final SkillNode CHAR_JUMP = CHAR_JUMP_1;
+    @Deprecated public static final SkillNode CHAR_ABILITIES_1 = CHAR_PERKS_1;
+    @Deprecated public static final SkillNode COMBAT_DAMAGE = COMBAT_FIST_1;
+    @Deprecated public static final SkillNode COMBAT_ABILITIES_1 = COMBAT_ROOT;
+    @Deprecated public static final SkillNode COMBAT_FIST_5 = COMBAT_FIST_4;
+    @Deprecated public static final SkillNode COMBAT_LEVITATION_5 = COMBAT_LEVITATION_4;
+    @Deprecated public static final SkillNode COMBAT_SLAM_5 = COMBAT_SLAM_4;
+    @Deprecated public static final SkillNode COMBAT_INCINERATION_5 = COMBAT_INCINERATION_4;
+    @Deprecated public static final SkillNode MINING_SPEED = MINING_SPEED_1;
 
     /** Effects which need a server-side implementation. Other effects are intentional stubs. */
     public enum Effect {
@@ -77,12 +90,19 @@ public enum SkillNode {
         MANA_MAX,
         MANA_REGEN,
         MOVEMENT_SPEED,
+        JUMP_BOOST,
+        CHARACTER_PERK,
         ATTACK_DAMAGE,
         FIST_DAMAGE,
+        FIST_AND_ATTACK_DAMAGE,
         LEVITATION,
         SLAM,
         INCINERATION,
-        MINING_SPEED
+        MINING_SPEED,
+        MINING_TITAN_SLAM,
+        MINING_TELEKINESIS,
+        MINING_RAPID_FISTS,
+        BARE_HAND_MINING
     }
 
     private static final Map<String, SkillNode> BY_ID;
@@ -95,8 +115,22 @@ public enum SkillNode {
                 throw new IllegalStateException("Duplicate skill id: " + node.id);
             }
         }
+        alias(byId, "char_speed", CHAR_SPEED_1);
+        alias(byId, "char_jump", CHAR_JUMP_1);
+        alias(byId, "char_abilities_1", CHAR_PERKS_1);
+        alias(byId, "combat_damage", COMBAT_FIST_1);
+        alias(byId, "combat_abilities_1", COMBAT_ROOT);
+        alias(byId, "combat_fist_5", COMBAT_FIST_4);
+        alias(byId, "combat_levitation_5", COMBAT_LEVITATION_4);
+        alias(byId, "combat_slam_5", COMBAT_SLAM_4);
+        alias(byId, "combat_incineration_5", COMBAT_INCINERATION_4);
+        alias(byId, "mining_speed", MINING_SPEED_1);
         BY_ID = Collections.unmodifiableMap(byId);
         ALL = List.of(values());
+    }
+
+    private static void alias(Map<String, SkillNode> byId, String oldId, SkillNode target) {
+        byId.put(oldId, target);
     }
 
     private final String id;
@@ -138,12 +172,12 @@ public enum SkillNode {
         return category;
     }
 
-    /** Legacy grid-named accessor; the value is now a virtual tree pixel. */
+    /** Legacy grid-named accessor; the value is a virtual tree pixel. */
     public int getGridX() {
         return gridX;
     }
 
-    /** Legacy grid-named accessor; the value is now a virtual tree pixel. */
+    /** Legacy grid-named accessor; the value is a virtual tree pixel. */
     public int getGridY() {
         return gridY;
     }
@@ -212,10 +246,17 @@ public enum SkillNode {
             return switch (effect) {
                 case MANA_MAX -> "M";
                 case MANA_REGEN -> "R";
-                case FIST_DAMAGE -> "F";
+                case FIST_DAMAGE, FIST_AND_ATTACK_DAMAGE -> "F";
                 case LEVITATION -> "L";
                 case SLAM -> "S";
                 case INCINERATION -> "I";
+                case MINING_SPEED -> "S";
+                case MINING_TITAN_SLAM -> "T";
+                case MINING_TELEKINESIS -> "Q";
+                case MINING_RAPID_FISTS -> "R";
+                case BARE_HAND_MINING -> "H";
+                case JUMP_BOOST -> "J";
+                case CHARACTER_PERK -> "P";
                 default -> branchGlyph();
             };
         }
@@ -229,6 +270,12 @@ public enum SkillNode {
 
     public static SkillNode byId(String id) {
         return id == null ? null : BY_ID.get(id);
+    }
+
+    /** Returns the canonical ID used in saves and network snapshots. */
+    public static String canonicalId(String id) {
+        SkillNode node = byId(id);
+        return node == null ? null : node.getId();
     }
 
     public static List<SkillNode> all() {

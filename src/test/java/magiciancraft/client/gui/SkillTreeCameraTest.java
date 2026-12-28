@@ -40,7 +40,7 @@ class SkillTreeCameraTest {
     @Test
     void everyNodeHitboxRoundTripsThroughPanAndZoomOffsets() {
         SkillTreeCamera camera = new SkillTreeCamera(800, 600);
-        SkillTreeLayout layout = SkillTreeLayout.create(SkillNode.all(), 14);
+        SkillTreeLayout layout = SkillTreeLayout.create(SkillNode.all(), SkillTreeLayout.DEFAULT_NODE_SIZE);
         List<SkillNode> nodes = SkillNode.all();
 
         for (int step = 0; step < 12; step++) {
@@ -59,8 +59,8 @@ class SkillTreeCameraTest {
     }
 
     @Test
-    void exactSketchPositionsHaveNonOverlappingHitboxes() {
-        SkillTreeLayout layout = SkillTreeLayout.create(SkillNode.all(), 14);
+    void minimalistGridPositionsHaveNonOverlappingHitboxes() {
+        SkillTreeLayout layout = SkillTreeLayout.create(SkillNode.all(), SkillTreeLayout.DEFAULT_NODE_SIZE);
         List<SkillNode> nodes = SkillNode.all();
         int size = layout.getNodeSize();
         for (int i = 0; i < nodes.size(); i++) {

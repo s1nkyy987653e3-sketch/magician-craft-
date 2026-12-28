@@ -41,6 +41,11 @@ public interface SkillData {
 
     void setCritCycle(int critCycle);
 
+    /** Zero-based selected mining ability; the server validates it before use. */
+    int getMiningAbilitySelection();
+
+    void setMiningAbilitySelection(int selection);
+
     CategoryExperience getProgress(ExperienceCategory category);
 
     void setProgress(ExperienceCategory category, CategoryExperience progress);

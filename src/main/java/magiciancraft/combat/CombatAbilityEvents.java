@@ -32,9 +32,9 @@ import java.util.concurrent.ConcurrentHashMap;
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class CombatAbilityEvents {
     private static final int MAX_TIER = CombatProcChances.MAX_TIER;
-    private static final float[] FIST_BONUS = {0.0F, 3.0F, 6.0F, 9.0F, 12.0F, 15.0F};
-    private static final int[] LEVITATION_DURATION = {0, 1, 3, 5, 7, 10};
-    private static final float[] LEVITATION_DAMAGE = {0.0F, 1.0F, 3.0F, 5.0F, 7.0F, 10.0F};
+    private static final float[] FIST_BONUS = {0.0F, 3.0F, 6.0F, 9.0F, 15.0F};
+    private static final int[] LEVITATION_DURATION = {0, 1, 3, 5, 10};
+    private static final float[] LEVITATION_DAMAGE = {0.0F, 1.0F, 3.0F, 5.0F, 10.0F};
 
     /* Ability damage must pass through the invulnerability checks without recursing. */
     private static final Set<UUID> PROCESSING = ConcurrentHashMap.newKeySet();
@@ -187,7 +187,7 @@ public final class CombatAbilityEvents {
         if (tier <= 0 || !ManaManager.tryConsume(player, data, 2.0F)) {
             return;
         }
-        // The bonus itself is capped at 15 HP (7.5 hearts) at tier five.
+        // The bonus itself is capped at 15 HP (7.5 hearts) at tier four.
         event.setAmount(event.getAmount() + FIST_BONUS[tier]);
     }
 

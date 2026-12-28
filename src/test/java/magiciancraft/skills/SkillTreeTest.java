@@ -1,6 +1,8 @@
 package magiciancraft.skills;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -18,7 +20,7 @@ class SkillTreeTest {
     }
 
     @Test
-    void prerequisitesAndCostAreEnforced() {
+    void prerequisitesAndVariableCostsAreEnforced() {
         Set<String> unlocked = new HashSet<>();
         unlocked.add(SkillTree.ROOT_ID);
 
@@ -30,7 +32,8 @@ class SkillTreeTest {
         assertTrue(SkillTree.canUnlock(SkillNode.MANA_MAX_1, unlocked, 1));
 
         unlocked.add(SkillNode.MANA_MAX_1.getId());
-        assertTrue(SkillTree.canUnlock(SkillNode.MANA_MAX_2, unlocked, 1));
+        assertFalse(SkillTree.canUnlock(SkillNode.MANA_MAX_2, unlocked, 1));
+        assertTrue(SkillTree.canUnlock(SkillNode.MANA_MAX_2, unlocked, 2));
         assertFalse(SkillTree.canUnlock(SkillNode.MANA_MAX_1, unlocked, 1));
         assertFalse(SkillTree.canUnlock("not_a_skill", unlocked, 100));
     }
@@ -40,12 +43,14 @@ class SkillTreeTest {
         SkillDataImpl original = new SkillDataImpl();
         original.addPoints(7);
         original.unlock(SkillNode.CHAR_SPEED.getId());
+        original.setMiningAbilitySelection(2);
 
         SkillDataImpl loaded = new SkillDataImpl();
         loaded.deserializeNBT(original.serializeNBT());
         assertEquals(7, loaded.getSkillPoints());
         assertTrue(loaded.isUnlocked(SkillNode.CHAR_SPEED.getId()));
         assertTrue(loaded.isUnlocked(SkillTree.ROOT_ID));
+        assertEquals(2, loaded.getMiningAbilitySelection());
 
         loaded.deserializeNBT(new CompoundTag());
         assertEquals(0, loaded.getSkillPoints());
@@ -53,56 +58,102 @@ class SkillTreeTest {
     }
 
     @Test
-    void sketchLayoutHasExactCoordinatesAndColors() {
-        assertNode(SkillNode.ROOT, 0, 0, 0xFFD700);
-        assertNode(SkillNode.COMBAT_ROOT, -80, 5, 0xFF8C00);
-        assertNode(SkillNode.MANA_ROOT, 80, -40, 0xFF8C00);
-        assertNode(SkillNode.CHAR_ROOT, -15, 70, 0xFF8C00);
-        assertNode(SkillNode.MINING_ROOT, 100, 10, 0xFF8C00);
+    void oldSaveIdsAreCanonicalized() {
+        SkillDataImpl data = new SkillDataImpl();
+        CompoundTag tag = new CompoundTag();
+        ListTag ids = new ListTag();
+        for (String id : new String[] {
+                "mining_speed", "combat_fist_5", "combat_levitation_5",
+                "combat_slam_5", "combat_incineration_5", "combat_damage",
+                "combat_abilities_1", "char_speed", "char_jump", "char_abilities_1"}) {
+            ids.add(StringTag.valueOf(id));
+        }
+        tag.put("UnlockedSkills", ids);
+        data.deserializeNBT(tag);
 
-        assertChain(new SkillNode[] {
-                SkillNode.COMBAT_FIST_1, SkillNode.COMBAT_FIST_2, SkillNode.COMBAT_FIST_3,
-                SkillNode.COMBAT_FIST_4, SkillNode.COMBAT_FIST_5}, new int[][] {
-                {-120, -25}, {-145, -55}, {-165, -85}, {-200, -100}, {-210, -140}}, 0xC62828);
-        assertChain(new SkillNode[] {
-                SkillNode.COMBAT_LEVITATION_1, SkillNode.COMBAT_LEVITATION_2, SkillNode.COMBAT_LEVITATION_3,
-                SkillNode.COMBAT_LEVITATION_4, SkillNode.COMBAT_LEVITATION_5}, new int[][] {
-                {-130, -10}, {-170, -10}, {-205, -25}, {-240, -35}, {-270, -45}}, 0x7CB342);
-        assertChain(new SkillNode[] {
-                SkillNode.COMBAT_SLAM_1, SkillNode.COMBAT_SLAM_2, SkillNode.COMBAT_SLAM_3,
-                SkillNode.COMBAT_SLAM_4, SkillNode.COMBAT_SLAM_5}, new int[][] {
-                {-115, 35}, {-145, 70}, {-175, 100}, {-195, 140}, {-210, 175}}, 0x4FC3F7);
-        assertChain(new SkillNode[] {
-                SkillNode.COMBAT_INCINERATION_1, SkillNode.COMBAT_INCINERATION_2, SkillNode.COMBAT_INCINERATION_3,
-                SkillNode.COMBAT_INCINERATION_4, SkillNode.COMBAT_INCINERATION_5}, new int[][] {
-                {-95, 50}, {-100, 95}, {-110, 140}, {-125, 180}, {-130, 225}}, 0x795548);
+        assertTrue(data.isUnlocked("mining_speed_1"));
+        assertTrue(data.isUnlocked("combat_fist_4"));
+        assertTrue(data.isUnlocked("combat_levitation_4"));
+        assertTrue(data.isUnlocked("combat_slam_4"));
+        assertTrue(data.isUnlocked("combat_incineration_4"));
+        assertTrue(data.isUnlocked("combat_fist_1"));
+        assertTrue(data.isUnlocked("char_speed_1"));
+        assertTrue(data.isUnlocked("char_jump_1"));
+        assertTrue(data.isUnlocked("char_perks_1"));
+        assertFalse(data.getUnlockedSkills().contains("mining_speed"));
+        assertFalse(data.getUnlockedSkills().contains("combat_fist_5"));
+    }
+
+    @Test
+    void minimalistGridHasExactCoordinatesColorsAndCosts() {
+        assertNode(SkillNode.ROOT, 0, 0, 0xFFD700, 0);
+        assertNode(SkillNode.MANA_ROOT, 0, -66, 0xFF8C00, 0);
+        assertNode(SkillNode.CHAR_ROOT, 0, 66, 0xFF8C00, 0);
+        assertNode(SkillNode.COMBAT_ROOT, -66, 0, 0xFF8C00, 0);
+        assertNode(SkillNode.MINING_ROOT, 66, 0, 0xFF8C00, 0);
 
         assertChain(new SkillNode[] {
                 SkillNode.MANA_MAX_1, SkillNode.MANA_MAX_2, SkillNode.MANA_MAX_3,
                 SkillNode.MANA_MAX_4, SkillNode.MANA_MAX_5}, new int[][] {
-                {70, -85}, {60, -125}, {55, -170}, {45, -210}, {55, -255}}, 0x2E7D32);
+                {-22, -88}, {-22, -110}, {-22, -132}, {-22, -154}, {-22, -176}}, 0x2E7D32);
         assertChain(new SkillNode[] {
                 SkillNode.MANA_REGEN_1, SkillNode.MANA_REGEN_2, SkillNode.MANA_REGEN_3,
                 SkillNode.MANA_REGEN_4, SkillNode.MANA_REGEN_5}, new int[][] {
-                {120, -65}, {145, -95}, {160, -140}, {185, -180}, {205, -220}}, 0x00838F);
+                {22, -88}, {22, -110}, {22, -132}, {22, -154}, {22, -176}}, 0x00838F);
 
-        assertNode(SkillNode.CHAR_SPEED, -45, 105, 0x8E24AA);
-        assertNode(SkillNode.CHAR_JUMP, -15, 125, 0x424242);
-        assertNode(SkillNode.CHAR_ABILITIES_1, 20, 100, 0xFFF176);
+        assertChain(new SkillNode[] {
+                SkillNode.CHAR_SPEED_1, SkillNode.CHAR_SPEED_2, SkillNode.CHAR_SPEED_3},
+                new int[][] {{-22, 88}, {-22, 110}, {-22, 132}}, 0x8E24AA);
+        assertChain(new SkillNode[] {
+                SkillNode.CHAR_JUMP_1, SkillNode.CHAR_JUMP_2, SkillNode.CHAR_JUMP_3},
+                new int[][] {{0, 88}, {0, 110}, {0, 132}}, 0x424242);
+        assertChain(new SkillNode[] {
+                SkillNode.CHAR_PERKS_1, SkillNode.CHAR_PERKS_2, SkillNode.CHAR_PERKS_3},
+                new int[][] {{22, 88}, {22, 110}, {22, 132}}, 0xFFF176);
 
-        // The three existing mining nodes fill the upper offshoot in order.
-        assertNode(SkillNode.MINING_SPEED, 130, -5, 0x9FA8DA);
-        assertNode(SkillNode.MINING_ABILITIES_1, 155, -20, 0x9FA8DA);
-        assertNode(SkillNode.MINING_HARDNESS_1, 180, -20, 0x9FA8DA);
+        assertCombatChain(SkillNode.COMBAT_FIST_1, SkillNode.COMBAT_FIST_2,
+                SkillNode.COMBAT_FIST_3, SkillNode.COMBAT_FIST_4, -33, 0xC62828);
+        assertCombatChain(SkillNode.COMBAT_LEVITATION_1, SkillNode.COMBAT_LEVITATION_2,
+                SkillNode.COMBAT_LEVITATION_3, SkillNode.COMBAT_LEVITATION_4, -11, 0x7CB342);
+        assertCombatChain(SkillNode.COMBAT_SLAM_1, SkillNode.COMBAT_SLAM_2,
+                SkillNode.COMBAT_SLAM_3, SkillNode.COMBAT_SLAM_4, 11, 0x4FC3F7);
+        assertCombatChain(SkillNode.COMBAT_INCINERATION_1, SkillNode.COMBAT_INCINERATION_2,
+                SkillNode.COMBAT_INCINERATION_3, SkillNode.COMBAT_INCINERATION_4, 33, 0x795548);
+
+        assertChain(new SkillNode[] {
+                SkillNode.MINING_SPEED_1, SkillNode.MINING_SPEED_2,
+                SkillNode.MINING_SPEED_3, SkillNode.MINING_SPEED_4}, new int[][] {
+                {88, -22}, {110, -22}, {132, -22}, {154, -22}}, 0x9FA8DA);
+        assertNode(SkillNode.MINING_ABILITIES_1, 88, 0, 0x00838F, 1);
+        assertNode(SkillNode.MINING_ABILITIES_2, 110, 0, 0x00838F, 5);
+        assertNode(SkillNode.MINING_ABILITIES_3, 132, 0, 0x00838F, 4);
+        assertChain(new SkillNode[] {
+                SkillNode.MINING_HARDNESS_1, SkillNode.MINING_HARDNESS_2,
+                SkillNode.MINING_HARDNESS_3, SkillNode.MINING_HARDNESS_4}, new int[][] {
+                {88, 22}, {110, 22}, {132, 22}, {154, 22}}, 0xD7CCC8);
+
+        assertEquals(51, SkillNode.all().size());
+        assertEquals(1, SkillNode.MANA_MAX_1.getCost());
+        assertEquals(2, SkillNode.MANA_MAX_2.getCost());
+        assertEquals(3, SkillNode.MANA_MAX_3.getCost());
+        assertEquals(4, SkillNode.MANA_MAX_4.getCost());
+        assertEquals(5, SkillNode.MANA_MAX_5.getCost());
+        assertEquals(5, SkillNode.COMBAT_INCINERATION_4.getCost());
+        assertEquals(5, SkillNode.MINING_HARDNESS_4.getCost());
     }
 
     @Test
-    void sketchLayoutHasUniquePositionsAndTierMetadata() {
+    void gridPositionsAreUniqueAndCombatHasSixteenNodes() {
         Set<String> positions = new HashSet<>();
+        int combatNodes = 0;
         for (SkillNode node : SkillNode.all()) {
             assertTrue(positions.add(node.getX() + "," + node.getY()), node.getId());
+            if (node.getCategory() == SkillCategory.COMBAT && node != SkillNode.COMBAT_ROOT) {
+                combatNodes++;
+            }
         }
-        assertEquals(5, SkillNode.COMBAT_LEVITATION_5.getTier());
+        assertEquals(16, combatNodes);
+        assertEquals(4, SkillNode.COMBAT_LEVITATION_4.getTier());
         assertEquals(0, SkillNode.COMBAT_ROOT.getTier());
     }
 
@@ -119,18 +170,30 @@ class SkillTreeTest {
         assertTrue(copy.isUnlocked(SkillNode.COMBAT_ROOT.getId()));
     }
 
+    private static void assertCombatChain(SkillNode first, SkillNode second, SkillNode third,
+                                          SkillNode fourth, int y, int color) {
+        assertNode(first, -88, y, color, 1);
+        assertNode(second, -110, y, color, 2);
+        assertNode(third, -132, y, color, 3);
+        int ultimateCost = first == SkillNode.COMBAT_INCINERATION_1 ? 5 : 4;
+        assertNode(fourth, -154, y, color, ultimateCost);
+    }
+
     private static void assertChain(SkillNode[] nodes, int[][] positions, int color) {
         assertEquals(positions.length, nodes.length);
         for (int i = 0; i < nodes.length; i++) {
-            assertNode(nodes[i], positions[i][0], positions[i][1], color);
+            assertEquals(color, nodes[i].getColor(), nodes[i].getId());
+            assertEquals(positions[i][0], nodes[i].getX(), nodes[i].getId());
+            assertEquals(positions[i][1], nodes[i].getY(), nodes[i].getId());
         }
     }
 
-    private static void assertNode(SkillNode node, int x, int y, int color) {
+    private static void assertNode(SkillNode node, int x, int y, int color, int cost) {
         assertEquals(x, node.getX(), node.getId());
         assertEquals(y, node.getY(), node.getId());
         assertEquals(x, node.getGridX(), node.getId());
         assertEquals(y, node.getGridY(), node.getId());
         assertEquals(color, node.getColor(), node.getId());
+        assertEquals(cost, node.getCost(), node.getId());
     }
 }
