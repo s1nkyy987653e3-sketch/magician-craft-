@@ -53,7 +53,10 @@ import java.util.concurrent.ConcurrentHashMap;
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class TelekineticArsenalManager {
     public static final int ARSENAL_SIZE = 5;
-    public static final int EXTRACTION_RADIUS = 4;
+    public static final int EXTRACTION_RADIUS = 5;
+    public static final int SUMMON_ANIMATION_TICKS = 40;
+    public static final int FRONTAL_RISE_TICKS = 20;
+    public static final int COOLDOWN_TICKS = 200;
     public static final float ACTIVATION_MANA_COST = 35.0F;
     public static final double LAUNCH_SPEED = 2.4D;
     public static final float IMPACT_DAMAGE = 15.0F;
@@ -67,6 +70,7 @@ public final class TelekineticArsenalManager {
 
     private static final Map<UUID, ArsenalState> BY_OWNER = new ConcurrentHashMap<>();
     private static final Map<UUID, TrackedBlock> BY_ENTITY = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> LAST_SUMMON = new ConcurrentHashMap<>();
 
     private TelekineticArsenalManager() {
     }
@@ -81,7 +85,12 @@ public final class TelekineticArsenalManager {
                     "message.magiciancraft.arsenal_active"), true);
             return false;
         }
-        if (!data.isUnlocked(MiningSkills.Ability.TELEKINETIC_ARSENAL.getNodeId())) {
+        if (isOnCooldown(player)) {
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.arsenal_cooldown", getCooldownRemainingSeconds(player)), true);
+            return false;
+        }
+        if (!MiningSkills.Ability.TELEKINETIC_ARSENAL.isUnlocked(data)) {
             player.displayClientMessage(Component.translatable(
                     "message.magiciancraft.mining_ability_locked"), true);
             return false;
@@ -124,6 +133,7 @@ public final class TelekineticArsenalManager {
             restoreMana(player, data, before, wasActive);
             return false;
         }
+        LAST_SUMMON.put(player.getUUID(), player.level().getGameTime());
         ExperienceManager.addXp(player, ExperienceCategory.MANA, ACTIVATION_MANA_COST);
         SkillNetwork.syncMana(player, data, true);
         return true;
@@ -136,33 +146,79 @@ public final class TelekineticArsenalManager {
         SkillNetwork.syncMana(player, data, true);
     }
 
-    /** Finds five solid, harvestable terrain blocks in the requested radius. */
+    public static boolean isOnCooldown(ServerPlayer player) {
+        return player != null && getCooldownRemainingTicks(player) > 0;
+    }
+
+    public static int getCooldownRemainingTicks(ServerPlayer player) {
+        if (player == null) {
+            return 0;
+        }
+        Long summoned = LAST_SUMMON.get(player.getUUID());
+        if (summoned == null) {
+            return 0;
+        }
+        long elapsed = player.level().getGameTime() - summoned;
+        if (elapsed < 0L) {
+            return COOLDOWN_TICKS;
+        }
+        return (int) Math.max(0L, Math.min((long) COOLDOWN_TICKS, COOLDOWN_TICKS - elapsed));
+    }
+
+    public static int getCooldownRemainingSeconds(ServerPlayer player) {
+        return (getCooldownRemainingTicks(player) + 19) / 20;
+    }
+
+    /** Finds five solid, harvestable terrain blocks in the frontal vision cone. */
     public static List<BlockPos> findExtractionPositions(ServerPlayer player) {
         if (!validPlayer(player) || !player.mayBuild()
                 || !(player.level() instanceof ServerLevel level)) {
             return List.of();
         }
         BlockPos center = player.blockPosition();
+        Vec3 forward = horizontalLook(player);
+        Vec3 right = new Vec3(-forward.z, 0.0D, forward.x);
         List<BlockPos> candidates = new ArrayList<>();
         for (BlockPos mutable : BlockPos.betweenClosed(
-                center.offset(-EXTRACTION_RADIUS, -EXTRACTION_RADIUS, -EXTRACTION_RADIUS),
-                center.offset(EXTRACTION_RADIUS, EXTRACTION_RADIUS, EXTRACTION_RADIUS))) {
+                center.offset(-EXTRACTION_RADIUS, -4, -EXTRACTION_RADIUS),
+                center.offset(EXTRACTION_RADIUS, 1, EXTRACTION_RADIUS))) {
             BlockPos pos = mutable.immutable();
+            if (!isInFrontCone(player, pos, forward, right)) {
+                continue;
+            }
             BlockState state = level.getBlockState(pos);
             if (isValidExtractionBlock(level, player, pos, state)) {
                 candidates.add(pos);
             }
         }
-        candidates.sort(Comparator.comparingDouble(pos -> {
-            double dx = pos.getX() + 0.5D - player.getX();
-            double dy = pos.getY() + 0.5D - player.getY();
-            double dz = pos.getZ() + 0.5D - player.getZ();
-            return dx * dx + dy * dy + dz * dz;
-        }));
+        candidates.sort(Comparator.comparingDouble((BlockPos pos) -> forwardDistance(player, pos, forward))
+                .thenComparingDouble(pos -> Math.abs(horizontalDelta(player, pos).dot(right)))
+                .thenComparingDouble(pos -> horizontalDelta(player, pos).lengthSqr()));
         if (candidates.size() > ARSENAL_SIZE) {
             return List.copyOf(candidates.subList(0, ARSENAL_SIZE));
         }
         return List.copyOf(candidates);
+    }
+
+    /** Horizontal 90-degree cone, measured from two through five blocks ahead. */
+    static boolean isInFrontCone(ServerPlayer player, BlockPos pos, Vec3 forward, Vec3 right) {
+        Vec3 delta = horizontalDelta(player, pos);
+        double forwardDistance = delta.dot(forward);
+        if (forwardDistance < 2.0D || forwardDistance > 5.0D || delta.lengthSqr() < 1.0E-6D) {
+            return false;
+        }
+        double cosine = delta.normalize().dot(forward);
+        return cosine >= Math.cos(Math.PI / 4.0D) - 1.0E-6D
+                && Math.abs(delta.dot(right)) <= forwardDistance + 1.0E-6D;
+    }
+
+    private static Vec3 horizontalDelta(ServerPlayer player, BlockPos pos) {
+        return new Vec3(pos.getX() + 0.5D - player.getX(), 0.0D,
+                pos.getZ() + 0.5D - player.getZ());
+    }
+
+    private static double forwardDistance(ServerPlayer player, BlockPos pos, Vec3 forward) {
+        return horizontalDelta(player, pos).dot(forward);
     }
 
     private static boolean isValidExtractionBlock(ServerLevel level, ServerPlayer player,
@@ -172,7 +228,8 @@ public final class TelekineticArsenalManager {
         // a block entity whose contents cannot be represented by a block visual.
         return !pos.equals(center) && !pos.equals(center.below())
                 && !new AABB(pos).intersects(player.getBoundingBox().inflate(0.05D))
-                && state.isSolidRender(level, pos) && level.getBlockEntity(pos) == null
+                && MiningSkills.isSolidTerrain(level, pos, state)
+                && level.getBlockEntity(pos) == null
                 && MiningBreak.canAbilityBreak(player, pos, state);
     }
 
@@ -182,11 +239,11 @@ public final class TelekineticArsenalManager {
 
     /** Transactional extraction used after the generic ability payment path. */
     public static boolean extract(ServerPlayer player) {
-        if (!validPlayer(player) || BY_OWNER.containsKey(player.getUUID())) {
+        if (!validPlayer(player) || BY_OWNER.containsKey(player.getUUID()) || isOnCooldown(player)) {
             return false;
         }
         SkillData data = SkillCapabilities.get(player).orElse(null);
-        if (data == null || !data.isUnlocked(MiningSkills.Ability.TELEKINETIC_ARSENAL.getNodeId())
+        if (data == null || !MiningSkills.Ability.TELEKINETIC_ARSENAL.isUnlocked(data)
                 || data.getMagicStance() != MagicStance.COMBAT) {
             return false;
         }
@@ -196,12 +253,12 @@ public final class TelekineticArsenalManager {
 
     private static boolean extract(ServerPlayer player, List<BlockPos> positions) {
         if (!validPlayer(player) || positions.size() != ARSENAL_SIZE
-                || BY_OWNER.containsKey(player.getUUID())
+                || BY_OWNER.containsKey(player.getUUID()) || isOnCooldown(player)
                 || !(player.level() instanceof ServerLevel level)) {
             return false;
         }
         SkillData data = SkillCapabilities.get(player).orElse(null);
-        if (data == null || !data.isUnlocked(MiningSkills.Ability.TELEKINETIC_ARSENAL.getNodeId())
+        if (data == null || !MiningSkills.Ability.TELEKINETIC_ARSENAL.isUnlocked(data)
                 || data.getMagicStance() != MagicStance.COMBAT) {
             return false;
         }
@@ -309,7 +366,8 @@ public final class TelekineticArsenalManager {
                 break;
             }
         }
-        if (next == null || arsenal.lastFireTick == level.getGameTime()) {
+        if (next == null || arsenal.age < SUMMON_ANIMATION_TICKS
+                || arsenal.lastFireTick == level.getGameTime()) {
             return false;
         }
 
@@ -453,9 +511,24 @@ public final class TelekineticArsenalManager {
 
     private static void tickHolding(ArsenalState arsenal, TrackedBlock tracked,
                                     ServerPlayer owner) {
-        Vec3 desired = haloPosition(owner, tracked.haloIndex, arsenal.age);
+        int age = arsenal.age;
+        Vec3 desired;
+        if (age < FRONTAL_RISE_TICKS) {
+            float t = smoothStep(age / (float) FRONTAL_RISE_TICKS);
+            desired = tracked.startPosition.add(
+                    frontalPosition(owner, tracked.haloIndex).subtract(tracked.startPosition).scale(t));
+        } else if (age < SUMMON_ANIMATION_TICKS) {
+            float t = smoothStep((age - FRONTAL_RISE_TICKS)
+                    / (float) (SUMMON_ANIMATION_TICKS - FRONTAL_RISE_TICKS));
+            desired = glidePosition(owner, tracked.haloIndex, age, t);
+        } else {
+            desired = haloPosition(owner, tracked.haloIndex, age);
+        }
+        float scale = animationScale(age);
+        tracked.entity.setAnimationScale(scale);
         Vec3 current = tracked.entity.position();
-        Vec3 next = current.add(desired.subtract(current).scale(0.25D));
+        Vec3 next = age <= SUMMON_ANIMATION_TICKS ? desired
+                : current.add(desired.subtract(current).scale(0.35D));
         if (current.distanceToSqr(desired) < 1.0E-4D) {
             next = desired;
         }
@@ -470,16 +543,55 @@ public final class TelekineticArsenalManager {
         }
     }
 
-    /** Arc behind the shoulders, following yaw and adding a small vertical bob. */
-    static Vec3 haloPosition(ServerPlayer owner, int index, int age) {
+    private static float animationScale(int age) {
+        if (age < FRONTAL_RISE_TICKS) {
+            return 1.0F;
+        }
+        if (age < SUMMON_ANIMATION_TICKS) {
+            float t = smoothStep((age - FRONTAL_RISE_TICKS)
+                    / (float) (SUMMON_ANIMATION_TICKS - FRONTAL_RISE_TICKS));
+            return 1.0F + (TelekineticBlockEntity.ARSENAL_SCALE - 1.0F) * t;
+        }
+        return TelekineticBlockEntity.ARSENAL_SCALE;
+    }
+
+    private static float smoothStep(float value) {
+        float t = Math.max(0.0F, Math.min(1.0F, value));
+        return t * t * (3.0F - 2.0F * t);
+    }
+
+    private static Vec3 frontalPosition(ServerPlayer owner, int index) {
+        Vec3 forward = horizontalLook(owner);
+        Vec3 right = new Vec3(-forward.z, 0.0D, forward.x);
+        int safeIndex = Math.max(0, Math.min(HALO_ANGLES.length - 1, index));
+        double lateral = (safeIndex - 2) * 0.42D;
+        double distance = 2.4D + (safeIndex % 2) * 0.25D;
+        return owner.getEyePosition().add(forward.scale(distance))
+                .add(right.scale(lateral)).add(0.0D, -0.5D, 0.0D);
+    }
+
+    private static Vec3 glidePosition(ServerPlayer owner, int index, int age, float t) {
+        Vec3 from = frontalPosition(owner, index);
+        Vec3 to = haloPosition(owner, index, age);
+        Vec3 linear = from.add(to.subtract(from).scale(t));
+        // The vertical arc carries the blocks over the shoulders instead of
+        // dragging them through the player's bounding box.
+        return linear.add(0.0D, Math.sin(t * Math.PI) * 1.1D, 0.0D);
+    }
+
+    private static Vec3 horizontalLook(ServerPlayer owner) {
         Vec3 look = owner.getLookAngle();
         Vec3 horizontal = new Vec3(look.x, 0.0D, look.z);
         if (horizontal.lengthSqr() < 1.0E-6D) {
             double yaw = Math.toRadians(owner.getYRot());
             horizontal = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
-        } else {
-            horizontal = horizontal.normalize();
         }
+        return horizontal.normalize();
+    }
+
+    /** Arc behind the shoulders, following yaw and adding a small vertical bob. */
+    static Vec3 haloPosition(ServerPlayer owner, int index, int age) {
+        Vec3 horizontal = horizontalLook(owner);
         Vec3 behind = horizontal.scale(-1.0D);
         Vec3 right = new Vec3(-horizontal.z, 0.0D, horizontal.x);
         int safeIndex = Math.max(0, Math.min(HALO_ANGLES.length - 1, index));
@@ -690,6 +802,10 @@ public final class TelekineticArsenalManager {
         arsenal.blocks.clear();
     }
 
+    public static void clearCooldowns() {
+        LAST_SUMMON.clear();
+    }
+
     public static void cancelOwned(ServerPlayer player) {
         if (player == null) {
             return;
@@ -789,6 +905,7 @@ public final class TelekineticArsenalManager {
         private final BlockPos sourcePos;
         private final BlockState state;
         private final int haloIndex;
+        private final Vec3 startPosition;
         private Phase phase = Phase.HOLDING;
         private int age;
         private Vec3 launchVelocity = Vec3.ZERO;
@@ -802,6 +919,7 @@ public final class TelekineticArsenalManager {
             this.sourcePos = sourcePos;
             this.state = state;
             this.haloIndex = haloIndex;
+            this.startPosition = entity.position();
         }
     }
 }

@@ -94,7 +94,7 @@ public final class MiningAbilityManager {
         return activate(player, data, MiningSkills.Ability.TITAN_SLAM);
     }
 
-    private static boolean activate(ServerPlayer player, SkillData data, MiningSkills.Ability ability) {
+    public static boolean activate(ServerPlayer player, SkillData data, MiningSkills.Ability ability) {
         if (player == null || data == null || !(player.level() instanceof ServerLevel)
                 || !player.isAlive() || player.isSpectator()) {
             return false;
@@ -109,7 +109,7 @@ public final class MiningAbilityManager {
         if (TelekineticQuarryManager.launchHeld(player)) {
             return true;
         }
-        if (ability == null || !data.isUnlocked(ability.getNodeId())) {
+        if (ability == null || !ability.isUnlocked(data)) {
             player.displayClientMessage(Component.translatable(
                     "message.magiciancraft.mining_ability_locked"), true);
             return false;
@@ -176,7 +176,7 @@ public final class MiningAbilityManager {
     private static List<MiningSkills.Ability> unlockedAbilities(SkillData data) {
         List<MiningSkills.Ability> result = new ArrayList<>();
         for (MiningSkills.Ability ability : MiningSkills.Ability.values()) {
-            if (data.isUnlocked(ability.getNodeId())) {
+            if (ability.isUnlocked(data)) {
                 result.add(ability);
             }
         }
@@ -424,6 +424,7 @@ public final class MiningAbilityManager {
         // is not an impact and must not create drops during shutdown.
         TelekineticQuarryManager.cancelAll();
         TelekineticArsenalManager.cancelAll();
+        TelekineticArsenalManager.clearCooldowns();
         RAPID_FISTS.clear();
     }
 

@@ -51,7 +51,7 @@ class MiningSkillsTest {
         assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:leaves"));
         assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:oak_planks"));
         assertEquals(4, MiningSkills.requiredHarvestTier("minecraft:netherite_block"));
-        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:bedrock"));
+        assertEquals(Integer.MAX_VALUE, MiningSkills.requiredHarvestTier("minecraft:bedrock"));
         assertEquals(4, MiningSkills.requiredHarvestTier("example:unknown_block"));
     }
 
@@ -63,6 +63,20 @@ class MiningSkillsTest {
         assertFalse(MiningSkills.isFragileDestroySpeed(0.2501F));
         assertFalse(MiningSkills.isFragileDestroySpeed(Float.NaN));
         assertFalse(MiningSkills.isFragileDestroySpeed(Float.POSITIVE_INFINITY));
+    }
+
+    @Test
+    void universalHardnessBoundariesAndSoftFamilies() {
+        assertEquals(1, MiningSkills.tierForHardness(2.0F));
+        assertEquals(2, MiningSkills.tierForHardness(3.5F));
+        assertEquals(3, MiningSkills.tierForHardness(5.0F));
+        assertEquals(4, MiningSkills.tierForHardness(5.01F));
+        assertEquals(Integer.MAX_VALUE, MiningSkills.tierForHardness(-1.0F));
+        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:white_wool"));
+        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:hay_block"));
+        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:glass"));
+        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:oak_slab"));
+        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:poppy"));
     }
 
     @Test
@@ -84,9 +98,11 @@ class MiningSkillsTest {
         assertEquals("mining_abilities_2", MiningSkills.Ability.TELEKINETIC_QUARRY.getNodeId());
         assertEquals("mining_abilities_3", MiningSkills.Ability.RAPID_FISTS.getNodeId());
         assertEquals(4, MiningSkills.Ability.values().length);
-        assertEquals("mining_abilities_4", MiningSkills.Ability.TELEKINETIC_ARSENAL.getNodeId());
-        assertEquals(MiningSkills.Ability.TELEKINETIC_ARSENAL,
-                MiningSkills.Ability.byNodeId("mining_abilities_4"));
+        assertEquals("mining_abilities_2", MiningSkills.Ability.TELEKINETIC_ARSENAL.getNodeId());
+        assertEquals(2, MiningSkills.Ability.TELEKINETIC_ARSENAL.getRequiredTelekinesisTier());
+        assertEquals(MiningSkills.Ability.TELEKINETIC_QUARRY,
+                MiningSkills.Ability.byNodeId("mining_abilities_2"));
+        assertNull(MiningSkills.Ability.byNodeId("mining_abilities_4"));
         assertEquals(10.0F, MiningSkills.Ability.TITAN_SLAM.getManaCost());
         assertEquals(15.0F, MiningSkills.Ability.TELEKINETIC_QUARRY.getManaCost());
         assertEquals(20.0F, MiningSkills.Ability.RAPID_FISTS.getManaCost());
@@ -98,6 +114,17 @@ class MiningSkillsTest {
         assertNull(MiningSkills.Ability.bySelection(-1));
         assertNull(MiningSkills.Ability.bySelection(4));
         assertNull(MiningSkills.Ability.byNodeId("mining_speed_1"));
+    }
+
+    @Test
+    void unifiedTelekinesisNodeGatesEachTier() {
+        SkillDataImpl data = new SkillDataImpl();
+        data.unlock("mining_abilities_2");
+        assertEquals(1, data.getTelekinesisTier());
+        assertTrue(MiningSkills.Ability.TELEKINETIC_QUARRY.isUnlocked(data));
+        assertFalse(MiningSkills.Ability.TELEKINETIC_ARSENAL.isUnlocked(data));
+        data.setTelekinesisTier(2);
+        assertTrue(MiningSkills.Ability.TELEKINETIC_ARSENAL.isUnlocked(data));
     }
 
     @Test

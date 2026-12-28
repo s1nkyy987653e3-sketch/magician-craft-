@@ -24,7 +24,9 @@ public final class ClientSkillNetwork {
 
     public static void handleSync(SyncSkillsS2CPacket packet) {
         ClientSkillData.update(packet.getUnlockedSkills(), packet.getSkillPoints(),
-                packet.getExperience(), packet.getMiningAbilitySelection(), packet.getMagicStance());
+                packet.getExperience(), packet.getMiningAbilitySelection(), packet.getMagicStance(),
+                packet.getTelekinesisTier(), packet.getRadialWheel(magiciancraft.skills.MagicStance.MINING),
+                packet.getRadialWheel(magiciancraft.skills.MagicStance.COMBAT));
     }
 
     public static void handleManaSync(SyncManaS2CPacket packet) {

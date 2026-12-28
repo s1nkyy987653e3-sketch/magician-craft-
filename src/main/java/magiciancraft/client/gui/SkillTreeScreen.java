@@ -52,11 +52,24 @@ public final class SkillTreeScreen extends Screen {
     }
 
     public boolean isUnlocked(SkillNode node) {
+        if (node == SkillNode.MINING_ABILITIES_2) {
+            return ClientSkillData.getTelekinesisTier() >= 1
+                    && SkillTree.isUnlocked(node, ClientSkillData.getUnlockedSkills());
+        }
         return SkillTree.isUnlocked(node, ClientSkillData.getUnlockedSkills());
     }
 
     public boolean isAvailable(SkillNode node) {
-        return SkillTree.canUnlock(node, ClientSkillData.getUnlockedSkills(), ClientSkillData.getSkillPoints());
+        return SkillTree.canUnlock(node, ClientSkillData.getUnlockedSkills(),
+                ClientSkillData.getSkillPoints(), ClientSkillData.getTelekinesisTier());
+    }
+
+    /** The badge shows the owned tier, or the first tier when unowned. */
+    public int getDisplayedTier(SkillNode node) {
+        if (node == SkillNode.MINING_ABILITIES_2) {
+            return Math.max(1, ClientSkillData.getTelekinesisTier());
+        }
+        return node.getTier();
     }
 
     public void requestUnlock(SkillNode node) {
@@ -227,6 +240,21 @@ public final class SkillTreeScreen extends Screen {
             }
             for (String line : wrap(node.getDescription().getString(), 220)) {
                 lines.add(Component.literal(line));
+            }
+            if (node == SkillNode.MINING_ABILITIES_2) {
+                int tier = ClientSkillData.getTelekinesisTier();
+                if (tier <= 0) {
+                    lines.add(Component.translatable(
+                            "skill.magiciancraft.telekinesis.unowned", 1, 2, 2));
+                } else if (tier == 1) {
+                    lines.add(Component.translatable(
+                            "skill.magiciancraft.telekinesis.available", 2, 2, 10));
+                } else {
+                    lines.add(Component.translatable(
+                            "skill.magiciancraft.telekinesis.max", 2, 2));
+                }
+                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+                return;
             }
             if (isUnlocked(node)) {
                 lines.add(Component.translatable("skill.magiciancraft.status.unlocked")

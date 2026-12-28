@@ -71,7 +71,8 @@ public final class TelekineticQuarryManager {
         }
         BlockPos pos = blockHit.getBlockPos();
         BlockState state = level.getBlockState(pos);
-        return MiningBreak.canAbilityBreak(player, pos, state) ? pos : null;
+        return MiningSkills.isSolidTerrain(level, pos, state)
+                && MiningBreak.canAbilityBreak(player, pos, state) ? pos : null;
     }
 
     /** Extracts the aimed block without drops and starts its collision-free hover. */

@@ -4,7 +4,7 @@ import magiciancraft.mana.ManaManager;
 import magiciancraft.network.SkillNetwork;
 import net.minecraft.server.level.ServerPlayer;
 
-/** Authoritative skill unlock operation. */
+/** Authoritative skill unlock and sequential-upgrade operation. */
 public final class SkillManager {
     private SkillManager() {
     }
@@ -14,13 +14,23 @@ public final class SkillManager {
         if (node == null) {
             return false;
         }
-        SkillData data = SkillCapabilities.get(player).orElse(null);
-        if (data == null || !SkillTree.canUnlock(node, data.getUnlockedSkills(), data.getSkillPoints())) {
+        SkillData data = player == null ? null : SkillCapabilities.get(player).orElse(null);
+        if (data == null || !SkillTree.canUnlock(node, data)) {
             return false;
         }
 
-        data.spendPoints(node.getCost());
-        data.unlock(node.getId());
+        int currentTier = node == SkillNode.MINING_ABILITIES_2 ? data.getTelekinesisTier() : 0;
+        int cost = node.getCost(currentTier);
+        data.spendPoints(cost);
+        if (node == SkillNode.MINING_ABILITIES_2) {
+            if (currentTier == 0) {
+                data.unlock(node.getId());
+            } else {
+                data.setTelekinesisTier(2);
+            }
+        } else {
+            data.unlock(node.getId());
+        }
         ManaManager.recalculateStats(data);
         SkillModifiers.applyAll(player, data);
         SkillNetwork.sync(player, data);

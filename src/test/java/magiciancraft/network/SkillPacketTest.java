@@ -3,10 +3,13 @@ package magiciancraft.network;
 import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.skills.MagicStance;
+import magiciancraft.skills.RadialAbility;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -88,6 +91,24 @@ class SkillPacketTest {
             FireArsenalC2SPacket.encode(new FireArsenalC2SPacket(), buffer);
             assertEquals(0, buffer.readableBytes());
             FireArsenalC2SPacket.decode(buffer);
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void radialUpdateAndCastPacketsRoundTrip() {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            List<String> wheel = new ArrayList<>(RadialAbility.defaultWheel(MagicStance.MINING));
+            wheel.set(7, "rapid_fists");
+            UpdateRadialWheelC2SPacket.encode(
+                    new UpdateRadialWheelC2SPacket(MagicStance.MINING, wheel), buffer);
+            UpdateRadialWheelC2SPacket update = UpdateRadialWheelC2SPacket.decode(buffer);
+            assertEquals(MagicStance.MINING, update.getStance());
+            assertEquals(wheel, update.getWheel());
+            CastRadialAbilityC2SPacket.encode(new CastRadialAbilityC2SPacket(7), buffer);
+            assertEquals(7, CastRadialAbilityC2SPacket.decode(buffer).getSlot());
         } finally {
             buffer.release();
         }

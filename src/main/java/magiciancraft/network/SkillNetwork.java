@@ -18,7 +18,7 @@ import java.util.function.Consumer;
 
 /** Registers the mod channel during common setup. */
 public final class SkillNetwork {
-    private static final String PROTOCOL_VERSION = "8";
+    private static final String PROTOCOL_VERSION = "9";
     private static final long MANA_SYNC_INTERVAL_TICKS = 5L;
     private static SimpleChannel channel;
     private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
@@ -85,6 +85,16 @@ public final class SkillNetwork {
                 .decoder(FireArsenalC2SPacket::decode)
                 .consumerMainThread(FireArsenalC2SPacket::handle)
                 .add();
+        newChannel.messageBuilder(UpdateRadialWheelC2SPacket.class, 9, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(UpdateRadialWheelC2SPacket::encode)
+                .decoder(UpdateRadialWheelC2SPacket::decode)
+                .consumerMainThread(UpdateRadialWheelC2SPacket::handle)
+                .add();
+        newChannel.messageBuilder(CastRadialAbilityC2SPacket.class, 10, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(CastRadialAbilityC2SPacket::encode)
+                .decoder(CastRadialAbilityC2SPacket::decode)
+                .consumerMainThread(CastRadialAbilityC2SPacket::handle)
+                .add();
         channel = newChannel;
     }
 
@@ -132,7 +142,9 @@ public final class SkillNetwork {
         if (channel != null && player instanceof ServerPlayer serverPlayer) {
             channel.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
                     new SyncSkillsS2CPacket(data.getUnlockedSkills(), data.getSkillPoints(),
-                            data.getAllProgress(), data.getMiningAbilitySelection(), data.getMagicStance()));
+                            data.getAllProgress(), data.getMiningAbilitySelection(), data.getMagicStance(),
+                            data.getTelekinesisTier(), data.getRadialWheel(magiciancraft.skills.MagicStance.MINING),
+                            data.getRadialWheel(magiciancraft.skills.MagicStance.COMBAT)));
         }
     }
 

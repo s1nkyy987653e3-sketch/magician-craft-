@@ -5,7 +5,9 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -88,6 +90,18 @@ class SkillTreeTest {
     }
 
     @Test
+    void legacyArsenalNodeMigratesToUnifiedTierTwo() {
+        SkillDataImpl data = new SkillDataImpl();
+        CompoundTag tag = new CompoundTag();
+        ListTag ids = new ListTag();
+        ids.add(StringTag.valueOf("mining_abilities_4"));
+        tag.put("UnlockedSkills", ids);
+        data.deserializeNBT(tag);
+        assertEquals(2, data.getTelekinesisTier());
+        assertTrue(data.isUnlocked("mining_abilities_2"));
+    }
+
+    @Test
     void tierChecksAcceptLegacyAliasesWithoutTreatingThemAsCanonicalIds() {
         assertTrue(SkillTree.isUnlocked(SkillNode.MINING_SPEED_1, Set.of("mining_speed")));
         assertTrue(SkillTree.isUnlocked(SkillNode.COMBAT_FIST_4, Set.of("combat_fist_5")));
@@ -135,22 +149,23 @@ class SkillTreeTest {
                 SkillNode.MINING_SPEED_3, SkillNode.MINING_SPEED_4}, new int[][] {
                 {88, -22}, {110, -22}, {132, -22}, {154, -22}}, 0x9FA8DA);
         assertNode(SkillNode.MINING_ABILITIES_1, 88, 0, 0x00838F, 1);
-        assertNode(SkillNode.MINING_ABILITIES_2, 110, 0, 0x00838F, 5);
+        assertNode(SkillNode.MINING_ABILITIES_2, 110, 0, 0x00838F, 2);
         assertNode(SkillNode.MINING_ABILITIES_3, 132, 0, 0x00838F, 4);
-        assertNode(SkillNode.MINING_ABILITIES_4, 154, 0, 0x00838F, 10);
-        assertEquals(SkillNode.MINING_ABILITIES_2, SkillNode.MINING_ABILITIES_4.getParent());
-        assertEquals(2, SkillNode.MINING_ABILITIES_4.getTier());
-        Set<String> withoutRapidFists = new HashSet<>(Set.of(
+        assertEquals(1, SkillNode.MINING_ABILITIES_2.getTier());
+        assertEquals(10, SkillNode.MINING_ABILITIES_2.getCost(1));
+        Set<String> tierOne = new HashSet<>(Set.of(
                 SkillTree.ROOT_ID, SkillNode.MINING_ROOT.getId(),
                 SkillNode.MINING_ABILITIES_1.getId(), SkillNode.MINING_ABILITIES_2.getId()));
-        assertTrue(SkillTree.canUnlock(SkillNode.MINING_ABILITIES_4, withoutRapidFists, 10));
-        assertFalse(SkillTree.canUnlock(SkillNode.MINING_ABILITIES_4, withoutRapidFists, 9));
+        assertTrue(SkillTree.canUnlock(SkillNode.MINING_ABILITIES_2, tierOne, 10, 1));
+        assertFalse(SkillTree.canUnlock(SkillNode.MINING_ABILITIES_2, tierOne, 9, 1));
+        assertFalse(SkillTree.canUnlock(SkillNode.MINING_ABILITIES_2, tierOne, 10, 2));
         assertChain(new SkillNode[] {
                 SkillNode.MINING_HARDNESS_1, SkillNode.MINING_HARDNESS_2,
                 SkillNode.MINING_HARDNESS_3, SkillNode.MINING_HARDNESS_4}, new int[][] {
                 {88, 22}, {110, 22}, {132, 22}, {154, 22}}, 0xD7CCC8);
 
-        assertEquals(52, SkillNode.all().size());
+        assertEquals(51, SkillNode.all().size());
+        assertTrue(SkillNode.all().stream().noneMatch(node -> node.getX() == 154 && node.getY() == 0));
         assertEquals(1, SkillNode.MANA_MAX_1.getCost());
         assertEquals(2, SkillNode.MANA_MAX_2.getCost());
         assertEquals(3, SkillNode.MANA_MAX_3.getCost());
@@ -190,6 +205,22 @@ class SkillTreeTest {
 
         loaded.deserializeNBT(new CompoundTag());
         assertEquals(MagicStance.MINING, loaded.getMagicStance());
+    }
+
+    @Test
+    void radialLayoutsAndUnifiedTierRoundTrip() {
+        SkillDataImpl original = new SkillDataImpl();
+        original.setTelekinesisTier(2);
+        List<String> miningWheel = new ArrayList<>(original.getRadialWheel(MagicStance.MINING));
+        miningWheel.set(0, "");
+        miningWheel.set(7, "rapid_fists");
+        original.setRadialWheel(MagicStance.MINING, miningWheel);
+        SkillDataImpl loaded = new SkillDataImpl();
+        loaded.deserializeNBT(original.serializeNBT());
+        assertEquals(2, loaded.getTelekinesisTier());
+        assertEquals(miningWheel, loaded.getRadialWheel(MagicStance.MINING));
+        assertEquals(original.getRadialWheel(MagicStance.COMBAT),
+                loaded.getRadialWheel(MagicStance.COMBAT));
     }
 
     @Test

@@ -1,7 +1,9 @@
 package magiciancraft.combat;
 
 import magiciancraft.MagicianCraft;
+import magiciancraft.PureMagicianEvents;
 import magiciancraft.mana.ManaManager;
+import magiciancraft.skills.RadialAbility;
 import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import magiciancraft.skills.SkillTiers;
@@ -13,6 +15,9 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
@@ -262,6 +267,118 @@ public final class CombatAbilityEvents {
             target.kill();
         }
         return true;
+    }
+
+    /** Direct, target-based activation used by the Combat radial wheel. */
+    public static boolean activateRadial(ServerPlayer player, SkillData data, RadialAbility ability) {
+        if (player == null || data == null || ability == null
+                || ability.getStance() != magiciancraft.skills.MagicStance.COMBAT
+                || data.getMagicStance() != magiciancraft.skills.MagicStance.COMBAT
+                || !ability.isUnlocked(data) || !(player.level() instanceof ServerLevel)
+                || !player.isAlive() || player.isRemoved() || player.isSpectator()
+                || PureMagicianEvents.isBannedTool(player.getMainHandItem())
+                || !data.isManaActive()) {
+            return false;
+        }
+        LivingEntity target = findRadialTarget(player);
+        if (target == null) {
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.combat_no_target"), true);
+            return false;
+        }
+        if (CombatEngagementManager.getState(target) != CombatEngagementManager.State.NEUTRAL) {
+            return false;
+        }
+        int tier = switch (ability) {
+            case LEVITATION -> SkillTiers.highestTier(data, "combat_levitation", MAX_TIER);
+            case SLAM -> SkillTiers.highestTier(data, "combat_slam", MAX_TIER);
+            case INCINERATION -> SkillTiers.highestTier(data, "combat_incineration", MAX_TIER);
+            default -> 0;
+        };
+        if (tier <= 0) {
+            return false;
+        }
+        float cost = switch (ability) {
+            case LEVITATION -> 6.0F + tier * 2.0F;
+            case SLAM -> 8.0F + tier * 2.0F;
+            case INCINERATION -> 12.0F + tier * 4.0F;
+            default -> Float.MAX_VALUE;
+        };
+        if (data.getCurrentMana() < cost) {
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.mining_mana_required"), true);
+            return false;
+        }
+        int duration = switch (ability) {
+            case LEVITATION -> LEVITATION_DURATION[tier] * 20;
+            case SLAM -> SlamManager.DURATION_TICKS;
+            case INCINERATION -> 1;
+            default -> 1;
+        };
+        if (!CombatEngagementManager.beginAbility(target, player.getUUID(), duration)) {
+            return false;
+        }
+        boolean applied;
+        try {
+            applied = switch (ability) {
+                case LEVITATION -> tryLevitation(player, target, data, tier);
+                case SLAM -> trySlam(player, target, data, tier, 1.0F);
+                case INCINERATION -> tryIncineration(player, target, data, tier);
+                default -> false;
+            };
+        } catch (RuntimeException exception) {
+            CombatEngagementManager.failAbility(target, player.getUUID());
+            throw exception;
+        }
+        if (!applied) {
+            CombatEngagementManager.failAbility(target, player.getUUID());
+            return false;
+        }
+        if (BossProtection.isBoss(target) && ability == RadialAbility.INCINERATION
+                && target.isAlive() && !target.isRemoved()) {
+            CombatEngagementManager.endAbility(target);
+        }
+        CombatAbilityCycle.Ability proc = switch (ability) {
+            case LEVITATION -> CombatAbilityCycle.Ability.LEVITATION;
+            case SLAM -> CombatAbilityCycle.Ability.SLAM;
+            case INCINERATION -> CombatAbilityCycle.Ability.INCINERATION;
+            default -> null;
+        };
+        if (proc != null) {
+            notifyProc(player, proc);
+        }
+        return true;
+    }
+
+    private static LivingEntity findRadialTarget(ServerPlayer player) {
+        Vec3 look = player.getLookAngle();
+        if (look.lengthSqr() < 1.0E-6D) {
+            look = new Vec3(0.0D, 0.0D, 1.0D);
+        } else {
+            look = look.normalize();
+        }
+        Vec3 from = player.getEyePosition();
+        Vec3 to = from.add(look.scale(32.0D));
+        HitResult blockHit = player.pick(32.0D, 0.0F, false);
+        double closest = blockHit.getType() == HitResult.Type.BLOCK
+                ? from.distanceToSqr(blockHit.getLocation()) : 32.0D * 32.0D;
+        AABB search = new AABB(
+                Math.min(from.x, to.x), Math.min(from.y, to.y), Math.min(from.z, to.z),
+                Math.max(from.x, to.x), Math.max(from.y, to.y), Math.max(from.z, to.z))
+                .inflate(1.0D);
+        LivingEntity best = null;
+        for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class, search,
+                entity -> entity.isAlive() && !entity.getUUID().equals(player.getUUID()))) {
+            var hit = target.getBoundingBox().clip(from, to);
+            if (hit.isPresent()) {
+                double distance = from.distanceToSqr(hit.get());
+                if (distance < closest) {
+                    closest = distance;
+                    best = target;
+                }
+            }
+        }
+        return best;
     }
 
     public static boolean isProcessing(Player player) {

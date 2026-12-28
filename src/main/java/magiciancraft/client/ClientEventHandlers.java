@@ -1,12 +1,14 @@
 package magiciancraft.client;
 
 import magiciancraft.MagicianCraft;
+import magiciancraft.client.gui.RadialMenuEditorScreen;
+import magiciancraft.client.gui.RadialWheelScreen;
 import magiciancraft.client.gui.SkillTreeScreen;
 import magiciancraft.network.FireArsenalC2SPacket;
-import magiciancraft.network.MiningAbilityC2SPacket;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.network.ToggleManaModeC2SPacket;
 import magiciancraft.network.ToggleMagicStanceC2SPacket;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
@@ -18,12 +20,13 @@ import net.minecraftforge.client.gui.widget.ExtendedButton;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.lwjgl.glfw.GLFW;
 
 /** Client-only screen injection and snapshot cleanup. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID, value = Dist.CLIENT)
 public final class ClientEventHandlers {
-    /* Ordinary V activates the server-saved selection. Sneak+V cycles it;
-     * the default selection remains Titan Slam. */
+    private static boolean radialKeyDown;
+    private static RadialWheelScreen activeWheel;
 
     private ClientEventHandlers() {
     }
@@ -68,17 +71,43 @@ public final class ClientEventHandlers {
                 }
             }
         }
-        while (ClientKeyBindings.MINING_ABILITY.consumeClick()) {
-            if (minecraft.screen == null && minecraft.player != null && minecraft.getConnection() != null) {
-                MiningAbilityC2SPacket.Action action = minecraft.player.isShiftKeyDown()
-                        ? MiningAbilityC2SPacket.Action.CYCLE : MiningAbilityC2SPacket.Action.ACTIVATE;
-                SkillNetwork.channel().sendToServer(new MiningAbilityC2SPacket(action));
+        updateRadialInput(minecraft);
+    }
+
+    private static void updateRadialInput(Minecraft minecraft) {
+        boolean down = ClientKeyBindings.MINING_ABILITY.isDown()
+                || InputConstants.isKeyDown(minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_V);
+        if (down == radialKeyDown) {
+            return;
+        }
+        radialKeyDown = down;
+        if (down) {
+            if (minecraft.screen != null || minecraft.player == null
+                    || minecraft.getConnection() == null) {
+                return;
+            }
+            if (minecraft.player.isShiftKeyDown()) {
+                activeWheel = null;
+                minecraft.setScreen(new RadialMenuEditorScreen());
+            } else {
+                RadialWheelScreen wheel = new RadialWheelScreen(
+                        magiciancraft.client.ClientSkillData.getMagicStance());
+                activeWheel = wheel;
+                minecraft.setScreen(wheel);
+            }
+        } else if (activeWheel != null) {
+            RadialWheelScreen wheel = activeWheel;
+            activeWheel = null;
+            if (minecraft.screen == wheel) {
+                wheel.releaseAndClose();
             }
         }
     }
 
     @SubscribeEvent
     public static void loggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        radialKeyDown = false;
+        activeWheel = null;
         ClientSkillData.clear();
         ClientManaData.clear();
         ClientCameraEffects.clear();

@@ -32,7 +32,7 @@ public final class MiningEvents {
         boolean unbreakable = targetPos != null
                 && isUnbreakable(player, targetPos, event.getState());
         if (unbreakable || !MiningManager.canPlayerMineBlock(asServerPlayer(player),
-                player.level(), targetPos, event.getState())) {
+                event.getState(), player.level(), targetPos)) {
             // Cancellation is stronger than a zero speed: vanilla cannot start
             // or continue a break, and other mods still see the same decision.
             if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
@@ -64,8 +64,8 @@ public final class MiningEvents {
             return;
         }
         if (isUnbreakable(player, event.getPos(), event.getState())
-                || !MiningManager.canPlayerMineBlock(player, player.level(), event.getPos(),
-                        event.getState())) {
+                || !MiningManager.canPlayerMineBlock(player, event.getState(),
+                        player.level(), event.getPos())) {
             if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
                 PureMagicianEvents.rejectBannedTool(player, player.getMainHandItem());
             }
@@ -107,7 +107,7 @@ public final class MiningEvents {
 
     private static boolean isUnbreakable(Player player, BlockPos pos, BlockState state) {
         return player.level() instanceof ServerLevel level
-                && (state.is(Blocks.BEDROCK) || state.getDestroySpeed(level, pos) < 0.0F);
+                && MiningSkills.isUnbreakable(state, level, pos);
     }
 
     private static ServerPlayer asServerPlayer(Player player) {

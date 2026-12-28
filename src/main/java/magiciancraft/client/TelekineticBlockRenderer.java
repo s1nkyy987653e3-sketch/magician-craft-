@@ -16,8 +16,9 @@ public final class TelekineticBlockRenderer extends FallingBlockRenderer {
     @Override
     public void render(FallingBlockEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
-        float scale = entity.getType() == TelekineticBlockEntity.ARSENAL_TYPE.get()
-                ? TelekineticBlockEntity.ARSENAL_SCALE : 1.0F;
+        float scale = entity instanceof TelekineticBlockEntity telekinetic
+                && entity.getType() == TelekineticBlockEntity.ARSENAL_TYPE.get()
+                ? telekinetic.getAnimationScale() : 1.0F;
         poseStack.pushPose();
         poseStack.scale(scale, scale, scale);
         super.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);

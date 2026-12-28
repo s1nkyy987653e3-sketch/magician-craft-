@@ -6,6 +6,9 @@ import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
@@ -32,6 +35,8 @@ import java.util.UUID;
  */
 public final class TelekineticBlockEntity extends FallingBlockEntity {
     public static final float ARSENAL_SCALE = 0.45F;
+    private static final EntityDataAccessor<Float> ANIMATION_SCALE = SynchedEntityData.defineId(
+            TelekineticBlockEntity.class, EntityDataSerializers.FLOAT);
 
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MagicianCraft.MODID);
@@ -59,6 +64,21 @@ public final class TelekineticBlockEntity extends FallingBlockEntity {
         super(type, level);
     }
 
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        this.entityData.define(ANIMATION_SCALE, 1.0F);
+    }
+
+    public float getAnimationScale() {
+        return this.entityData.get(ANIMATION_SCALE);
+    }
+
+    public void setAnimationScale(float scale) {
+        float safe = Float.isFinite(scale) ? scale : 1.0F;
+        this.entityData.set(ANIMATION_SCALE, Math.max(0.05F, Math.min(1.0F, safe)));
+    }
+
     public static void register(IEventBus modEventBus) {
         ENTITY_TYPES.register(modEventBus);
     }
@@ -66,6 +86,7 @@ public final class TelekineticBlockEntity extends FallingBlockEntity {
     /** Creates an arsenal visual with its block state stored before the spawn packet is sent. */
     public static TelekineticBlockEntity createArsenal(Level level, BlockState state) {
         TelekineticBlockEntity entity = new TelekineticBlockEntity(ARSENAL_TYPE.get(), level);
+        entity.setAnimationScale(1.0F);
         CompoundTag tag = new CompoundTag();
         tag.putString("id", ARSENAL_TYPE.getId().toString());
         tag.putUUID("UUID", UUID.randomUUID());

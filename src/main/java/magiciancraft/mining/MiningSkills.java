@@ -3,6 +3,7 @@ package magiciancraft.mining;
 import magiciancraft.skills.SkillData;
 import magiciancraft.skills.SkillTiers;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
@@ -17,11 +18,22 @@ public final class MiningSkills {
     public static final int MAX_HARDNESS_TIER = 4;
     public static final float SPEED_BONUS_PER_TIER = 0.05F;
     public static final float FRAGILE_DESTROY_SPEED = 0.25F;
+    public static final float TIER_ZERO_DESTROY_SPEED = 1.5F;
+    public static final float TIER_ONE_HARDNESS = 2.0F;
+    public static final float TIER_TWO_HARDNESS = 3.5F;
+    public static final float TIER_THREE_HARDNESS = 5.0F;
 
-    /** Blocks which are intentionally available with bare hands at Tier 0. */
+    /** Explicit soft families which must remain available without a pickaxe. */
     private static final Set<String> TIER_ZERO = Set.of(
-            "minecraft:dirt", "minecraft:grass_block", "minecraft:sand",
-            "minecraft:gravel", "minecraft:clay", "minecraft:snow", "minecraft:snow_block");
+            "minecraft:dirt", "minecraft:grass_block", "minecraft:sand", "minecraft:red_sand",
+            "minecraft:gravel", "minecraft:clay", "minecraft:snow", "minecraft:snow_block",
+            "minecraft:coarse_dirt", "minecraft:rooted_dirt", "minecraft:podzol",
+            "minecraft:mycelium", "minecraft:dirt_path", "minecraft:soul_sand", "minecraft:soul_soil",
+            "minecraft:hay_block", "minecraft:glass", "minecraft:tinted_glass",
+            "minecraft:pumpkin", "minecraft:carved_pumpkin", "minecraft:melon",
+            "minecraft:crafting_table", "minecraft:chest", "minecraft:trapped_chest",
+            "minecraft:torch", "minecraft:wall_torch", "minecraft:soul_torch",
+            "minecraft:soul_wall_torch");
     private static final Set<String> TIER_ONE = Set.of(
             "minecraft:stone", "minecraft:cobblestone", "minecraft:mossy_cobblestone",
             "minecraft:deepslate", "minecraft:cobbled_deepslate", "minecraft:polished_deepslate",
@@ -31,19 +43,13 @@ public final class MiningSkills {
             "minecraft:stone_bricks", "minecraft:mossy_stone_bricks", "minecraft:cracked_stone_bricks",
             "minecraft:chiseled_stone_bricks", "minecraft:granite", "minecraft:polished_granite",
             "minecraft:diorite", "minecraft:polished_diorite", "minecraft:andesite",
-            "minecraft:polished_andesite", "minecraft:netherrack", "minecraft:terracotta",
-            // Keep unrelated landscape variants on their previous tier unless
-            // their actual position-aware destroy speed makes them fragile.
-            "minecraft:red_sand", "minecraft:coarse_dirt", "minecraft:rooted_dirt",
-            "minecraft:podzol", "minecraft:mycelium", "minecraft:dirt_path",
-            "minecraft:soul_sand", "minecraft:soul_soil");
+            "minecraft:polished_andesite", "minecraft:netherrack", "minecraft:terracotta");
     private static final Set<String> TIER_TWO = Set.of(
             "minecraft:coal_ore", "minecraft:deepslate_coal_ore",
             "minecraft:iron_ore", "minecraft:deepslate_iron_ore",
             "minecraft:copper_ore", "minecraft:deepslate_copper_ore",
             "minecraft:lapis_ore", "minecraft:deepslate_lapis_ore",
-            // Keep the existing vanilla quartz ore family in the same tier.
-            "minecraft:nether_quartz_ore");
+            "minecraft:nether_quartz_ore", "minecraft:basalt", "minecraft:polished_basalt");
     private static final Set<String> TIER_THREE = Set.of(
             "minecraft:gold_ore", "minecraft:deepslate_gold_ore",
             "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore",
@@ -53,24 +59,26 @@ public final class MiningSkills {
             "minecraft:nether_gold_ore");
     private static final Set<String> TIER_FOUR = Set.of(
             "minecraft:obsidian", "minecraft:crying_obsidian", "minecraft:ancient_debris",
-            "minecraft:netherite_block");
+            "minecraft:respawn_anchor", "minecraft:netherite_block");
 
     private MiningSkills() {
     }
 
-    /** Active abilities are ordered exactly as the four middle-row cells. */
+    /** Active abilities; both telekinesis modes share the same node id. */
     public enum Ability {
-        TITAN_SLAM("mining_abilities_1", 10.0F),
-        TELEKINETIC_QUARRY("mining_abilities_2", 15.0F),
-        RAPID_FISTS("mining_abilities_3", 20.0F),
-        TELEKINETIC_ARSENAL("mining_abilities_4", 35.0F);
+        TITAN_SLAM("mining_abilities_1", 10.0F, 0),
+        TELEKINETIC_QUARRY("mining_abilities_2", 15.0F, 1),
+        RAPID_FISTS("mining_abilities_3", 20.0F, 0),
+        TELEKINETIC_ARSENAL("mining_abilities_2", 35.0F, 2);
 
         private final String nodeId;
         private final float manaCost;
+        private final int requiredTelekinesisTier;
 
-        Ability(String nodeId, float manaCost) {
+        Ability(String nodeId, float manaCost, int requiredTelekinesisTier) {
             this.nodeId = nodeId;
             this.manaCost = manaCost;
+            this.requiredTelekinesisTier = requiredTelekinesisTier;
         }
 
         public String getNodeId() {
@@ -79,6 +87,15 @@ public final class MiningSkills {
 
         public float getManaCost() {
             return manaCost;
+        }
+
+        public int getRequiredTelekinesisTier() {
+            return requiredTelekinesisTier;
+        }
+
+        public boolean isUnlocked(SkillData data) {
+            return data != null && data.isUnlocked(nodeId)
+                    && data.getTelekinesisTier() >= requiredTelekinesisTier;
         }
 
         public static Ability bySelection(int selection) {
@@ -111,26 +128,21 @@ public final class MiningSkills {
         return 1.0F + clamped * SPEED_BONUS_PER_TIER;
     }
 
-    /**
-     * Returns the explicitly assigned bare-hand tier for a registry id.
-     *
-     * <p>The zero fallback for an unlisted vanilla id is retained for callers
-     * which only have a registry name. Actual extraction uses
-     * {@link #requiredMineTier(BlockState)}, which treats unlisted content as
-     * Tier 4 instead of accidentally making every unknown block free.</p>
-     */
+    /** Explicit registry-id tiers retained for position-less harvest callbacks. */
     public static int requiredHarvestTier(String blockId) {
         if (blockId == null) {
             return 0;
         }
         if (!blockId.startsWith("minecraft:")) {
-            // Unknown modded content must never inherit an unrestricted tier.
             return MAX_HARDNESS_TIER;
         }
-        if (TIER_ZERO.contains(blockId)) {
+        if (blockId.equals("minecraft:bedrock") || blockId.equals("minecraft:end_portal_frame")) {
+            return Integer.MAX_VALUE;
+        }
+        if (isTierZeroId(blockId)) {
             return 0;
         }
-        if (TIER_ONE.contains(blockId) || isColoredTerracotta(blockId)) {
+        if (TIER_ONE.contains(blockId)) {
             return 1;
         }
         if (TIER_TWO.contains(blockId)) {
@@ -145,81 +157,171 @@ public final class MiningSkills {
         return 0;
     }
 
-    /** Whether an id has an explicit tier rather than the safe unknown-block fallback. */
     public static boolean hasExplicitHarvestTier(String blockId) {
         if (blockId == null || !blockId.startsWith("minecraft:")) {
             return false;
         }
-        return TIER_ZERO.contains(blockId) || TIER_ONE.contains(blockId)
-                || TIER_TWO.contains(blockId) || TIER_THREE.contains(blockId)
-                || TIER_FOUR.contains(blockId) || isColoredTerracotta(blockId)
-                || blockId.equals("minecraft:bedrock");
+        return isTierZeroId(blockId) || TIER_ONE.contains(blockId) || TIER_TWO.contains(blockId)
+                || TIER_THREE.contains(blockId) || TIER_FOUR.contains(blockId)
+                || blockId.equals("minecraft:bedrock") || blockId.equals("minecraft:end_portal_frame");
     }
 
-    private static boolean isColoredTerracotta(String blockId) {
-        return blockId.startsWith("minecraft:") && blockId.endsWith("_terracotta");
-    }
-
-    /**
-     * Resolves the actual mining requirement, including vanilla block tags.
-     * Logs, leaves, planks, and the common landscape surfaces are Tier 0.
-     * Unknown/modded blocks safely default to Tier 4.
-     */
-    public static int requiredMineTier(BlockState state) {
-        if (state == null || state.isAir()) {
-            return MAX_HARDNESS_TIER;
+    private static boolean isTierZeroId(String blockId) {
+        if (TIER_ZERO.contains(blockId)) {
+            return true;
         }
-        if (state.is(Blocks.BEDROCK)) {
+        if (blockId == null || !blockId.startsWith("minecraft:")) {
+            return false;
+        }
+        return blockId.endsWith("_wool") || blockId.endsWith("_carpet")
+                || blockId.endsWith("_planks") || blockId.endsWith("_log")
+                || blockId.endsWith("_wood") || blockId.endsWith("_leaves")
+                || blockId.endsWith("_sapling");
+    }
+
+    /** Hardness-only fallback for modded or newly added tool-dependent blocks. */
+    public static int tierForHardness(float hardness) {
+        if (!Float.isFinite(hardness) || hardness < 0.0F) {
             return Integer.MAX_VALUE;
         }
-        if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES) || state.is(BlockTags.PLANKS)) {
+        if (hardness <= TIER_ONE_HARDNESS) {
+            return 1;
+        }
+        if (hardness <= TIER_TWO_HARDNESS) {
+            return 2;
+        }
+        if (hardness <= TIER_THREE_HARDNESS) {
+            return 3;
+        }
+        return 4;
+    }
+
+    /** Whether a block is strictly unbreakable by this progression system. */
+    public static boolean isUnbreakable(BlockState state, Level level, BlockPos pos) {
+        if (state == null || state.isAir() || state.is(Blocks.BEDROCK)
+                || state.is(Blocks.END_PORTAL_FRAME)) {
+            return true;
+        }
+        if (level != null && pos != null) {
+            float speed = state.getDestroySpeed(level, pos);
+            return !Float.isFinite(speed) || speed < 0.0F;
+        }
+        return false;
+    }
+
+    /** Wood, plants, wool, carpet, glass and other soft families are Tier 0. */
+    private static boolean isTierZeroFamily(BlockState state) {
+        if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)
+                || state.is(BlockTags.PLANKS) || state.is(BlockTags.MINEABLE_WITH_AXE)
+                || state.is(BlockTags.WOOL) || state.is(BlockTags.CARPETS)
+                || state.is(BlockTags.FLOWERS) || state.is(BlockTags.SAPLINGS)
+                || state.is(BlockTags.CROPS)) {
+            return true;
+        }
+        return isTierZeroId(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+    }
+
+    /** Resolves the actual mining requirement without a position. */
+    public static int requiredMineTier(BlockState state) {
+        if (isUnbreakable(state, null, null)) {
+            return Integer.MAX_VALUE;
+        }
+        if (isTierZeroFamily(state)) {
             return 0;
         }
         String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-        return hasExplicitHarvestTier(id) ? requiredHarvestTier(id) : MAX_HARDNESS_TIER;
+        if (hasExplicitHarvestTier(id)) {
+            return requiredHarvestTier(id);
+        }
+        // Without a position there is no reliable destroy-speed value. Keep
+        // non-tool blocks droppable; the position-aware path applies the 1.5 rule.
+        return state.requiresCorrectToolForDrops() ? MAX_HARDNESS_TIER : 0;
     }
 
-    /** Whether a non-negative destroy speed qualifies for the Tier 0 fragile rule. */
+    /**
+     * Universal position-aware gate. Known rocky/ore families keep their
+     * designed tier; every other block uses the soft-block rule or hardness.
+     */
+    public static int requiredMineTier(BlockState state, Level level, BlockPos pos) {
+        if (isUnbreakable(state, level, pos)) {
+            return Integer.MAX_VALUE;
+        }
+        float destroySpeed = level != null && pos != null
+                ? state.getDestroySpeed(level, pos) : Float.NaN;
+        if (level != null && pos != null && !Float.isFinite(destroySpeed)) {
+            return Integer.MAX_VALUE;
+        }
+        if (isTierZeroFamily(state)) {
+            return 0;
+        }
+        String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+        if (hasExplicitHarvestTier(id)) {
+            int explicit = requiredHarvestTier(id);
+            if (explicit != 0) {
+                return explicit;
+            }
+        }
+        if (level != null && pos != null
+                && !state.requiresCorrectToolForDrops() && destroySpeed < TIER_ZERO_DESTROY_SPEED) {
+            return 0;
+        }
+        if (hasExplicitHarvestTier(id)) {
+            return 0;
+        }
+        return level != null && pos != null ? tierForHardness(destroySpeed) : requiredMineTier(state);
+    }
+
+    /** @deprecated retained for callers of the old fragile-block helper. */
+    @Deprecated
     public static boolean isFragileDestroySpeed(float destroySpeed) {
         return Float.isFinite(destroySpeed) && destroySpeed >= 0.0F
                 && destroySpeed <= FRAGILE_DESTROY_SPEED;
-    }
-
-    /** Position-aware variant used for fragile blocks and modded destroy-speed overrides. */
-    public static int requiredMineTier(BlockState state, Level level, BlockPos pos) {
-        if (state == null || state.isAir()) {
-            return MAX_HARDNESS_TIER;
-        }
-        if (level != null && pos != null) {
-            float destroySpeed = state.getDestroySpeed(level, pos);
-            if (!Float.isFinite(destroySpeed) || destroySpeed < 0.0F) {
-                return Integer.MAX_VALUE;
-            }
-            if (isFragileDestroySpeed(destroySpeed)) {
-                return 0;
-            }
-        }
-        return requiredMineTier(state);
     }
 
     public static boolean hasExplicitHarvestTier(BlockState state) {
         if (state == null || state.isAir()) {
             return false;
         }
-        if (state.is(Blocks.BEDROCK) || state.is(BlockTags.LOGS)
-                || state.is(BlockTags.LEAVES) || state.is(BlockTags.PLANKS)) {
+        if (state.is(Blocks.BEDROCK) || state.is(Blocks.END_PORTAL_FRAME)) {
+            return true;
+        }
+        if (isTierZeroFamily(state)) {
             return true;
         }
         return hasExplicitHarvestTier(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
     }
 
-    /** Whether an empty main hand may break and harvest this block at the supplied tier. */
+    /** Whether empty-hand mining may break and harvest at the supplied tier. */
     public static boolean canHarvestEmptyHand(BlockState state, int tier) {
         return state != null && !state.isAir() && tier >= requiredMineTier(state);
     }
 
-    /** Position-aware empty-hand check, including the Tier 0 fragile-block rule. */
     public static boolean canHarvestEmptyHand(BlockState state, int tier, Level level, BlockPos pos) {
         return state != null && !state.isAir() && tier >= requiredMineTier(state, level, pos);
+    }
+
+    /** Solid, full-top terrain required by both telekinesis tiers. */
+    public static boolean isSolidTerrain(Level level, BlockPos pos, BlockState state) {
+        if (level == null || pos == null || state == null || state.isAir()
+                || !state.getFluidState().isEmpty() || isNonTerrain(state)) {
+            return false;
+        }
+        float speed = state.getDestroySpeed(level, pos);
+        return Float.isFinite(speed) && speed >= 0.5F
+                && state.isSolidRender(level, pos)
+                && state.isFaceSturdy(level, pos, Direction.UP);
+    }
+
+    private static boolean isNonTerrain(BlockState state) {
+        if (state.is(BlockTags.FLOWERS) || state.is(BlockTags.SAPLINGS)
+                || state.is(BlockTags.CROPS)) {
+            return true;
+        }
+        String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+        return id.equals("minecraft:grass") || id.equals("minecraft:tall_grass")
+                || id.equals("minecraft:grass_block") || id.equals("minecraft:snow")
+                || id.equals("minecraft:redstone_wire") || id.equals("minecraft:repeater")
+                || id.equals("minecraft:comparator") || id.endsWith("_torch")
+                || id.equals("minecraft:water") || id.equals("minecraft:lava");
     }
 }

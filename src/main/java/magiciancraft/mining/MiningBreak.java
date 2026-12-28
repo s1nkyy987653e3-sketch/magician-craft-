@@ -84,12 +84,12 @@ public final class MiningBreak {
                 || !isBreakable(level, pos, state)) {
             return false;
         }
-        return MiningManager.canPlayerMineBlock(player, level, pos, state);
+        return MiningManager.canPlayerMineBlock(player, state, level, pos);
     }
 
     /** Checks the non-event conditions shared by all ability targeting code. */
     public static boolean isBreakable(ServerLevel level, BlockPos pos, BlockState state) {
-        return state != null && !state.isAir() && !state.is(Blocks.BEDROCK)
+        return state != null && !state.isAir() && !MiningSkills.isUnbreakable(state, level, pos)
                 && state.getFluidState().isEmpty()
                 && state.getDestroySpeed(level, pos) >= 0.0F;
     }

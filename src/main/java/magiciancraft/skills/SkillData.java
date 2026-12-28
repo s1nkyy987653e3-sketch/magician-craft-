@@ -4,6 +4,7 @@ import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
 import net.minecraft.nbt.CompoundTag;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -49,6 +50,16 @@ public interface SkillData {
     int getMiningAbilitySelection();
 
     void setMiningAbilitySelection(int selection);
+
+    /** Zero means locked, one unlocks Quarry, and two unlocks Arsenal. */
+    int getTelekinesisTier();
+
+    void setTelekinesisTier(int tier);
+
+    /** Eight stable ability ids per stance; an empty string clears a slot. */
+    List<String> getRadialWheel(MagicStance stance);
+
+    void setRadialWheel(MagicStance stance, List<String> wheel);
 
     CategoryExperience getProgress(ExperienceCategory category);
 

@@ -63,9 +63,8 @@ public enum SkillNode {
     MINING_SPEED_3("mining_speed_3", "mining_speed_2", SkillCategory.MINING, 132, -22, 0x9FA8DA, 3, false, Effect.MINING_SPEED),
     MINING_SPEED_4("mining_speed_4", "mining_speed_3", SkillCategory.MINING, 154, -22, 0x9FA8DA, 4, false, Effect.MINING_SPEED),
     MINING_ABILITIES_1("mining_abilities_1", "mining_root", SkillCategory.MINING, 88, 0, 0x00838F, 1, false, Effect.MINING_TITAN_SLAM),
-    MINING_ABILITIES_2("mining_abilities_2", "mining_abilities_1", SkillCategory.MINING, 110, 0, 0x00838F, 5, false, Effect.MINING_TELEKINESIS),
+    MINING_ABILITIES_2("mining_abilities_2", "mining_abilities_1", SkillCategory.MINING, 110, 0, 0x00838F, 2, false, Effect.MINING_TELEKINESIS),
     MINING_ABILITIES_3("mining_abilities_3", "mining_abilities_2", SkillCategory.MINING, 132, 0, 0x00838F, 4, false, Effect.MINING_RAPID_FISTS),
-    MINING_ABILITIES_4("mining_abilities_4", "mining_abilities_2", SkillCategory.MINING, 154, 0, 0x00838F, 10, false, Effect.MINING_TELEKINETIC_ARSENAL),
     MINING_HARDNESS_1("mining_hardness_1", "mining_root", SkillCategory.MINING, 88, 22, 0xD7CCC8, 1, false, Effect.BARE_HAND_MINING),
     MINING_HARDNESS_2("mining_hardness_2", "mining_hardness_1", SkillCategory.MINING, 110, 22, 0xD7CCC8, 2, false, Effect.BARE_HAND_MINING),
     MINING_HARDNESS_3("mining_hardness_3", "mining_hardness_2", SkillCategory.MINING, 132, 22, 0xD7CCC8, 3, false, Effect.BARE_HAND_MINING),
@@ -125,6 +124,8 @@ public enum SkillNode {
         alias(byId, "combat_slam_5", COMBAT_SLAM_4);
         alias(byId, "combat_incineration_5", COMBAT_INCINERATION_4);
         alias(byId, "mining_speed", MINING_SPEED_1);
+        // Saves from the split-node implementation migrate to the unified node.
+        alias(byId, "mining_abilities_4", MINING_ABILITIES_2);
         BY_ID = Collections.unmodifiableMap(byId);
         ALL = List.of(values());
     }
@@ -199,12 +200,18 @@ public enum SkillNode {
         return cost;
     }
 
+    /** Cost of the next purchase for a node with sequential upgrade tiers. */
+    public int getCost(int currentTier) {
+        if (this == MINING_ABILITIES_2) {
+            return currentTier <= 0 ? 2 : 10;
+        }
+        return cost;
+    }
+
     /** Returns the numeric upgrade tier, or zero for a non-tier node. */
     public int getTier() {
-        // The fourth ability slot is the second telekinesis tier, not a fourth
-        // tier of the same ability chain.
-        if (this == MINING_ABILITIES_4) {
-            return 2;
+        if (this == MINING_ABILITIES_2) {
+            return 1;
         }
         String[] parts = id.split("_");
         if (parts.length == 0) {
