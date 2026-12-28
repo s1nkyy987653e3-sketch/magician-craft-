@@ -24,7 +24,8 @@ class MiningSkillsTest {
     void bareHandTiersCoverRequestedBlockFamilies() {
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:stone"));
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:cobblestone"));
-        assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:deepslate"));
+        assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:deepslate"));
+        assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:cobbled_deepslate"));
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:sandstone"));
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:granite"));
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:diorite"));
@@ -39,6 +40,10 @@ class MiningSkillsTest {
         assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:redstone_ore"));
         assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:lapis_ore"));
         assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:emerald_ore"));
+        assertEquals(3, MiningSkills.requiredHarvestTier("minecraft:deepslate_coal_ore"));
+        assertEquals(3, MiningSkills.requiredHarvestTier("minecraft:deepslate_iron_ore"));
+        assertEquals(3, MiningSkills.requiredHarvestTier("minecraft:deepslate_gold_ore"));
+        assertEquals(3, MiningSkills.requiredHarvestTier("minecraft:deepslate_diamond_ore"));
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:basalt"));
         assertEquals(3, MiningSkills.requiredHarvestTier("minecraft:iron_block"));
         assertEquals(4, MiningSkills.requiredHarvestTier("minecraft:obsidian"));

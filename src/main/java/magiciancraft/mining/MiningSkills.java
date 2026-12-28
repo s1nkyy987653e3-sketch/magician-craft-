@@ -38,8 +38,6 @@ public final class MiningSkills {
             "minecraft:redstone_wall_torch");
     private static final Set<String> TIER_ONE = Set.of(
             "minecraft:stone", "minecraft:cobblestone", "minecraft:mossy_cobblestone",
-            "minecraft:deepslate", "minecraft:cobbled_deepslate", "minecraft:polished_deepslate",
-            "minecraft:chiseled_deepslate", "minecraft:deepslate_bricks", "minecraft:deepslate_tiles",
             "minecraft:sandstone", "minecraft:red_sandstone", "minecraft:chiseled_sandstone",
             "minecraft:cut_sandstone", "minecraft:smooth_sandstone", "minecraft:smooth_stone",
             "minecraft:stone_bricks", "minecraft:mossy_stone_bricks", "minecraft:cracked_stone_bricks",
@@ -48,19 +46,19 @@ public final class MiningSkills {
             "minecraft:polished_andesite", "minecraft:netherrack", "minecraft:terracotta",
             "minecraft:basalt", "minecraft:polished_basalt");
     private static final Set<String> TIER_TWO = Set.of(
-            "minecraft:coal_ore", "minecraft:deepslate_coal_ore",
-            "minecraft:iron_ore", "minecraft:deepslate_iron_ore",
-            "minecraft:copper_ore", "minecraft:deepslate_copper_ore",
-            "minecraft:lapis_ore", "minecraft:deepslate_lapis_ore",
-            "minecraft:nether_quartz_ore", "minecraft:gold_ore", "minecraft:deepslate_gold_ore",
-            "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore",
-            "minecraft:redstone_ore", "minecraft:deepslate_redstone_ore",
-            "minecraft:lit_redstone_ore", "minecraft:deepslate_lit_redstone_ore",
-            "minecraft:emerald_ore", "minecraft:deepslate_emerald_ore",
-            "minecraft:nether_gold_ore");
+            "minecraft:deepslate", "minecraft:cobbled_deepslate", "minecraft:polished_deepslate",
+            "minecraft:chiseled_deepslate", "minecraft:deepslate_bricks", "minecraft:deepslate_tiles",
+            "minecraft:coal_ore", "minecraft:iron_ore", "minecraft:copper_ore",
+            "minecraft:lapis_ore", "minecraft:nether_quartz_ore", "minecraft:gold_ore",
+            "minecraft:diamond_ore", "minecraft:redstone_ore", "minecraft:lit_redstone_ore",
+            "minecraft:emerald_ore", "minecraft:nether_gold_ore");
     private static final Set<String> TIER_THREE = Set.of(
-            "minecraft:coal_block", "minecraft:iron_block", "minecraft:diamond_block",
-            "minecraft:emerald_block", "minecraft:redstone_block");
+            "minecraft:deepslate_coal_ore", "minecraft:deepslate_iron_ore",
+            "minecraft:deepslate_copper_ore", "minecraft:deepslate_lapis_ore",
+            "minecraft:deepslate_gold_ore", "minecraft:deepslate_diamond_ore",
+            "minecraft:deepslate_redstone_ore", "minecraft:deepslate_lit_redstone_ore",
+            "minecraft:deepslate_emerald_ore", "minecraft:coal_block", "minecraft:iron_block",
+            "minecraft:diamond_block", "minecraft:emerald_block", "minecraft:redstone_block");
     private static final Set<String> TIER_FOUR = Set.of(
             "minecraft:obsidian", "minecraft:crying_obsidian", "minecraft:ancient_debris",
             "minecraft:respawn_anchor", "minecraft:netherite_block");
