@@ -44,7 +44,7 @@ public final class ClientEventHandlers {
     }
 
     @SubscribeEvent
-    public static void leftClick(InputEvent.ClickInputEvent event) {
+    public static void leftClick(InputEvent.InteractionKeyMappingTriggered event) {
         if (!event.isAttack()) {
             return;
         }
