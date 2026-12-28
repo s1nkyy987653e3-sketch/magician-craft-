@@ -170,6 +170,7 @@ public final class SuspensionManager {
     public static void playerCloned(PlayerEvent.Clone event) {
         if (event.getOriginal() instanceof ServerPlayer oldOwner) {
             cancelOwned(oldOwner);
+            cancel(oldOwner);
         }
     }
 
@@ -177,6 +178,7 @@ public final class SuspensionManager {
     public static void playerRespawned(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer owner) {
             cancelOwned(owner);
+            cancel(owner);
         }
     }
 

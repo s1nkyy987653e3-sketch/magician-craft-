@@ -259,7 +259,10 @@ public final class MiningAbilityManager {
     }
 
     private static void drillRapidFistLayer(RapidFistState state, int layer) {
-        ServerPlayer player = state.owner;
+        ServerPlayer player = currentOwner(state);
+        if (player == null) {
+            return;
+        }
         ServerLevel level = state.level;
         int broken = 0;
         for (BlockPos pos : tunnelPositions(player, layer)) {
@@ -335,12 +338,13 @@ public final class MiningAbilityManager {
     }
 
     private static void tickRapidFists(RapidFistState state) {
-        UUID id = state.owner.getUUID();
+        UUID id = state.ownerId;
         if (RAPID_FISTS.get(id) != state) {
             return;
         }
-        SkillData data = SkillCapabilities.get(state.owner).orElse(null);
-        if (!state.owner.isAlive() || state.owner.isRemoved() || state.owner.level() != state.level
+        ServerPlayer player = currentOwner(state);
+        SkillData data = player == null ? null : SkillCapabilities.get(player).orElse(null);
+        if (player == null || !player.isAlive() || player.isRemoved() || player.level() != state.level
                 || data == null || !data.isManaActive()) {
             RAPID_FISTS.remove(id, state);
             return;
@@ -351,13 +355,17 @@ public final class MiningAbilityManager {
             return;
         }
         state.swingParity ^= 1;
-        state.owner.swing(state.swingParity == 0 ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
+        player.swing(state.swingParity == 0 ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
         state.ticksUntilPulse--;
         if (state.ticksUntilPulse <= 0 && state.layer < RAPID_FIST_LAYERS) {
             drillRapidFistLayer(state, state.layer);
             state.layer++;
             state.ticksUntilPulse = RAPID_FIST_PULSE_INTERVAL;
         }
+    }
+
+    private static ServerPlayer currentOwner(RapidFistState state) {
+        return state.level.getPlayerByUUID(state.ownerId) instanceof ServerPlayer player ? player : null;
     }
 
     @SubscribeEvent
@@ -382,6 +390,13 @@ public final class MiningAbilityManager {
     }
 
     @SubscribeEvent
+    public static void playerRespawned(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            cancelAll(player);
+        }
+    }
+
+    @SubscribeEvent
     public static void changedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             cancelAll(player);
@@ -400,7 +415,7 @@ public final class MiningAbilityManager {
     }
 
     private static final class RapidFistState {
-        private final ServerPlayer owner;
+        private final UUID ownerId;
         private final ServerLevel level;
         private int remainingTicks = RAPID_FIST_DURATION_TICKS;
         private int ticksUntilPulse = RAPID_FIST_PULSE_INTERVAL;
@@ -408,7 +423,7 @@ public final class MiningAbilityManager {
         private int swingParity;
 
         private RapidFistState(ServerPlayer owner, ServerLevel level) {
-            this.owner = owner;
+            this.ownerId = owner.getUUID();
             this.level = level;
         }
     }

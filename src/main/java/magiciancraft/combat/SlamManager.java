@@ -120,12 +120,16 @@ public final class SlamManager {
         }
         LivingEntity target = currentTarget(state);
         ServerPlayer owner = currentOwner(state);
-        if (target == null || owner == null) {
+        if (target == null) {
             return;
         }
         target.setDeltaMovement(Vec3.ZERO);
         target.setNoGravity(state.originalNoGravity);
         target.fallDistance = 0.0F;
+        if (owner == null) {
+            CombatEngagementManager.clear(target);
+            return;
+        }
         CombatVisuals.slamImpact(owner, target);
         DamageSource source = state.level.damageSources().playerAttack(owner);
         float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
@@ -183,6 +187,14 @@ public final class SlamManager {
     }
 
     @SubscribeEvent
+    public static void playerCloned(PlayerEvent.Clone event) {
+        if (event.getOriginal() instanceof ServerPlayer oldPlayer) {
+            cancelOwned(oldPlayer);
+            cancelTarget(oldPlayer.getUUID());
+        }
+    }
+
+    @SubscribeEvent
     public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer owner) {
             cancelOwned(owner);
@@ -193,6 +205,7 @@ public final class SlamManager {
     public static void playerRespawned(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer owner) {
             cancelOwned(owner);
+            cancelTarget(owner.getUUID());
         }
     }
 
@@ -216,6 +229,13 @@ public final class SlamManager {
             if (state.ownerId.equals(owner.getUUID())) {
                 cancel(state);
             }
+        }
+    }
+
+    private static void cancelTarget(UUID targetId) {
+        SlamState state = ACTIVE.get(targetId);
+        if (state != null) {
+            cancel(state);
         }
     }
 

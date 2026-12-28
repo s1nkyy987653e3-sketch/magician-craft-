@@ -103,6 +103,10 @@ public final class MiningSkills {
         if (blockId == null) {
             return 0;
         }
+        if (!blockId.startsWith("minecraft:")) {
+            // Unknown modded content must never inherit an unrestricted tier.
+            return MAX_HARDNESS_TIER;
+        }
         if (TIER_ONE.contains(blockId)) {
             return 1;
         }

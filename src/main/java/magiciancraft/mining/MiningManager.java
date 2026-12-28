@@ -13,7 +13,7 @@ public final class MiningManager {
 
     /**
      * Returns whether the player may extract {@code state} with the current
-     * bare-hand hardness progression. Banned tools never bypass this check.
+     * hardness progression. Banned tools never bypass this check.
      * Protection events and block-specific breakability are checked separately
      * by {@link MiningBreak}.
      */

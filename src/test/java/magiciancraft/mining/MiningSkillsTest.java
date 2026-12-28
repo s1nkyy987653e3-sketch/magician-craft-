@@ -42,6 +42,7 @@ class MiningSkillsTest {
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:sand"));
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:gravel"));
         assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:bedrock"));
+        assertEquals(4, MiningSkills.requiredHarvestTier("example:unknown_block"));
     }
 
     @Test

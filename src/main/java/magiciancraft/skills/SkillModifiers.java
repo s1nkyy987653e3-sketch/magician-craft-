@@ -7,6 +7,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 
 /** Applies only the effects which are implemented by this foundation. */
@@ -24,6 +25,13 @@ public final class SkillModifiers {
         if (player.level().isClientSide) {
             return;
         }
+        // Clone/respawn creates a fresh attribute map, but login and dimension
+        // changes can retain old instances. Remove every mod-owned modifier,
+        // including aliases which are no longer present in SkillNode.all().
+        clearModModifiers(player, SkillAttributes.MANA_MAX.get());
+        clearModModifiers(player, SkillAttributes.MANA_REGEN.get());
+        clearModModifiers(player, Attributes.MOVEMENT_SPEED);
+        clearModModifiers(player, Attributes.ATTACK_DAMAGE);
         for (SkillNode node : SkillNode.all()) {
             // Use the same alias-aware check as combat and mining lookups.
             boolean enabled = data.isUnlocked(node.getId());
@@ -43,6 +51,18 @@ public final class SkillModifiers {
                         MINING_TELEKINESIS, MINING_RAPID_FISTS, BARE_HAND_MINING, NONE -> {
                     // These effects are handled by their server-side event or ability manager.
                 }
+            }
+        }
+    }
+
+    private static void clearModModifiers(Player player, Attribute attribute) {
+        AttributeInstance instance = player.getAttribute(attribute);
+        if (instance == null) {
+            return;
+        }
+        for (AttributeModifier modifier : List.copyOf(instance.getModifiers())) {
+            if (modifier.getName() != null && modifier.getName().startsWith("magiciancraft.")) {
+                instance.removeModifier(modifier);
             }
         }
     }
