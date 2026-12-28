@@ -19,6 +19,7 @@ public final class ClientSkillNetwork {
         SkillNetwork.setClientSyncHandler(ClientSkillNetwork::handleSync);
         SkillNetwork.setClientManaSyncHandler(ClientSkillNetwork::handleManaSync);
         SkillNetwork.setClientCombatVisualHandler(ClientCameraEffects::receive);
+        SkillNetwork.setClientMiningVisualHandler(ClientCameraEffects::receiveMining);
     }
 
     public static void handleSync(SyncSkillsS2CPacket packet) {

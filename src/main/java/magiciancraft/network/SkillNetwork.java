@@ -18,12 +18,13 @@ import java.util.function.Consumer;
 
 /** Registers the mod channel during common setup. */
 public final class SkillNetwork {
-    private static final String PROTOCOL_VERSION = "5";
+    private static final String PROTOCOL_VERSION = "6";
     private static final long MANA_SYNC_INTERVAL_TICKS = 5L;
     private static SimpleChannel channel;
     private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
     private static Consumer<SyncManaS2CPacket> clientManaSyncHandler = packet -> { };
     private static Consumer<CombatVisualS2CPacket> clientCombatVisualHandler = packet -> { };
+    private static Consumer<MiningVisualS2CPacket> clientMiningVisualHandler = packet -> { };
     private static final Map<UUID, Long> LAST_MANA_SYNC = new HashMap<>();
 
     private SkillNetwork() {
@@ -69,6 +70,11 @@ public final class SkillNetwork {
                 .decoder(CombatVisualS2CPacket::decode)
                 .consumerMainThread(CombatVisualS2CPacket::handle)
                 .add();
+        newChannel.messageBuilder(MiningVisualS2CPacket.class, 6, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(MiningVisualS2CPacket::encode)
+                .decoder(MiningVisualS2CPacket::decode)
+                .consumerMainThread(MiningVisualS2CPacket::handle)
+                .add();
         channel = newChannel;
     }
 
@@ -104,6 +110,14 @@ public final class SkillNetwork {
         clientCombatVisualHandler.accept(packet);
     }
 
+    public static void setClientMiningVisualHandler(Consumer<MiningVisualS2CPacket> handler) {
+        clientMiningVisualHandler = Objects.requireNonNull(handler, "handler");
+    }
+
+    public static void handleClientMiningVisual(MiningVisualS2CPacket packet) {
+        clientMiningVisualHandler.accept(packet);
+    }
+
     public static void sync(Player player, SkillData data) {
         if (channel != null && player instanceof ServerPlayer serverPlayer) {
             channel.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
@@ -135,6 +149,13 @@ public final class SkillNetwork {
 
     /** Sends a visual cue only to the supplied client; no server state is changed. */
     public static void sendCombatVisual(ServerPlayer player, CombatVisualS2CPacket packet) {
+        if (channel != null && player != null) {
+            channel.send(PacketDistributor.PLAYER.with(() -> player), packet);
+        }
+    }
+
+    /** Sends a mining camera cue only; no block or entity state is changed here. */
+    public static void sendMiningVisual(ServerPlayer player, MiningVisualS2CPacket packet) {
         if (channel != null && player != null) {
             channel.send(PacketDistributor.PLAYER.with(() -> player), packet);
         }

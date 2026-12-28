@@ -2,6 +2,7 @@ package magiciancraft.client;
 
 import magiciancraft.MagicianCraft;
 import magiciancraft.network.CombatVisualS2CPacket;
+import magiciancraft.network.MiningVisualS2CPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ComputeFovModifierEvent;
@@ -73,6 +74,41 @@ public final class ClientCameraEffects {
         shakeStrength = shakeAmount;
         fovTicks = fov;
         fovDuration = fov;
+        fovStrength = fovAmount;
+        animationTick = 0;
+    }
+
+    /** Receives mining-only camera cues without touching server entity state. */
+    public static void receiveMining(MiningVisualS2CPacket packet) {
+        if (packet == null || Minecraft.getInstance().player == null) {
+            return;
+        }
+        int shake;
+        int fov;
+        float shakeAmount;
+        float fovAmount;
+        switch (packet.getKind()) {
+            case TITAN_SLAM -> {
+                shake = 8;
+                fov = 6;
+                shakeAmount = 0.25F * packet.getStrength();
+                fovAmount = 0.25F * packet.getStrength();
+            }
+            case QUARRY_IMPACT -> {
+                shake = 12;
+                fov = 8;
+                shakeAmount = 0.55F * packet.getStrength();
+                fovAmount = 0.45F * packet.getStrength();
+            }
+            default -> {
+                return;
+            }
+        }
+        shakeTicks = shake;
+        shakeDuration = Math.max(1, shake);
+        shakeStrength = shakeAmount;
+        fovTicks = fov;
+        fovDuration = Math.max(1, fov);
         fovStrength = fovAmount;
         animationTick = 0;
     }

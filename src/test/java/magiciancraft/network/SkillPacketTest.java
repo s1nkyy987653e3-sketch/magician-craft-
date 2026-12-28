@@ -67,6 +67,20 @@ class SkillPacketTest {
     }
 
     @Test
+    void miningVisualPacketRoundTrip() {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            MiningVisualS2CPacket.encode(new MiningVisualS2CPacket(
+                    MiningVisualS2CPacket.Kind.TITAN_SLAM, 0.35F), buffer);
+            MiningVisualS2CPacket decoded = MiningVisualS2CPacket.decode(buffer);
+            assertEquals(MiningVisualS2CPacket.Kind.TITAN_SLAM, decoded.getKind());
+            assertEquals(0.35F, decoded.getStrength());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void syncPacketRoundTrip() {
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

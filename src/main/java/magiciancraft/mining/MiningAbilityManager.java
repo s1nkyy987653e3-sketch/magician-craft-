@@ -1,32 +1,26 @@
 package magiciancraft.mining;
 
 import magiciancraft.MagicianCraft;
-import magiciancraft.combat.CombatAbilityEvents;
+import magiciancraft.PureMagicianEvents;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import magiciancraft.mana.ManaManager;
+import magiciancraft.network.MiningVisualS2CPacket;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.item.FallingBlockEntity;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -43,15 +37,11 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Server-authoritative active mining abilities and their transient entity state. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class MiningAbilityManager {
-    private static final double TELEKINETIC_RANGE = 8.0D;
     private static final int RAPID_FIST_DURATION_TICKS = 40;
     private static final int RAPID_FIST_PULSE_INTERVAL = 4;
     private static final int RAPID_FIST_LAYERS = 10;
-    private static final float TELEKINETIC_IMPACT_DAMAGE = 8.0F;
 
     private static final ConcurrentHashMap<UUID, RapidFistState> RAPID_FISTS =
-            new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<UUID, TelekineticShot> TELEKINETIC_SHOTS =
             new ConcurrentHashMap<>();
 
     private MiningAbilityManager() {
@@ -106,6 +96,16 @@ public final class MiningAbilityManager {
                     "message.magiciancraft.mining_ability_locked"), true);
             return false;
         }
+        if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
+            PureMagicianEvents.rejectBannedTool(player, player.getMainHandItem());
+            return false;
+        }
+        // The second Quarry intent launches the already extracted block and does
+        // not charge the extraction mana a second time.
+        if (ability == MiningSkills.Ability.TELEKINETIC_QUARRY
+                && TelekineticQuarryManager.launchHeld(player)) {
+            return true;
+        }
         if (!data.isManaActive() || data.getCurrentMana() < ability.getManaCost()) {
             player.displayClientMessage(Component.translatable(
                     "message.magiciancraft.mining_mana_required"), true);
@@ -136,11 +136,10 @@ public final class MiningAbilityManager {
         try {
             success = switch (ability) {
                 case TITAN_SLAM -> breakTitanSlam(player);
-                case TELEKINETIC_QUARRY -> launchTelekineticBlock(player);
+                case TELEKINETIC_QUARRY -> TelekineticQuarryManager.extract(player);
                 case RAPID_FISTS -> startRapidFists(player);
             };
         } catch (RuntimeException exception) {
-            success = false;
             // Do not leave a half-spent ability behind if a modded block or
             // entity implementation rejects the operation.
             restoreMana(player, data, before, wasActive);
@@ -175,7 +174,7 @@ public final class MiningAbilityManager {
         return switch (ability) {
             case TITAN_SLAM -> titanPositions(player).stream().anyMatch(pos ->
                     MiningBreak.canAbilityBreak(player, pos, player.level().getBlockState(pos)));
-            case TELEKINETIC_QUARRY -> findTelekineticTarget(player) != null;
+            case TELEKINETIC_QUARRY -> TelekineticQuarryManager.findTarget(player) != null;
             case RAPID_FISTS -> hasRapidFistTarget(player);
         };
     }
@@ -188,19 +187,31 @@ public final class MiningAbilityManager {
             BlockState state = level.getBlockState(pos);
             if (MiningBreak.breakBlock(player, pos, true)) {
                 broken++;
-                emitBlockBreakParticles(level, pos, state, 3);
+                emitBlockBreakParticles(level, pos, state, 6);
             }
         }
         if (broken == 0) {
             return false;
         }
         BlockPos center = player.blockPosition().below();
-        level.sendParticles(ParticleTypes.CRIT, center.getX() + 0.5D, center.getY() + 0.2D,
-                center.getZ() + 0.5D, 24, 1.2D, 0.25D, 1.2D, 0.08D);
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, center.getX() + 0.5D, center.getY() + 0.2D,
-                center.getZ() + 0.5D, 10, 1.0D, 0.2D, 1.0D, 0.03D);
+        double x = center.getX() + 0.5D;
+        double y = center.getY() + 0.2D;
+        double z = center.getZ() + 0.5D;
+        // A visible shockwave ring complements the individual block-dust puffs.
+        for (int i = 0; i < 16; i++) {
+            double angle = i * Math.PI / 8.0D;
+            level.sendParticles(i % 2 == 0 ? ParticleTypes.CRIT : ParticleTypes.CLOUD,
+                    x + Math.cos(angle) * 1.5D, y, z + Math.sin(angle) * 1.5D,
+                    2, 0.15D, 0.1D, 0.15D, 0.05D);
+        }
+        level.sendParticles(ParticleTypes.LARGE_SMOKE, x, y, z,
+                12, 1.0D, 0.2D, 1.0D, 0.03D);
         level.playSound(null, center, SoundEvents.GENERIC_EXPLODE,
-                SoundSource.BLOCKS, 1.25F, 0.62F);
+                SoundSource.BLOCKS, 1.25F, 0.55F);
+        level.playSound(null, center, SoundEvents.STONE_BREAK,
+                SoundSource.BLOCKS, 0.9F, 0.65F);
+        SkillNetwork.sendMiningVisual(player,
+                new MiningVisualS2CPacket(MiningVisualS2CPacket.Kind.TITAN_SLAM, 0.35F));
         return true;
     }
 
@@ -215,96 +226,6 @@ public final class MiningAbilityManager {
             }
         }
         return List.copyOf(positions);
-    }
-
-    private static BlockPos findTelekineticTarget(ServerPlayer player) {
-        if (!(player.level() instanceof ServerLevel level)) {
-            return null;
-        }
-        HitResult hit = player.pick(TELEKINETIC_RANGE, 0.0F, false);
-        if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
-            return null;
-        }
-        BlockPos pos = blockHit.getBlockPos();
-        BlockState state = level.getBlockState(pos);
-        return MiningBreak.canAbilityBreak(player, pos, state) ? pos : null;
-    }
-
-    /** Removes the source without drops, then launches a tracked falling block. */
-    private static boolean launchTelekineticBlock(ServerPlayer player) {
-        if (!(player.level() instanceof ServerLevel level)) {
-            return false;
-        }
-        BlockPos pos = findTelekineticTarget(player);
-        if (pos == null) {
-            return false;
-        }
-        BlockState state = level.getBlockState(pos);
-        if (!MiningBreak.breakBlock(player, pos, false)) {
-            return false;
-        }
-
-        Vec3 spawn = Vec3.atCenterOf(pos).add(0.0D, 0.35D, 0.0D);
-        FallingBlockEntity falling = FallingBlockEntity.fall(level, pos, state);
-        if (falling == null || falling.isRemoved()) {
-            if (level.getBlockState(pos).isAir()) {
-                level.setBlock(pos, state, 3);
-            }
-            return false;
-        }
-        // Stable NBT keys configure the private vanilla flags without
-        // reflection, which would break after production reobfuscation.
-        CompoundTag flags = new CompoundTag();
-        falling.saveWithoutId(flags);
-        flags.putBoolean("CancelDrop", true);
-        flags.putBoolean("HurtEntities", false);
-        flags.putBoolean("DropItem", false);
-        falling.load(flags);
-        falling.dropItem = false;
-        falling.setPos(spawn.x, spawn.y, spawn.z);
-        falling.setNoGravity(false);
-        // Vanilla landing logic must not create a second drop or damage pass;
-        // the tracked impact handler below owns both.
-        Vec3 direction = telekineticLaunchDirection(player, spawn);
-        falling.setDeltaMovement(direction.scale(0.85D).add(0.0D, 0.18D, 0.0D));
-        TELEKINETIC_SHOTS.put(falling.getUUID(), new TelekineticShot(player, falling, level, state));
-        level.sendParticles(ParticleTypes.SOUL, spawn.x, spawn.y, spawn.z,
-                12, 0.25D, 0.25D, 0.25D, 0.04D);
-        level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH,
-                SoundSource.BLOCKS, 0.8F, 1.25F);
-        return true;
-    }
-
-    private static Vec3 telekineticLaunchDirection(ServerPlayer player, Vec3 spawn) {
-        Vec3 look = player.getLookAngle();
-        if (look.lengthSqr() < 1.0E-6D) {
-            look = new Vec3(0.0D, 0.0D, 1.0D);
-        } else {
-            look = look.normalize();
-        }
-        LivingEntity best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (LivingEntity entity : player.level().getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().inflate(TELEKINETIC_RANGE).expandTowards(look.scale(TELEKINETIC_RANGE)),
-                candidate -> candidate != player && candidate.isAlive())) {
-            Vec3 toTarget = entity.getEyePosition().subtract(spawn);
-            double along = toTarget.dot(look);
-            if (along <= 0.0D || along > TELEKINETIC_RANGE) {
-                continue;
-            }
-            double perpendicular = toTarget.subtract(look.scale(along)).length();
-            if (perpendicular <= 1.5D && along < bestDistance) {
-                best = entity;
-                bestDistance = along;
-            }
-        }
-        if (best != null) {
-            Vec3 toward = best.getEyePosition().subtract(spawn);
-            if (toward.lengthSqr() > 1.0E-6D) {
-                return toward.normalize();
-            }
-        }
-        return look;
     }
 
     private static boolean startRapidFists(ServerPlayer player) {
@@ -349,7 +270,7 @@ public final class MiningAbilityManager {
             if (MiningBreak.breakBlock(player, pos, true)) {
                 broken++;
                 if (broken <= 4) {
-                    emitBlockBreakParticles(level, pos, blockState, 2);
+                    emitBlockBreakParticles(level, pos, blockState, 3);
                 }
             }
         }
@@ -361,6 +282,8 @@ public final class MiningAbilityManager {
         if (broken > 0) {
             level.playSound(null, BlockPos.containing(center), SoundEvents.STONE_BREAK,
                     SoundSource.BLOCKS, 0.9F, 0.7F);
+            level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
+                    SoundSource.PLAYERS, 0.55F, state.swingParity == 0 ? 1.15F : 0.9F);
         }
     }
 
@@ -409,9 +332,6 @@ public final class MiningAbilityManager {
         for (RapidFistState state : List.copyOf(RAPID_FISTS.values())) {
             tickRapidFists(state);
         }
-        for (TelekineticShot shot : List.copyOf(TELEKINETIC_SHOTS.values())) {
-            tickTelekineticShot(shot);
-        }
     }
 
     private static void tickRapidFists(RapidFistState state) {
@@ -437,81 +357,6 @@ public final class MiningAbilityManager {
             drillRapidFistLayer(state, state.layer);
             state.layer++;
             state.ticksUntilPulse = RAPID_FIST_PULSE_INTERVAL;
-        }
-    }
-
-    private static void tickTelekineticShot(TelekineticShot shot) {
-        UUID id = shot.entity.getUUID();
-        if (TELEKINETIC_SHOTS.get(id) != shot || shot.impacted) {
-            return;
-        }
-        if (shot.entity.level() != shot.level) {
-            TELEKINETIC_SHOTS.remove(id, shot);
-            shot.entity.discard();
-            return;
-        }
-        shot.age++;
-        if (shot.entity.isRemoved() || !shot.entity.isAlive() || shot.entity.onGround()
-                || shot.age > 200) {
-            impactTelekineticShot(shot);
-        }
-    }
-
-    private static void impactTelekineticShot(TelekineticShot shot) {
-        UUID id = shot.entity.getUUID();
-        if (!TELEKINETIC_SHOTS.remove(id, shot) || shot.impacted) {
-            return;
-        }
-        shot.impacted = true;
-        ServerLevel level = shot.level;
-        Vec3 impact = shot.entity.position();
-        BlockPos pos = BlockPos.containing(impact);
-        if (!shot.state.isAir()) {
-            // The source was removed without drops; this is its single loot drop.
-            Block.dropResources(shot.state, level, pos, null, shot.owner, shot.owner.getMainHandItem());
-            emitBlockBreakParticles(level, pos, shot.state, 8);
-        }
-        level.sendParticles(ParticleTypes.CRIT, impact.x, impact.y, impact.z,
-                20, 0.5D, 0.5D, 0.5D, 0.08D);
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, impact.x, impact.y, impact.z,
-                8, 0.4D, 0.4D, 0.4D, 0.03D);
-        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE,
-                SoundSource.BLOCKS, 1.0F, 0.75F);
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
-                shot.entity.getBoundingBox().inflate(1.5D),
-                entity -> entity != shot.owner && entity.isAlive())) {
-            CombatAbilityEvents.runWithoutProcs(shot.owner,
-                    () -> target.hurt(level.damageSources().playerAttack(shot.owner),
-                            TELEKINETIC_IMPACT_DAMAGE));
-            if (target.isAlive()) {
-                Vec3 away = target.position().subtract(impact);
-                if (away.lengthSqr() > 1.0E-6D) {
-                    target.setDeltaMovement(target.getDeltaMovement().add(
-                            away.normalize().scale(0.35D).add(0.0D, 0.15D, 0.0D)));
-                }
-            }
-        }
-        shot.entity.discard();
-    }
-
-    @SubscribeEvent
-    public static void entityLeftLevel(EntityLeaveLevelEvent event) {
-        if (!(event.getEntity() instanceof FallingBlockEntity entity)) {
-            return;
-        }
-        TelekineticShot shot = TELEKINETIC_SHOTS.get(entity.getUUID());
-        if (shot == null || shot.entity != entity) {
-            return;
-        }
-        if (entity.level() == shot.level && (entity.onGround()
-                || entity.getDeltaMovement().lengthSqr() < 0.05D)) {
-            // A landing discard is the impact path; process it before the
-            // server-tick snapshot sees the removed entity.
-            impactTelekineticShot(shot);
-        } else {
-            // Chunk unload, dimension change, or another mod removing the
-            // entity is a despawn, not an impact and must not create loot.
-            TELEKINETIC_SHOTS.remove(entity.getUUID(), shot);
         }
     }
 
@@ -545,21 +390,13 @@ public final class MiningAbilityManager {
 
     @SubscribeEvent
     public static void serverStopped(ServerStoppedEvent event) {
-        for (TelekineticShot shot : TELEKINETIC_SHOTS.values()) {
-            shot.entity.discard();
-        }
-        TELEKINETIC_SHOTS.clear();
+        TelekineticQuarryManager.cancelAll();
         RAPID_FISTS.clear();
     }
 
     private static void cancelAll(ServerPlayer player) {
         RAPID_FISTS.remove(player.getUUID());
-        for (TelekineticShot shot : List.copyOf(TELEKINETIC_SHOTS.values())) {
-            if (shot.owner.getUUID().equals(player.getUUID())
-                    && TELEKINETIC_SHOTS.remove(shot.entity.getUUID(), shot)) {
-                shot.entity.discard();
-            }
-        }
+        TelekineticQuarryManager.cancelOwned(player);
     }
 
     private static final class RapidFistState {
@@ -573,23 +410,6 @@ public final class MiningAbilityManager {
         private RapidFistState(ServerPlayer owner, ServerLevel level) {
             this.owner = owner;
             this.level = level;
-        }
-    }
-
-    private static final class TelekineticShot {
-        private final ServerPlayer owner;
-        private final FallingBlockEntity entity;
-        private final ServerLevel level;
-        private final BlockState state;
-        private int age;
-        private boolean impacted;
-
-        private TelekineticShot(ServerPlayer owner, FallingBlockEntity entity,
-                                ServerLevel level, BlockState state) {
-            this.owner = owner;
-            this.entity = entity;
-            this.level = level;
-            this.state = state;
         }
     }
 }
