@@ -186,10 +186,7 @@ public final class SkillDataImpl implements SkillData {
     public void copyFrom(SkillData other) {
         unlockedSkills.clear();
         for (String id : other.getUnlockedSkills()) {
-            String canonical = SkillNode.canonicalId(id);
-            if (canonical != null) {
-                unlockedSkills.add(canonical);
-            }
+            addMigratedWithParents(id);
         }
         unlockedSkills.add(SkillTree.ROOT_ID);
         skillPoints = Math.max(0, other.getSkillPoints());
@@ -202,6 +199,20 @@ public final class SkillDataImpl implements SkillData {
         setManaActive(other.isManaActive());
         setCritCycle(other.getCritCycle());
         setMiningAbilitySelection(other.getMiningAbilitySelection());
+    }
+
+    /** Canonicalizes a legacy id and restores any new parent links it needs. */
+    private void addMigratedWithParents(String id) {
+        String canonical = SkillNode.canonicalId(id);
+        if (canonical == null) {
+            return;
+        }
+        SkillNode node = SkillNode.byId(canonical);
+        while (node != null) {
+            unlockedSkills.add(node.getId());
+            node = node.getParent();
+        }
+        unlockedSkills.add(SkillTree.ROOT_ID);
     }
 
     @Override
@@ -236,11 +247,9 @@ public final class SkillDataImpl implements SkillData {
         unlockedSkills.add(SkillTree.ROOT_ID);
         ListTag unlocked = tag.getList(UNLOCKED_KEY, Tag.TAG_STRING);
         for (int i = 0; i < unlocked.size(); i++) {
-            String canonical = SkillNode.canonicalId(unlocked.getString(i));
-            if (canonical != null) {
-                unlockedSkills.add(canonical);
-            }
+            addMigratedWithParents(unlocked.getString(i));
         }
+        unlockedSkills.add(SkillTree.ROOT_ID);
         skillPoints = Math.max(0, tag.getInt(POINTS_KEY));
 
         progress.clear();

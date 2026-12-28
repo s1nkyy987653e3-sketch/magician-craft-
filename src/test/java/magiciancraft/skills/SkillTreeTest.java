@@ -80,6 +80,9 @@ class SkillTreeTest {
         assertTrue(data.isUnlocked("char_speed_1"));
         assertTrue(data.isUnlocked("char_jump_1"));
         assertTrue(data.isUnlocked("char_perks_1"));
+        assertTrue(data.isUnlocked("combat_root"));
+        assertTrue(data.isUnlocked("mining_root"));
+        assertTrue(data.isUnlocked("char_root"));
         assertFalse(data.getUnlockedSkills().contains("mining_speed"));
         assertFalse(data.getUnlockedSkills().contains("combat_fist_5"));
     }

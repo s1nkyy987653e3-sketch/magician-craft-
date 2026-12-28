@@ -128,12 +128,11 @@ public final class SlamManager {
 
     @SubscribeEvent
     public static void entityDied(LivingDeathEvent event) {
-        if (event.getEntity() instanceof LivingEntity target) {
-            SlamState state = ACTIVE.remove(target.getUUID());
-            if (state != null) {
-                restore(state);
-                CombatEngagementManager.clear(target);
-            }
+        LivingEntity target = event.getEntity();
+        SlamState state = ACTIVE.remove(target.getUUID());
+        if (state != null) {
+            restore(state);
+            CombatEngagementManager.clear(target);
         }
     }
 
