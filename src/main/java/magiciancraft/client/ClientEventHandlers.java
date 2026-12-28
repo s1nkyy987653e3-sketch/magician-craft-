@@ -2,6 +2,7 @@ package magiciancraft.client;
 
 import magiciancraft.MagicianCraft;
 import magiciancraft.client.gui.SkillTreeScreen;
+import magiciancraft.network.FireArsenalC2SPacket;
 import magiciancraft.network.MiningAbilityC2SPacket;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.network.ToggleManaModeC2SPacket;
@@ -11,6 +12,7 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.gui.widget.ExtendedButton;
 import net.minecraftforge.event.TickEvent;
@@ -39,6 +41,17 @@ public final class ClientEventHandlers {
                 Component.literal("S"),
                 pressed -> Minecraft.getInstance().setScreen(new SkillTreeScreen(inventory)));
         event.addListener(button);
+    }
+
+    @SubscribeEvent
+    public static void leftClick(InputEvent.ClickInputEvent event) {
+        if (!event.isAttack()) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen == null && minecraft.player != null && minecraft.getConnection() != null) {
+            SkillNetwork.channel().sendToServer(new FireArsenalC2SPacket());
+        }
     }
 
     @SubscribeEvent

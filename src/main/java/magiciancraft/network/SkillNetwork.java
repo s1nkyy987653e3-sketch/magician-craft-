@@ -18,7 +18,7 @@ import java.util.function.Consumer;
 
 /** Registers the mod channel during common setup. */
 public final class SkillNetwork {
-    private static final String PROTOCOL_VERSION = "7";
+    private static final String PROTOCOL_VERSION = "8";
     private static final long MANA_SYNC_INTERVAL_TICKS = 5L;
     private static SimpleChannel channel;
     private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
@@ -79,6 +79,11 @@ public final class SkillNetwork {
                 .encoder(ToggleMagicStanceC2SPacket::encode)
                 .decoder(ToggleMagicStanceC2SPacket::decode)
                 .consumerMainThread(ToggleMagicStanceC2SPacket::handle)
+                .add();
+        newChannel.messageBuilder(FireArsenalC2SPacket.class, 8, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(FireArsenalC2SPacket::encode)
+                .decoder(FireArsenalC2SPacket::decode)
+                .consumerMainThread(FireArsenalC2SPacket::handle)
                 .add();
         channel = newChannel;
     }

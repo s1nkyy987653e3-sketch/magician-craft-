@@ -82,6 +82,18 @@ class SkillPacketTest {
     }
 
     @Test
+    void arsenalFireIntentHasNoClientPayload() {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            FireArsenalC2SPacket.encode(new FireArsenalC2SPacket(), buffer);
+            assertEquals(0, buffer.readableBytes());
+            FireArsenalC2SPacket.decode(buffer);
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void syncPacketRoundTrip() {
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

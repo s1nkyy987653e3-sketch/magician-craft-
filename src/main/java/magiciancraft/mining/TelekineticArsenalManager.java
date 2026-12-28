@@ -138,7 +138,8 @@ public final class TelekineticArsenalManager {
 
     /** Finds five solid, harvestable terrain blocks in the requested radius. */
     public static List<BlockPos> findExtractionPositions(ServerPlayer player) {
-        if (!validPlayer(player) || !(player.level() instanceof ServerLevel level)) {
+        if (!validPlayer(player) || !player.mayBuild()
+                || !(player.level() instanceof ServerLevel level)) {
             return List.of();
         }
         BlockPos center = player.blockPosition();
@@ -305,9 +306,7 @@ public final class TelekineticArsenalManager {
             look = look.normalize();
         }
         Vec3 origin = next.entity.position().add(0.0D, next.entity.getBbHeight() * 0.5D, 0.0D);
-        HitResult hit = player.pick(64.0D, 0.0F, false);
-        Vec3 target = hit.getType() == HitResult.Type.BLOCK
-                ? hit.getLocation() : origin.add(look.scale(32.0D));
+        Vec3 target = crosshairTarget(player, look, origin);
         Vec3 direction = target.subtract(origin);
         if (direction.lengthSqr() < 1.0E-6D) {
             direction = look;
@@ -331,23 +330,56 @@ public final class TelekineticArsenalManager {
         return true;
     }
 
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void leftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
-        if (event.getEntity() instanceof ServerPlayer player && tryFire(player)) {
-            event.setCanceled(true);
+    private static Vec3 crosshairTarget(ServerPlayer player, Vec3 look, Vec3 fallbackOrigin) {
+        HitResult blockHit = player.pick(64.0D, 0.0F, false);
+        Vec3 from = player.getEyePosition();
+        Vec3 to = from.add(look.scale(64.0D));
+        Collision entityHit = findCrosshairEntity(player, from, to);
+        if (entityHit != null && (blockHit.getType() != HitResult.Type.BLOCK
+                || from.distanceToSqr(entityHit.point) <= from.distanceToSqr(blockHit.getLocation()))) {
+            return entityHit.point;
         }
+        return blockHit.getType() == HitResult.Type.BLOCK
+                ? blockHit.getLocation() : fallbackOrigin.add(look.scale(32.0D));
+    }
+
+    private static Collision findCrosshairEntity(ServerPlayer player, Vec3 from, Vec3 to) {
+        AABB search = new AABB(
+                Math.min(from.x, to.x), Math.min(from.y, to.y), Math.min(from.z, to.z),
+                Math.max(from.x, to.x), Math.max(from.y, to.y), Math.max(from.z, to.z))
+                .inflate(2.0D);
+        Collision best = null;
+        for (Entity target : player.level().getEntitiesOfClass(Entity.class, search,
+                entity -> entity.isAlive() && !entity.getUUID().equals(player.getUUID())
+                        && !(entity instanceof TelekineticBlockEntity))) {
+            Optional<Vec3> hit = target.getBoundingBox().clip(from, to);
+            if (hit.isPresent()) {
+                double distance = from.distanceToSqr(hit.get());
+                if (best == null || distance < best.distance) {
+                    best = new Collision(target, hit.get(), distance);
+                }
+            }
+        }
+        return best;
+    }
+
+    /** Whether normal block/entity attacks must yield to an active empty-hand arsenal. */
+    public static boolean shouldCancelClick(ServerPlayer player) {
+        return validPlayer(player) && player.getMainHandItem().isEmpty()
+                && BY_OWNER.containsKey(player.getUUID());
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void leftClickEmpty(PlayerInteractEvent.LeftClickEmpty event) {
-        if (event.getEntity() instanceof ServerPlayer player && tryFire(player)) {
+    public static void leftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        if (event.getEntity() instanceof ServerPlayer player && shouldCancelClick(player)) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
     public static void attackEntity(AttackEntityEvent event) {
-        if (!event.isCanceled() && event.getEntity() instanceof ServerPlayer player && tryFire(player)) {
+        if (!event.isCanceled() && event.getEntity() instanceof ServerPlayer player
+                && shouldCancelClick(player)) {
             event.setCanceled(true);
         }
     }
