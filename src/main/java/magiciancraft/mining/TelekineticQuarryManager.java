@@ -211,7 +211,7 @@ public final class TelekineticQuarryManager {
     }
 
     private static ServerPlayer owner(TelekineticBlock tracked) {
-        return tracked.level.getPlayerByUUID(tracked.ownerId);
+        return tracked.level.getPlayerByUUID(tracked.ownerId) instanceof ServerPlayer player ? player : null;
     }
 
     private static boolean ownerValid(TelekineticBlock tracked) {

@@ -101,7 +101,7 @@ public final class SlamManager {
     }
 
     private static ServerPlayer currentOwner(SlamState state) {
-        return state.level.getPlayerByUUID(state.ownerId);
+        return state.level.getPlayerByUUID(state.ownerId) instanceof ServerPlayer player ? player : null;
     }
 
     private static LivingEntity currentTarget(SlamState state) {

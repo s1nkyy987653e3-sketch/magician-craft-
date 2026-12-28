@@ -129,7 +129,7 @@ public final class SuspensionManager {
     }
 
     private static ServerPlayer currentOwner(Suspension suspension) {
-        return suspension.level.getPlayerByUUID(suspension.ownerId);
+        return suspension.level.getPlayerByUUID(suspension.ownerId) instanceof ServerPlayer player ? player : null;
     }
 
     private static LivingEntity currentTarget(Suspension suspension) {
