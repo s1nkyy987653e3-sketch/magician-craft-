@@ -3,6 +3,7 @@ package magiciancraft.mana;
 import magiciancraft.MagicianCraft;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
+import magiciancraft.mining.MiningBreak;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
@@ -100,7 +101,10 @@ public final class ManaEvents {
 
     @SubscribeEvent
     public static void blockBroken(BlockEvent.BreakEvent event) {
-        if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player)) {
+        if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player)
+                || MiningBreak.isAbilityBreak(player)) {
+            // Ability activation already spends its full mana cost. Do not also
+            // charge the ordinary per-block mana-break cost for each area block.
             return;
         }
         SkillData data = SkillCapabilities.get(player).orElse(null);

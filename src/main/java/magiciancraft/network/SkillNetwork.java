@@ -18,7 +18,7 @@ import java.util.function.Consumer;
 
 /** Registers the mod channel during common setup. */
 public final class SkillNetwork {
-    private static final String PROTOCOL_VERSION = "3";
+    private static final String PROTOCOL_VERSION = "4";
     private static final long MANA_SYNC_INTERVAL_TICKS = 5L;
     private static SimpleChannel channel;
     private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
@@ -58,6 +58,11 @@ public final class SkillNetwork {
                 .decoder(SyncManaS2CPacket::decode)
                 .consumerMainThread(SyncManaS2CPacket::handle)
                 .add();
+        newChannel.messageBuilder(MiningAbilityC2SPacket.class, 4, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(MiningAbilityC2SPacket::encode)
+                .decoder(MiningAbilityC2SPacket::decode)
+                .consumerMainThread(MiningAbilityC2SPacket::handle)
+                .add();
         channel = newChannel;
     }
 
@@ -88,7 +93,8 @@ public final class SkillNetwork {
     public static void sync(Player player, SkillData data) {
         if (channel != null && player instanceof ServerPlayer serverPlayer) {
             channel.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
-                    new SyncSkillsS2CPacket(data.getUnlockedSkills(), data.getSkillPoints(), data.getAllProgress()));
+                    new SyncSkillsS2CPacket(data.getUnlockedSkills(), data.getSkillPoints(),
+                            data.getAllProgress(), data.getMiningAbilitySelection()));
         }
     }
 

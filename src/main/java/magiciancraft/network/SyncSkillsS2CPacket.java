@@ -20,16 +20,24 @@ public final class SyncSkillsS2CPacket {
     private final Set<String> unlockedSkills;
     private final int skillPoints;
     private final Map<ExperienceCategory, CategoryExperience> experience;
+    private final int miningAbilitySelection;
 
     /** Kept for callers that only need the original skill snapshot. */
     public SyncSkillsS2CPacket(Collection<String> unlockedSkills, int skillPoints) {
-        this(unlockedSkills, skillPoints, Collections.emptyMap());
+        this(unlockedSkills, skillPoints, Collections.emptyMap(), 0);
     }
 
     public SyncSkillsS2CPacket(Collection<String> unlockedSkills, int skillPoints,
                                Map<ExperienceCategory, CategoryExperience> experience) {
+        this(unlockedSkills, skillPoints, experience, 0);
+    }
+
+    public SyncSkillsS2CPacket(Collection<String> unlockedSkills, int skillPoints,
+                               Map<ExperienceCategory, CategoryExperience> experience,
+                               int miningAbilitySelection) {
         this.unlockedSkills = Set.copyOf(unlockedSkills);
         this.skillPoints = Math.max(0, skillPoints);
+        this.miningAbilitySelection = Math.max(0, Math.min(2, miningAbilitySelection));
         EnumMap<ExperienceCategory, CategoryExperience> copy = new EnumMap<>(ExperienceCategory.class);
         for (ExperienceCategory category : ExperienceCategory.values()) {
             copy.put(category, experience.getOrDefault(category, CategoryExperience.EMPTY));
@@ -49,6 +57,10 @@ public final class SyncSkillsS2CPacket {
         return experience;
     }
 
+    public int getMiningAbilitySelection() {
+        return miningAbilitySelection;
+    }
+
     public CategoryExperience getProgress(ExperienceCategory category) {
         return experience.getOrDefault(category, CategoryExperience.EMPTY);
     }
@@ -64,6 +76,7 @@ public final class SyncSkillsS2CPacket {
             buffer.writeFloat(value.xp());
             buffer.writeVarInt(value.level());
         }
+        buffer.writeVarInt(packet.miningAbilitySelection);
     }
 
     public static SyncSkillsS2CPacket decode(FriendlyByteBuf buffer) {
@@ -83,7 +96,8 @@ public final class SyncSkillsS2CPacket {
             int level = buffer.readVarInt();
             experience.put(category, new CategoryExperience(xp, level));
         }
-        return new SyncSkillsS2CPacket(unlocked, points, experience);
+        int miningAbilitySelection = buffer.readVarInt();
+        return new SyncSkillsS2CPacket(unlocked, points, experience, miningAbilitySelection);
     }
 
     /** Called on the client main thread; the registered handler is client-only. */

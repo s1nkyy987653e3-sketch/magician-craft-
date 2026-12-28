@@ -56,6 +56,11 @@ public final class ManaManager {
      * only while mana mode is active and the full cost is available.
      */
     public static boolean tryConsume(ServerPlayer player, SkillData data, float cost) {
+        return tryConsume(player, data, cost, true);
+    }
+
+    /** Variant for transactional abilities which may need to refund a failed cast. */
+    public static boolean tryConsume(ServerPlayer player, SkillData data, float cost, boolean awardXp) {
         if (player.level().isClientSide || data == null || !data.isManaActive()
                 || !Float.isFinite(cost) || cost < 0.0F) {
             return false;
@@ -66,7 +71,10 @@ public final class ManaManager {
         if (data.getCurrentMana() < cost) {
             return false;
         }
-        consume(player, data, cost, true);
+        consume(player, data, cost, awardXp);
+        if (!awardXp) {
+            SkillNetwork.syncMana(player, data, true);
+        }
         return true;
     }
 

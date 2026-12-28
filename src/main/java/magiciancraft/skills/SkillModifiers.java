@@ -16,7 +16,6 @@ public final class SkillModifiers {
     private static final double DAMAGE_AMOUNT = 1.0D;
     private static final double MANA_MAX_AMOUNT = 190.0D;
     private static final double MANA_REGEN_AMOUNT = 3.0D;
-    public static final float MINING_SPEED_MULTIPLIER = 1.25F;
 
     private SkillModifiers() {
     }

@@ -20,7 +20,8 @@ public final class ClientSkillNetwork {
     }
 
     public static void handleSync(SyncSkillsS2CPacket packet) {
-        ClientSkillData.update(packet.getUnlockedSkills(), packet.getSkillPoints(), packet.getExperience());
+        ClientSkillData.update(packet.getUnlockedSkills(), packet.getSkillPoints(),
+                packet.getExperience(), packet.getMiningAbilitySelection());
     }
 
     public static void handleManaSync(SyncManaS2CPacket packet) {

@@ -17,6 +17,7 @@ public final class ClientSkillData {
     private static Set<String> unlockedSkills = Set.of(SkillTree.ROOT_ID);
     private static int skillPoints;
     private static Map<ExperienceCategory, CategoryExperience> experience = defaultExperience();
+    private static int miningAbilitySelection;
 
     private ClientSkillData() {
     }
@@ -36,15 +37,23 @@ public final class ClientSkillData {
 
     public static synchronized void update(Collection<String> ids, int points,
                                            Map<ExperienceCategory, CategoryExperience> values) {
+        update(ids, points, values, 0);
+    }
+
+    public static synchronized void update(Collection<String> ids, int points,
+                                           Map<ExperienceCategory, CategoryExperience> values,
+                                           int selection) {
         Set<String> copy = new HashSet<>();
         copy.add(SkillTree.ROOT_ID);
         for (String id : ids) {
-            if (SkillNode.byId(id) != null) {
-                copy.add(id);
+            String canonical = SkillNode.canonicalId(id);
+            if (canonical != null) {
+                copy.add(canonical);
             }
         }
         unlockedSkills = Set.copyOf(copy);
         skillPoints = Math.max(0, points);
+        miningAbilitySelection = Math.max(0, Math.min(2, selection));
         EnumMap<ExperienceCategory, CategoryExperience> progress =
                 new EnumMap<>(ExperienceCategory.class);
         for (ExperienceCategory category : ExperienceCategory.values()) {
@@ -61,6 +70,10 @@ public final class ClientSkillData {
         return skillPoints;
     }
 
+    public static synchronized int getMiningAbilitySelection() {
+        return miningAbilitySelection;
+    }
+
     public static synchronized CategoryExperience getProgress(ExperienceCategory category) {
         return experience.getOrDefault(category, CategoryExperience.EMPTY);
     }
@@ -73,5 +86,6 @@ public final class ClientSkillData {
         unlockedSkills = Set.of(SkillTree.ROOT_ID);
         skillPoints = 0;
         experience = defaultExperience();
+        miningAbilitySelection = 0;
     }
 }

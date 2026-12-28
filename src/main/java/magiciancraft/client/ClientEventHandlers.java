@@ -2,6 +2,7 @@ package magiciancraft.client;
 
 import magiciancraft.MagicianCraft;
 import magiciancraft.client.gui.SkillTreeScreen;
+import magiciancraft.network.MiningAbilityC2SPacket;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.network.ToggleManaModeC2SPacket;
 import net.minecraft.client.Minecraft;
@@ -18,6 +19,10 @@ import net.minecraftforge.fml.common.Mod;
 /** Client-only screen injection and snapshot cleanup. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID, value = Dist.CLIENT)
 public final class ClientEventHandlers {
+    /* The first ordinary V is the Titan Slam shortcut; later V presses use
+     * the server-saved selection after a Sneak+V cycle. */
+    private static boolean miningActivationSeen;
+
     private ClientEventHandlers() {
     }
 
@@ -47,11 +52,26 @@ public final class ClientEventHandlers {
                 SkillNetwork.channel().sendToServer(new ToggleManaModeC2SPacket());
             }
         }
+        while (ClientKeyBindings.MINING_ABILITY.consumeClick()) {
+            if (minecraft.screen == null && minecraft.player != null && minecraft.getConnection() != null) {
+                MiningAbilityC2SPacket.Action action;
+                if (minecraft.player.isShiftKeyDown()) {
+                    action = MiningAbilityC2SPacket.Action.CYCLE;
+                    miningActivationSeen = true;
+                } else {
+                    action = miningActivationSeen ? MiningAbilityC2SPacket.Action.ACTIVATE
+                            : MiningAbilityC2SPacket.Action.ACTIVATE_TITAN_SLAM;
+                    miningActivationSeen = true;
+                }
+                SkillNetwork.channel().sendToServer(new MiningAbilityC2SPacket(action));
+            }
+        }
     }
 
     @SubscribeEvent
     public static void loggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientSkillData.clear();
         ClientManaData.clear();
+        miningActivationSeen = false;
     }
 }

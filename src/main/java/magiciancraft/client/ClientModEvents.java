@@ -26,6 +26,7 @@ public final class ClientModEvents {
     @SubscribeEvent
     public static void registerKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(ClientKeyBindings.TOGGLE_MANA);
+        event.register(ClientKeyBindings.MINING_ABILITY);
     }
 
     @SubscribeEvent

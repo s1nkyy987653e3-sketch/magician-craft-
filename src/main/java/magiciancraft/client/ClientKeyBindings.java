@@ -11,6 +11,11 @@ public final class ClientKeyBindings {
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_R,
             "key.categories.magiciancraft");
+    public static final KeyMapping MINING_ABILITY = new KeyMapping(
+            "key.magiciancraft.mining_ability",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_V,
+            "key.categories.magiciancraft");
 
     private ClientKeyBindings() {
     }

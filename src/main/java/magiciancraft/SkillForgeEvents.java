@@ -95,18 +95,6 @@ public final class SkillForgeEvents {
     }
 
     @SubscribeEvent
-    public static void breakSpeed(PlayerEvent.BreakSpeed event) {
-        Player player = event.getEntity();
-        if (player.level().isClientSide) {
-            return;
-        }
-        SkillData data = SkillCapabilities.get(player).orElse(null);
-        if (data != null && data.isUnlocked(SkillTree.MINING_SPEED_ID)) {
-            event.setNewSpeed(event.getNewSpeed() * SkillModifiers.MINING_SPEED_MULTIPLIER);
-        }
-    }
-
-    @SubscribeEvent
     public static void registerCommands(RegisterCommandsEvent event) {
         var addPointsCommand = Commands.literal("add_points")
                 .then(Commands.argument("amount", IntegerArgumentType.integer(0, 1_000_000))
