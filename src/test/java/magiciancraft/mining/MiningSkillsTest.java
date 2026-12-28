@@ -34,11 +34,13 @@ class MiningSkillsTest {
         assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:coal_ore"));
         assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:iron_ore"));
         assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:copper_ore"));
-        assertEquals(3, MiningSkills.requiredHarvestTier("minecraft:gold_ore"));
-        assertEquals(3, MiningSkills.requiredHarvestTier("minecraft:diamond_ore"));
-        assertEquals(3, MiningSkills.requiredHarvestTier("minecraft:redstone_ore"));
+        assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:gold_ore"));
+        assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:diamond_ore"));
+        assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:redstone_ore"));
         assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:lapis_ore"));
-        assertEquals(3, MiningSkills.requiredHarvestTier("minecraft:emerald_ore"));
+        assertEquals(2, MiningSkills.requiredHarvestTier("minecraft:emerald_ore"));
+        assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:basalt"));
+        assertEquals(3, MiningSkills.requiredHarvestTier("minecraft:iron_block"));
         assertEquals(4, MiningSkills.requiredHarvestTier("minecraft:obsidian"));
         assertEquals(4, MiningSkills.requiredHarvestTier("minecraft:crying_obsidian"));
         assertEquals(4, MiningSkills.requiredHarvestTier("minecraft:ancient_debris"));
@@ -73,10 +75,16 @@ class MiningSkillsTest {
         assertEquals(4, MiningSkills.tierForHardness(5.01F));
         assertEquals(Integer.MAX_VALUE, MiningSkills.tierForHardness(-1.0F));
         assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:white_wool"));
+        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:white_carpet"));
         assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:hay_block"));
         assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:glass"));
+        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:white_stained_glass"));
         assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:oak_slab"));
+        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:oak_stairs"));
+        assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:oak_fence"));
         assertEquals(0, MiningSkills.requiredHarvestTier("minecraft:poppy"));
+        assertEquals(Integer.MAX_VALUE, MiningSkills.requiredHarvestTier("minecraft:bedrock"));
+        assertEquals(Integer.MAX_VALUE, MiningSkills.requiredHarvestTier("minecraft:end_portal_frame"));
     }
 
     @Test

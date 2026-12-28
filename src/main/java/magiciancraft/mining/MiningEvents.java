@@ -84,24 +84,21 @@ public final class MiningEvents {
             event.setCanHarvest(false);
             return;
         }
+        if (MiningSkills.isUnbreakable(state, null, null)) {
+            event.setCanHarvest(false);
+            return;
+        }
         if (MiningBreak.isAbilityBreak(serverPlayer)) {
             // MiningBreak has already authorized this exact position and the
             // Forge protection event has had its opportunity to cancel.
             event.setCanHarvest(true);
             return;
         }
-        if (MiningManager.canPlayerMineBlock(serverPlayer, state)) {
-            event.setCanHarvest(true);
-            return;
-        }
-        if (MiningSkills.hasExplicitHarvestTier(state)) {
-            event.setCanHarvest(false);
-            return;
-        }
         // HarvestCheck has no BlockPos. It controls drops, not whether a block
         // may be extracted; BreakSpeed and BreakEvent have the position and are
-        // the authoritative tier gate. Keep fragile/unknown content droppable
-        // when that final guard allows it, rather than rejecting crops/flowers.
+        // the authoritative tier gate. Do not apply a second, position-less
+        // tier decision here: it would disagree with position-aware modded
+        // destroy-speed overrides and incorrectly suppress valid drops.
         event.setCanHarvest(true);
     }
 

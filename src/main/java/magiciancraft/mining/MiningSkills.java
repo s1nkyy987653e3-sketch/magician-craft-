@@ -30,10 +30,12 @@ public final class MiningSkills {
             "minecraft:coarse_dirt", "minecraft:rooted_dirt", "minecraft:podzol",
             "minecraft:mycelium", "minecraft:dirt_path", "minecraft:soul_sand", "minecraft:soul_soil",
             "minecraft:hay_block", "minecraft:glass", "minecraft:tinted_glass",
-            "minecraft:pumpkin", "minecraft:carved_pumpkin", "minecraft:melon",
-            "minecraft:crafting_table", "minecraft:chest", "minecraft:trapped_chest",
+            "minecraft:glass_pane", "minecraft:pumpkin", "minecraft:carved_pumpkin",
+            "minecraft:jack_o_lantern", "minecraft:melon", "minecraft:crafting_table",
+            "minecraft:chest", "minecraft:trapped_chest", "minecraft:barrel",
             "minecraft:torch", "minecraft:wall_torch", "minecraft:soul_torch",
-            "minecraft:soul_wall_torch");
+            "minecraft:soul_wall_torch", "minecraft:redstone_torch",
+            "minecraft:redstone_wall_torch");
     private static final Set<String> TIER_ONE = Set.of(
             "minecraft:stone", "minecraft:cobblestone", "minecraft:mossy_cobblestone",
             "minecraft:deepslate", "minecraft:cobbled_deepslate", "minecraft:polished_deepslate",
@@ -43,20 +45,22 @@ public final class MiningSkills {
             "minecraft:stone_bricks", "minecraft:mossy_stone_bricks", "minecraft:cracked_stone_bricks",
             "minecraft:chiseled_stone_bricks", "minecraft:granite", "minecraft:polished_granite",
             "minecraft:diorite", "minecraft:polished_diorite", "minecraft:andesite",
-            "minecraft:polished_andesite", "minecraft:netherrack", "minecraft:terracotta");
+            "minecraft:polished_andesite", "minecraft:netherrack", "minecraft:terracotta",
+            "minecraft:basalt", "minecraft:polished_basalt");
     private static final Set<String> TIER_TWO = Set.of(
             "minecraft:coal_ore", "minecraft:deepslate_coal_ore",
             "minecraft:iron_ore", "minecraft:deepslate_iron_ore",
             "minecraft:copper_ore", "minecraft:deepslate_copper_ore",
             "minecraft:lapis_ore", "minecraft:deepslate_lapis_ore",
-            "minecraft:nether_quartz_ore", "minecraft:basalt", "minecraft:polished_basalt");
-    private static final Set<String> TIER_THREE = Set.of(
-            "minecraft:gold_ore", "minecraft:deepslate_gold_ore",
+            "minecraft:nether_quartz_ore", "minecraft:gold_ore", "minecraft:deepslate_gold_ore",
             "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore",
             "minecraft:redstone_ore", "minecraft:deepslate_redstone_ore",
             "minecraft:lit_redstone_ore", "minecraft:deepslate_lit_redstone_ore",
             "minecraft:emerald_ore", "minecraft:deepslate_emerald_ore",
             "minecraft:nether_gold_ore");
+    private static final Set<String> TIER_THREE = Set.of(
+            "minecraft:coal_block", "minecraft:iron_block", "minecraft:diamond_block",
+            "minecraft:emerald_block", "minecraft:redstone_block");
     private static final Set<String> TIER_FOUR = Set.of(
             "minecraft:obsidian", "minecraft:crying_obsidian", "minecraft:ancient_debris",
             "minecraft:respawn_anchor", "minecraft:netherite_block");
@@ -176,7 +180,9 @@ public final class MiningSkills {
         return blockId.endsWith("_wool") || blockId.endsWith("_carpet")
                 || blockId.endsWith("_planks") || blockId.endsWith("_log")
                 || blockId.endsWith("_wood") || blockId.endsWith("_leaves")
-                || blockId.endsWith("_sapling");
+                || blockId.endsWith("_sapling") || blockId.endsWith("_torch")
+                || blockId.endsWith("_glass") || blockId.endsWith("_glass_pane")
+                || blockId.endsWith("_fence_gate");
     }
 
     /** Hardness-only fallback for modded or newly added tool-dependent blocks. */
@@ -212,8 +218,11 @@ public final class MiningSkills {
     /** Wood, plants, wool, carpet, glass and other soft families are Tier 0. */
     private static boolean isTierZeroFamily(BlockState state) {
         if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)
-                || state.is(BlockTags.PLANKS) || state.is(BlockTags.MINEABLE_WITH_AXE)
-                || state.is(BlockTags.WOOL)
+                || state.is(BlockTags.PLANKS) || state.is(BlockTags.WOOL)
+                || state.is(BlockTags.WOODEN_SLABS) || state.is(BlockTags.WOODEN_STAIRS)
+                || state.is(BlockTags.WOODEN_FENCES) || state.is(BlockTags.WOODEN_DOORS)
+                || state.is(BlockTags.WOODEN_TRAPDOORS) || state.is(BlockTags.WOODEN_BUTTONS)
+                || state.is(BlockTags.WOODEN_PRESSURE_PLATES)
                 || state.is(BlockTags.FLOWERS) || state.is(BlockTags.SAPLINGS)
                 || state.is(BlockTags.CROPS)) {
             return true;
@@ -239,8 +248,9 @@ public final class MiningSkills {
     }
 
     /**
-     * Universal position-aware gate. Known rocky/ore families keep their
-     * designed tier; every other block uses the soft-block rule or hardness.
+     * Universal position-aware gate. Soft families are explicitly Tier 0;
+     * every other breakable block uses its actual destroy speed, so rocky and
+     * metallic content cannot retain an unrelated hand-assigned tier.
      */
     public static int requiredMineTier(BlockState state, Level level, BlockPos pos) {
         if (isUnbreakable(state, level, pos)) {
@@ -254,18 +264,8 @@ public final class MiningSkills {
         if (isTierZeroFamily(state)) {
             return 0;
         }
-        String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-        if (hasExplicitHarvestTier(id)) {
-            int explicit = requiredHarvestTier(id);
-            if (explicit != 0) {
-                return explicit;
-            }
-        }
         if (level != null && pos != null
                 && !state.requiresCorrectToolForDrops() && destroySpeed < TIER_ZERO_DESTROY_SPEED) {
-            return 0;
-        }
-        if (hasExplicitHarvestTier(id)) {
             return 0;
         }
         return level != null && pos != null ? tierForHardness(destroySpeed) : requiredMineTier(state);
@@ -320,8 +320,9 @@ public final class MiningSkills {
         String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
         return id.equals("minecraft:grass") || id.equals("minecraft:tall_grass")
                 || id.equals("minecraft:grass_block") || id.equals("minecraft:snow")
-                || id.equals("minecraft:redstone_wire") || id.equals("minecraft:repeater")
-                || id.equals("minecraft:comparator") || id.endsWith("_torch")
-                || id.equals("minecraft:water") || id.equals("minecraft:lava");
+                || id.equals("minecraft:redstone_wire") || id.equals("minecraft:redstone")
+                || id.equals("minecraft:repeater") || id.equals("minecraft:comparator")
+                || id.equals("minecraft:torch")
+                || id.endsWith("_torch") || id.equals("minecraft:water") || id.equals("minecraft:lava");
     }
 }
