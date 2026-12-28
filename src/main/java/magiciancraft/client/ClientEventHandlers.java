@@ -19,10 +19,8 @@ import net.minecraftforge.fml.common.Mod;
 /** Client-only screen injection and snapshot cleanup. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID, value = Dist.CLIENT)
 public final class ClientEventHandlers {
-    /* The first ordinary V is the Titan Slam shortcut; later V presses use
-     * the server-saved selection after a Sneak+V cycle. */
-    private static boolean miningActivationSeen;
-    private static boolean miningAbilityWasDown;
+    /* Ordinary V activates the server-saved selection. Sneak+V cycles it;
+     * the default selection remains Titan Slam. */
 
     private ClientEventHandlers() {
     }
@@ -55,27 +53,11 @@ public final class ClientEventHandlers {
         }
         while (ClientKeyBindings.MINING_ABILITY.consumeClick()) {
             if (minecraft.screen == null && minecraft.player != null && minecraft.getConnection() != null) {
-                MiningAbilityC2SPacket.Action action;
-                if (minecraft.player.isShiftKeyDown()) {
-                    action = MiningAbilityC2SPacket.Action.CYCLE;
-                    miningActivationSeen = true;
-                } else {
-                    action = miningActivationSeen ? MiningAbilityC2SPacket.Action.ACTIVATE
-                            : MiningAbilityC2SPacket.Action.ACTIVATE_TITAN_SLAM;
-                    miningActivationSeen = true;
-                }
+                MiningAbilityC2SPacket.Action action = minecraft.player.isShiftKeyDown()
+                        ? MiningAbilityC2SPacket.Action.CYCLE : MiningAbilityC2SPacket.Action.ACTIVATE;
                 SkillNetwork.channel().sendToServer(new MiningAbilityC2SPacket(action));
             }
         }
-        boolean abilityDown = ClientKeyBindings.MINING_ABILITY.isDown();
-        if (miningAbilityWasDown && !abilityDown && minecraft.screen == null
-                && minecraft.player != null && minecraft.getConnection() != null) {
-            // Release is a launch intent only; the server decides whether a
-            // Quarry hover actually exists and never charges mana for it.
-            SkillNetwork.channel().sendToServer(
-                    new MiningAbilityC2SPacket(MiningAbilityC2SPacket.Action.LAUNCH));
-        }
-        miningAbilityWasDown = abilityDown;
     }
 
     @SubscribeEvent
@@ -83,7 +65,5 @@ public final class ClientEventHandlers {
         ClientSkillData.clear();
         ClientManaData.clear();
         ClientCameraEffects.clear();
-        miningActivationSeen = false;
-        miningAbilityWasDown = false;
     }
 }

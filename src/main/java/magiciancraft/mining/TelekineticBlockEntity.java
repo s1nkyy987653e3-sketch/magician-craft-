@@ -41,8 +41,14 @@ public final class TelekineticBlockEntity extends FallingBlockEntity {
 
     @Override
     public void tick() {
-        // Intentionally no super.tick(). The manager updates this entity on
-        // the server and the renderer only needs its synchronized position and
-        // BlockState on the client.
+        if (this.level().isClientSide) {
+            // Entity.baseTick supplies client position interpolation. Do not
+            // call FallingBlockEntity.tick(): its landing and drop logic would
+            // race the server-owned Quarry impact handling.
+            this.baseTick();
+        } else {
+            // The manager owns all server movement and collision checks.
+            this.tickCount++;
+        }
     }
 }

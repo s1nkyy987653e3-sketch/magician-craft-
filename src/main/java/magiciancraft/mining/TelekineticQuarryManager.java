@@ -9,6 +9,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -126,9 +129,14 @@ public final class TelekineticQuarryManager {
     private static TelekineticBlockEntity createEntity(ServerLevel level, BlockState state) {
         TelekineticBlockEntity entity = new TelekineticBlockEntity(TelekineticBlockEntity.TYPE.get(), level);
         CompoundTag tag = new CompoundTag();
+        tag.putString("id", TelekineticBlockEntity.TYPE.getId().toString());
+        tag.putUUID("UUID", UUID.randomUUID());
+        tag.put("Pos", doubleList(0.0D, 0.0D, 0.0D));
+        tag.put("Motion", doubleList(0.0D, 0.0D, 0.0D));
+        tag.put("Rotation", floatList(0.0F, 0.0F));
         tag.put("BlockState", NbtUtils.writeBlockState(state));
-        // These flags are defense in depth. The custom entity's tick is disabled,
-        // and the manager is the sole owner of drops and impacts.
+        // These flags are defense in depth. The custom entity never runs
+        // vanilla falling-block ticking; the manager owns drops and impacts.
         tag.putBoolean("CancelDrop", true);
         tag.putBoolean("DropItem", false);
         tag.putBoolean("HurtEntities", false);
@@ -138,6 +146,22 @@ public final class TelekineticQuarryManager {
             throw new IllegalStateException("Could not create the Quarry block visual");
         }
         return entity;
+    }
+
+    private static ListTag doubleList(double... values) {
+        ListTag list = new ListTag();
+        for (double value : values) {
+            list.add(DoubleTag.valueOf(value));
+        }
+        return list;
+    }
+
+    private static ListTag floatList(float... values) {
+        ListTag list = new ListTag();
+        for (float value : values) {
+            list.add(FloatTag.valueOf(value));
+        }
+        return list;
     }
 
     private static void configureHolding(TelekineticBlockEntity entity) {
@@ -241,15 +265,20 @@ public final class TelekineticQuarryManager {
         }
         // Do not raycast or test collisions during HOLDING. In particular, the
         // source floor and the player's bounding box are irrelevant here.
-        Vec3 holdPos = hoverPosition(owner);
+        Vec3 desired = hoverPosition(owner);
+        Vec3 current = tracked.entity.position();
+        Vec3 next = current.add(desired.subtract(current).scale(0.25D));
+        if (current.distanceToSqr(desired) < 1.0E-4D) {
+            next = desired;
+        }
         tracked.entity.noPhysics = true;
         tracked.entity.setNoGravity(true);
-        tracked.entity.setPos(holdPos.x, holdPos.y, holdPos.z);
+        tracked.entity.setPos(next.x, next.y, next.z);
         tracked.entity.setDeltaMovement(Vec3.ZERO);
         tracked.entity.setOnGround(false);
         tracked.entity.hurtMarked = true;
         if (tracked.age % 5 == 0) {
-            tracked.level.sendParticles(ParticleTypes.SOUL, holdPos.x, holdPos.y, holdPos.z,
+            tracked.level.sendParticles(ParticleTypes.SOUL, next.x, next.y, next.z,
                     3, 0.18D, 0.18D, 0.18D, 0.025D);
         }
     }
@@ -267,7 +296,9 @@ public final class TelekineticQuarryManager {
     private static void tickLaunched(TelekineticBlock tracked) {
         tracked.age++;
         if (tracked.age >= LAUNCH_TIMEOUT_TICKS) {
-            impact(tracked, tracked.entity.position(), false);
+            // A timeout is not a collision: restore the source rather than
+            // awarding loot without the requested impact event.
+            despawn(tracked);
             return;
         }
         Vec3 current = tracked.entity.position();
@@ -475,8 +506,8 @@ public final class TelekineticQuarryManager {
     /** Server shutdown discards transient entities without creating new drops. */
     public static void cancelAll() {
         for (TelekineticBlock tracked : List.copyOf(ACTIVE.values())) {
-            ACTIVE.remove(tracked.entity.getUUID(), tracked);
-            tracked.entity.discard();
+            // Cleanup is not an impact and must not delete the source block.
+            despawn(tracked);
         }
         ACTIVE.clear();
         HOVER_BY_OWNER.clear();
