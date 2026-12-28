@@ -7,6 +7,7 @@ import magiciancraft.skills.SkillData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -44,6 +45,19 @@ public final class MiningEvents {
         if (Float.isFinite(speed) && speed >= 0.0F) {
             float boosted = speed * multiplier;
             event.setNewSpeed(Float.isFinite(boosted) ? boosted : Float.MAX_VALUE);
+        }
+    }
+
+    /** Final server guard for creative and other alternate break paths. */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void blockBreak(BlockEvent.BreakEvent event) {
+        if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (PureMagicianEvents.isBannedTool(player.getMainHandItem())
+                || (player.getMainHandItem().isEmpty()
+                && !MiningManager.canPlayerMineBlock(player, event.getState()))) {
+            event.setCanceled(true);
         }
     }
 

@@ -122,7 +122,7 @@ public final class TelekineticQuarryManager {
         }
         TelekineticBlock tracked = ACTIVE.get(entityId);
         if (tracked == null || tracked.phase != Phase.HOVER || tracked.entity.isRemoved()
-                || tracked.owner.getUUID().equals(player.getUUID()) == false) {
+                || !tracked.owner.getUUID().equals(player.getUUID())) {
             HOVER_BY_OWNER.remove(player.getUUID(), entityId);
             if (tracked != null) {
                 ACTIVE.remove(entityId, tracked);
@@ -135,7 +135,6 @@ public final class TelekineticQuarryManager {
         tracked.phase = Phase.LAUNCH;
         tracked.age = 0;
         tracked.lastPosition = tracked.entity.position();
-        tracked.launchSpeed = LAUNCH_SPEED;
         Vec3 look = player.getLookAngle();
         if (look.lengthSqr() < 1.0E-6D) {
             look = new Vec3(0.0D, 0.0D, 1.0D);
@@ -274,8 +273,16 @@ public final class TelekineticQuarryManager {
     }
 
     private static LivingEntity findCollision(TelekineticBlock tracked) {
+        Vec3 current = tracked.entity.position();
+        double reach = 0.35D;
+        if (tracked.lastPosition != null) {
+            Vec3 delta = current.subtract(tracked.lastPosition);
+            // Inflate along the swept tick distance so a fast shot cannot pass
+            // through a mob between two server ticks.
+            reach += Math.max(Math.abs(delta.x), Math.max(Math.abs(delta.y), Math.abs(delta.z)));
+        }
         return tracked.level.getEntitiesOfClass(LivingEntity.class,
-                tracked.entity.getBoundingBox().inflate(0.35D),
+                tracked.entity.getBoundingBox().inflate(reach),
                 entity -> entity != tracked.owner && entity.isAlive()).stream().findFirst().orElse(null);
     }
 
@@ -285,7 +292,6 @@ public final class TelekineticQuarryManager {
             return;
         }
         HOVER_BY_OWNER.remove(tracked.owner.getUUID(), id);
-        tracked.impacted = true;
         Vec3 impact = tracked.entity.position();
         BlockPos pos = BlockPos.containing(impact);
         dropLoot(tracked, pos);
@@ -398,7 +404,7 @@ public final class TelekineticQuarryManager {
         HOVER_BY_OWNER.remove(tracked.owner.getUUID(), id);
         if (tracked.phase == Phase.HOVER) {
             restoreSource(tracked.level, tracked.sourcePos, tracked.state);
-        } else if (!tracked.entity.isRemoved()) {
+        } else if (!tracked.entity.isRemoved() && tracked.entity.level() == tracked.level) {
             dropLoot(tracked, BlockPos.containing(tracked.entity.position()));
         }
         tracked.entity.discard();
@@ -446,9 +452,7 @@ public final class TelekineticQuarryManager {
         private Phase phase = Phase.HOVER;
         private int age;
         private Vec3 lastPosition;
-        private double launchSpeed;
         private LivingEntity collisionTarget;
-        private boolean impacted;
 
         private TelekineticBlock(ServerPlayer owner, FallingBlockEntity entity,
                                  ServerLevel level, BlockState state, BlockPos sourcePos) {

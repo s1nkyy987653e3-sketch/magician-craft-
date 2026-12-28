@@ -282,9 +282,9 @@ public final class MiningAbilityManager {
         if (broken > 0) {
             level.playSound(null, BlockPos.containing(center), SoundEvents.STONE_BREAK,
                     SoundSource.BLOCKS, 0.9F, 0.7F);
-            level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
-                    SoundSource.PLAYERS, 0.55F, state.swingParity == 0 ? 1.15F : 0.9F);
         }
+        level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
+                SoundSource.PLAYERS, 0.55F, state.swingParity == 0 ? 1.15F : 0.9F);
     }
 
     /** Returns a deduplicated 3x3 cross-section perpendicular to the look vector. */

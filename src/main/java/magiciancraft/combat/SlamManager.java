@@ -44,13 +44,16 @@ public final class SlamManager {
             restore(previous);
         }
         boolean originalNoGravity = target.isNoGravity();
+        // Clear ground contact without adding a visible teleport of a full block.
+        double launchStartY = target.getY() + 0.05D;
+        target.teleportTo(target.getX(), launchStartY, target.getZ());
         // No gravity during the short upward phase makes the launch height
         // deterministic instead of depending on each mob's gravity attribute.
         target.setNoGravity(true);
         target.setDeltaMovement(new Vec3(0.0D, LAUNCH_VELOCITY, 0.0D));
         target.hurtMarked = true;
         target.fallDistance = 0.0F;
-        ACTIVE.put(id, new SlamState(owner, target, level, originalNoGravity));
+        ACTIVE.put(id, new SlamState(owner, target, level, originalNoGravity, launchStartY));
         level.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT,
                 target.getX(), target.getY() + 0.5D, target.getZ(),
                 12, 0.3D, 0.3D, 0.3D, 0.06D);
@@ -73,6 +76,12 @@ public final class SlamManager {
             }
             state.remainingTicks--;
             if (state.phase == Phase.UPWARD && state.remainingTicks <= DURATION_TICKS - UPWARD_TICKS) {
+                // Different mob movement implementations must not change the
+                // requested 2.5–3.5 block apex. Correct only large deviations.
+                double desiredY = state.launchStartY + LAUNCH_HEIGHT;
+                if (Math.abs(state.target.getY() - desiredY) > 0.5D) {
+                    state.target.teleportTo(state.target.getX(), desiredY, state.target.getZ());
+                }
                 state.phase = Phase.DOWNWARD;
                 state.target.setNoGravity(false);
                 state.target.setDeltaMovement(new Vec3(0.0D, -1.5D, 0.0D));
@@ -196,16 +205,18 @@ public final class SlamManager {
         private final LivingEntity target;
         private final ServerLevel level;
         private final boolean originalNoGravity;
+        private final double launchStartY;
         private int remainingTicks = DURATION_TICKS;
         private int downwardTicks;
         private Phase phase = Phase.UPWARD;
 
         private SlamState(ServerPlayer owner, LivingEntity target, ServerLevel level,
-                          boolean originalNoGravity) {
+                          boolean originalNoGravity, double launchStartY) {
             this.owner = owner;
             this.target = target;
             this.level = level;
             this.originalNoGravity = originalNoGravity;
+            this.launchStartY = launchStartY;
         }
     }
 }

@@ -40,7 +40,9 @@ public final class MiningBreak {
             return false;
         }
         BlockState state = level.getBlockState(pos);
-        if (!isBreakable(level, pos, state)) {
+        if (!canAbilityBreak(player, pos, state)) {
+            // Every ability removal, including Quarry extraction, passes through
+            // the same hardness-tier and banned-tool authorization check.
             return false;
         }
 
@@ -54,12 +56,13 @@ public final class MiningBreak {
             }
 
             BlockEntity blockEntity = level.getBlockEntity(pos);
-            if (drop) {
-                // Use the block's normal loot table and the held tool's enchantments.
-                Block.dropResources(state, level, pos, blockEntity, player, player.getMainHandItem(), false);
-            }
             if (!level.removeBlock(pos, false)) {
                 return false;
+            }
+            if (drop) {
+                // Drop only after successful removal, so a rejected removal can
+                // never leave loot behind while the original block remains intact.
+                Block.dropResources(state, level, pos, blockEntity, player, player.getMainHandItem(), false);
             }
             if (drop && experience > 0) {
                 state.getBlock().popExperience(level, pos, experience);

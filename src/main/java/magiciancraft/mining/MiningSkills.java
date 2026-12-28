@@ -116,7 +116,7 @@ public final class MiningSkills {
             return 4;
         }
         // Colored terracotta belongs to the same soft-block Tier 1 family.
-        return blockId.endsWith("_terracotta") ? 1 : 0;
+        return blockId.startsWith("minecraft:") && blockId.endsWith("_terracotta") ? 1 : 0;
     }
 
     /**
