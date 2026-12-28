@@ -84,6 +84,12 @@ public final class MiningEvents {
             event.setCanHarvest(false);
             return;
         }
+        if (MiningBreak.isAbilityBreak(serverPlayer)) {
+            // MiningBreak has already authorized this exact position and the
+            // Forge protection event has had its opportunity to cancel.
+            event.setCanHarvest(true);
+            return;
+        }
         if (MiningManager.canPlayerMineBlock(serverPlayer, state)) {
             event.setCanHarvest(true);
             return;

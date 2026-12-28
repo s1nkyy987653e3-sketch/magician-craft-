@@ -91,6 +91,11 @@ public final class MiningAbilityManager {
                 || !player.isAlive() || player.isSpectator()) {
             return false;
         }
+        // A second activation always resolves an existing hover, even if the
+        // player cycled to another ability while the block was in the air.
+        if (TelekineticQuarryManager.launchHeld(player)) {
+            return true;
+        }
         if (ability == null || !data.isUnlocked(ability.getNodeId())) {
             player.displayClientMessage(Component.translatable(
                     "message.magiciancraft.mining_ability_locked"), true);
@@ -99,12 +104,6 @@ public final class MiningAbilityManager {
         if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
             PureMagicianEvents.rejectBannedTool(player, player.getMainHandItem());
             return false;
-        }
-        // The second Quarry intent launches the already extracted block and does
-        // not charge the extraction mana a second time.
-        if (ability == MiningSkills.Ability.TELEKINETIC_QUARRY
-                && TelekineticQuarryManager.launchHeld(player)) {
-            return true;
         }
         if (!data.isManaActive() || data.getCurrentMana() < ability.getManaCost()) {
             player.displayClientMessage(Component.translatable(

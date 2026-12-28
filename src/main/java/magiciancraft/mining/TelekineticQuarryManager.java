@@ -506,8 +506,8 @@ public final class TelekineticQuarryManager {
     /** Server shutdown discards transient entities without creating new drops. */
     public static void cancelAll() {
         for (TelekineticBlock tracked : List.copyOf(ACTIVE.values())) {
-            // Cleanup is not an impact and must not delete the source block.
-            despawn(tracked);
+            ACTIVE.remove(tracked.entity.getUUID(), tracked);
+            tracked.entity.discard();
         }
         ACTIVE.clear();
         HOVER_BY_OWNER.clear();
