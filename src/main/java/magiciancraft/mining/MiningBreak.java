@@ -84,7 +84,7 @@ public final class MiningBreak {
                 || !isBreakable(level, pos, state)) {
             return false;
         }
-        return MiningManager.canPlayerMineBlock(player, state);
+        return MiningManager.canPlayerMineBlock(player, level, pos, state);
     }
 
     /** Checks the non-event conditions shared by all ability targeting code. */

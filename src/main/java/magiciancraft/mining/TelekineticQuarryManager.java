@@ -9,13 +9,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
@@ -35,19 +37,18 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Two-stage, server-authoritative Telekinetic Quarry hover/launch mechanics. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class TelekineticQuarryManager {
-    private static final double TARGET_RANGE = 8.0D;
-    private static final double HOVER_DISTANCE = 2.0D;
-    private static final double HOVER_HEIGHT = 1.5D;
-    private static final double LAUNCH_SPEED = 1.8D;
-    private static final int HOVER_DURATION_TICKS = 100;
+    private static final double TARGET_RANGE = 7.0D;
+    private static final double HOVER_DISTANCE = 2.2D;
+    private static final double LAUNCH_SPEED = 1.75D;
     private static final int LAUNCH_TIMEOUT_TICKS = 100;
-    private static final float IMPACT_DAMAGE = 10.0F;
+    private static final float IMPACT_DAMAGE = 12.0F;
 
     /* Entity id -> tracked block, and owner id -> the currently hovered entity. */
     private static final Map<UUID, TelekineticBlock> ACTIVE = new ConcurrentHashMap<>();
@@ -70,11 +71,12 @@ public final class TelekineticQuarryManager {
         return MiningBreak.canAbilityBreak(player, pos, state) ? pos : null;
     }
 
-    /** Extracts the aimed block and starts its five-second hover phase. */
+    /** Extracts the aimed block without drops and starts its collision-free hover. */
     public static boolean extract(ServerPlayer player) {
         if (player == null || !(player.level() instanceof ServerLevel level)
                 || !player.isAlive() || player.isRemoved() || player.isSpectator()
-                || PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
+                || PureMagicianEvents.isBannedTool(player.getMainHandItem())
+                || HOVER_BY_OWNER.containsKey(player.getUUID())) {
             return false;
         }
         BlockPos sourcePos = findTarget(player);
@@ -82,29 +84,28 @@ public final class TelekineticQuarryManager {
             return false;
         }
         BlockState state = level.getBlockState(sourcePos);
+        // This is the only source-removal pass. Protection events still run,
+        // but no loot is emitted until the launched block actually impacts.
         if (!MiningBreak.breakBlock(player, sourcePos, false)) {
             return false;
         }
 
-        FallingBlockEntity entity = null;
+        TelekineticBlockEntity entity = null;
         TelekineticBlock tracked = null;
         try {
-            entity = FallingBlockEntity.fall(level, sourcePos, state);
-            if (entity == null || entity.isRemoved()) {
+            entity = createEntity(level, state);
+            Vec3 holdPos = hoverPosition(player);
+            entity.setPos(holdPos.x, holdPos.y, holdPos.z);
+            configureHolding(entity);
+            tracked = new TelekineticBlock(player, entity, level, state, sourcePos);
+            if (!level.addFreshEntity(entity)) {
+                entity.discard();
                 restoreSource(level, sourcePos, state);
                 return false;
             }
-            configureEntity(entity);
-            tracked = new TelekineticBlock(player, entity, level, state, sourcePos);
-            Vec3 hover = hoverPosition(tracked);
-            entity.setPos(hover.x, hover.y, hover.z);
-            entity.setOnGround(false);
-            entity.setNoGravity(true);
-            entity.setDeltaMovement(Vec3.ZERO);
-            entity.hurtMarked = true;
             ACTIVE.put(entity.getUUID(), tracked);
             HOVER_BY_OWNER.put(player.getUUID(), entity.getUUID());
-            level.sendParticles(ParticleTypes.SOUL, hover.x, hover.y, hover.z,
+            level.sendParticles(ParticleTypes.SOUL, holdPos.x, holdPos.y, holdPos.z,
                     16, 0.3D, 0.3D, 0.3D, 0.04D);
             level.playSound(null, sourcePos, SoundEvents.FIRE_EXTINGUISH,
                     SoundSource.BLOCKS, 0.8F, 1.25F);
@@ -122,6 +123,31 @@ public final class TelekineticQuarryManager {
         }
     }
 
+    private static TelekineticBlockEntity createEntity(ServerLevel level, BlockState state) {
+        TelekineticBlockEntity entity = new TelekineticBlockEntity(TelekineticBlockEntity.TYPE.get(), level);
+        CompoundTag tag = new CompoundTag();
+        tag.put("BlockState", NbtUtils.writeBlockState(state));
+        // These flags are defense in depth. The custom entity's tick is disabled,
+        // and the manager is the sole owner of drops and impacts.
+        tag.putBoolean("CancelDrop", true);
+        tag.putBoolean("DropItem", false);
+        tag.putBoolean("HurtEntities", false);
+        tag.putBoolean("NoGravity", true);
+        entity.load(tag);
+        if (entity.getBlockState().isAir()) {
+            throw new IllegalStateException("Could not create the Quarry block visual");
+        }
+        return entity;
+    }
+
+    private static void configureHolding(TelekineticBlockEntity entity) {
+        entity.noPhysics = true;
+        entity.setNoGravity(true);
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.setOnGround(false);
+        entity.hurtMarked = true;
+    }
+
     /** Launches the block held by this player, if a hover is active. */
     public static boolean launchHeld(ServerPlayer player) {
         if (player == null || !(player.level() instanceof ServerLevel)
@@ -134,7 +160,7 @@ public final class TelekineticQuarryManager {
             return false;
         }
         TelekineticBlock tracked = ACTIVE.get(entityId);
-        if (tracked == null || tracked.phase != Phase.HOVER || tracked.entity.isRemoved()
+        if (tracked == null || tracked.phase != Phase.HOLDING || tracked.entity.isRemoved()
                 || !tracked.ownerId.equals(player.getUUID()) || !ownerValid(tracked)) {
             HOVER_BY_OWNER.remove(player.getUUID(), entityId);
             if (tracked != null) {
@@ -144,41 +170,26 @@ public final class TelekineticQuarryManager {
         }
 
         HOVER_BY_OWNER.remove(player.getUUID(), entityId);
-        tracked.phase = Phase.LAUNCH;
+        tracked.phase = Phase.LAUNCHED;
         tracked.age = 0;
-        tracked.lastPosition = tracked.entity.position();
+        tracked.collisionTargetId = null;
         Vec3 look = player.getLookAngle();
         if (look.lengthSqr() < 1.0E-6D) {
             look = new Vec3(0.0D, 0.0D, 1.0D);
         } else {
             look = look.normalize();
         }
-        tracked.launchVelocity = look.scale(LAUNCH_SPEED).add(0.0D, 0.12D, 0.0D);
-        // FallingBlockEntity's own gravity and landing code stays disabled.
-        // The server tick below integrates this velocity and owns all impacts.
+        tracked.launchVelocity = look.scale(LAUNCH_SPEED);
+        // The custom entity never runs vanilla falling-block ticking. Enable
+        // collision physics for the server-owned launch movement below.
+        tracked.entity.noPhysics = false;
+        tracked.entity.setNoGravity(false);
+        tracked.entity.setDeltaMovement(tracked.launchVelocity);
         tracked.entity.setOnGround(false);
-        tracked.entity.setNoGravity(true);
-        tracked.entity.setDeltaMovement(Vec3.ZERO);
         tracked.entity.hurtMarked = true;
         tracked.level.playSound(null, tracked.entity.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
                 SoundSource.BLOCKS, 0.9F, 0.75F);
         return true;
-    }
-
-    private static void configureEntity(FallingBlockEntity entity) {
-        // Vanilla landing logic must never create a second drop or damage pass.
-        CompoundTag flags = new CompoundTag();
-        entity.saveWithoutId(flags);
-        flags.putBoolean("CancelDrop", true);
-        flags.putBoolean("HurtEntities", false);
-        flags.putBoolean("DropItem", false);
-        flags.putBoolean("NoGravity", true);
-        entity.load(flags);
-        entity.dropItem = false;
-        entity.setOnGround(false);
-        entity.setNoGravity(true);
-        entity.setDeltaMovement(Vec3.ZERO);
-        entity.hurtMarked = true;
     }
 
     @SubscribeEvent
@@ -196,14 +207,14 @@ public final class TelekineticQuarryManager {
                 continue;
             }
             if (tracked.entity.isRemoved() || !tracked.entity.isAlive()) {
-                if (tracked.phase == Phase.LAUNCH) {
-                    impact(tracked, true);
+                if (tracked.phase == Phase.LAUNCHED) {
+                    impact(tracked, tracked.entity.position(), true);
                 } else {
                     despawn(tracked);
                 }
                 continue;
             }
-            if (tracked.phase == Phase.HOVER) {
+            if (tracked.phase == Phase.HOLDING) {
                 tickHover(tracked);
             } else {
                 tickLaunched(tracked);
@@ -223,132 +234,129 @@ public final class TelekineticQuarryManager {
 
     private static void tickHover(TelekineticBlock tracked) {
         tracked.age++;
-        if (tracked.age >= HOVER_DURATION_TICKS) {
-            // Expiration still resolves the single loot drop for the extracted block.
-            impact(tracked, false);
+        ServerPlayer owner = owner(tracked);
+        if (owner == null) {
+            cancelOwned(tracked);
             return;
         }
-        Vec3 current = tracked.entity.position();
-        Vec3 desired = hoverPosition(tracked);
-        double blend = 0.18D;
-        double x = current.x + (desired.x - current.x) * blend;
-        double y = current.y + (desired.y - current.y) * blend;
-        double z = current.z + (desired.z - current.z) * blend;
-        tracked.entity.setPos(x, y, z);
-        tracked.entity.setOnGround(false);
+        // Do not raycast or test collisions during HOLDING. In particular, the
+        // source floor and the player's bounding box are irrelevant here.
+        Vec3 holdPos = hoverPosition(owner);
+        tracked.entity.noPhysics = true;
+        tracked.entity.setNoGravity(true);
+        tracked.entity.setPos(holdPos.x, holdPos.y, holdPos.z);
         tracked.entity.setDeltaMovement(Vec3.ZERO);
+        tracked.entity.setOnGround(false);
         tracked.entity.hurtMarked = true;
         if (tracked.age % 5 == 0) {
-            tracked.level.sendParticles(ParticleTypes.SOUL, x, y, z,
+            tracked.level.sendParticles(ParticleTypes.SOUL, holdPos.x, holdPos.y, holdPos.z,
                     3, 0.18D, 0.18D, 0.18D, 0.025D);
         }
     }
 
-    private static Vec3 hoverPosition(TelekineticBlock tracked) {
-        Vec3 sourceHover = Vec3.atCenterOf(tracked.sourcePos).add(0.0D, HOVER_HEIGHT, 0.0D);
-        ServerPlayer owner = owner(tracked);
-        if (owner == null) {
-            return sourceHover;
-        }
+    private static Vec3 hoverPosition(ServerPlayer owner) {
         Vec3 look = owner.getLookAngle();
         if (look.lengthSqr() < 1.0E-6D) {
             look = new Vec3(0.0D, 0.0D, 1.0D);
         } else {
             look = look.normalize();
         }
-        Vec3 inFront = owner.getEyePosition().add(look.scale(HOVER_DISTANCE));
-        // Keep the hover at the elevated source height while it follows the
-        // horizontal line of sight of the player.
-        Vec3 desired = new Vec3(inFront.x, sourceHover.y, inFront.z);
-        if (hoverSpaceFree(tracked.level, desired)) {
-            return desired;
-        }
-        if (hoverSpaceFree(tracked.level, sourceHover)) {
-            return sourceHover;
-        }
-        for (int height = 2; height <= 4; height++) {
-            Vec3 candidate = Vec3.atCenterOf(tracked.sourcePos).add(0.0D, height, 0.0D);
-            if (hoverSpaceFree(tracked.level, candidate)) {
-                return candidate;
-            }
-        }
-        return sourceHover;
-    }
-
-    private static boolean hoverSpaceFree(ServerLevel level, Vec3 position) {
-        BlockPos pos = BlockPos.containing(position);
-        return level.getBlockState(pos.below()).isAir()
-                && level.getBlockState(pos).isAir() && level.getBlockState(pos.above()).isAir();
+        return owner.getEyePosition().add(look.scale(HOVER_DISTANCE));
     }
 
     private static void tickLaunched(TelekineticBlock tracked) {
         tracked.age++;
+        if (tracked.age >= LAUNCH_TIMEOUT_TICKS) {
+            impact(tracked, tracked.entity.position(), false);
+            return;
+        }
         Vec3 current = tracked.entity.position();
-        Vec3 next = current.add(tracked.launchVelocity);
-        LivingEntity collision = findCollision(tracked, current, next);
-        if (collision != null) {
-            tracked.collisionTargetId = collision.getUUID();
-            impact(tracked, true);
-            return;
-        }
-
-        // Ray trace the complete tick segment, including walls and ceilings
-        // which a ground-only check would miss.
+        Vec3 velocity = tracked.launchVelocity;
+        Vec3 next = current.add(velocity);
         double centerOffset = tracked.entity.getBbHeight() * 0.5D;
+        Vec3 rayFrom = current.add(0.0D, centerOffset, 0.0D);
+        Vec3 rayTo = next.add(0.0D, centerOffset, 0.0D);
+
+        Collision entityCollision = findEntityCollision(tracked, current, next);
         BlockHitResult blockHit = tracked.level.clip(new ClipContext(
-                current.add(0.0D, centerOffset, 0.0D),
-                next.add(0.0D, centerOffset, 0.0D),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, tracked.entity));
-        if (blockHit.getType() == HitResult.Type.BLOCK || tracked.age >= LAUNCH_TIMEOUT_TICKS) {
-            impact(tracked, true);
+                rayFrom, rayTo, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, tracked.entity));
+        boolean blockCollision = blockHit.getType() == HitResult.Type.BLOCK;
+        if (entityCollision != null && (!blockCollision
+                || current.distanceToSqr(entityCollision.point) <= current.distanceToSqr(blockHit.getLocation()))) {
+            tracked.collisionTargetId = entityCollision.entity.getUUID();
+            impact(tracked, entityCollision.point, true);
+            return;
+        }
+        if (blockCollision) {
+            impact(tracked, blockHit.getLocation(), true);
             return;
         }
 
-        tracked.lastPosition = current;
-        tracked.entity.setPos(next.x, next.y, next.z);
-        tracked.entity.setOnGround(false);
-        tracked.entity.setDeltaMovement(Vec3.ZERO);
+        // Move with normal block collision physics, but never call the native
+        // FallingBlockEntity.tick method (the custom entity's tick is a no-op).
+        tracked.entity.noPhysics = false;
+        tracked.entity.setDeltaMovement(velocity);
+        tracked.entity.move(MoverType.SELF, velocity);
         tracked.entity.hurtMarked = true;
-        // A small server-side gravity/drag curve keeps the shot readable while
-        // the initial velocity remains along the player's look direction.
-        tracked.launchVelocity = tracked.launchVelocity.scale(0.98D).add(0.0D, -0.04D, 0.0D);
+        Vec3 moved = tracked.entity.position();
+        if (moved.distanceToSqr(next) > 1.0E-6D || tracked.entity.onGround()) {
+            impact(tracked, moved, true);
+            return;
+        }
+        tracked.launchVelocity = velocity.scale(0.98D).add(0.0D, -0.04D, 0.0D);
+        tracked.entity.setDeltaMovement(tracked.launchVelocity);
     }
 
-    private static LivingEntity findCollision(TelekineticBlock tracked, Vec3 current, Vec3 next) {
-        Vec3 previous = tracked.lastPosition == null ? current : tracked.lastPosition;
-        AABB from = boxAt(tracked.entity, previous);
-        AABB to = boxAt(tracked.entity, next);
+    private static Collision findEntityCollision(TelekineticBlock tracked, Vec3 current, Vec3 next) {
+        double centerOffset = tracked.entity.getBbHeight() * 0.5D;
+        Vec3 from = current.add(0.0D, centerOffset, 0.0D);
+        Vec3 to = next.add(0.0D, centerOffset, 0.0D);
+        AABB fromBox = boxAt(tracked.entity, current);
+        AABB toBox = boxAt(tracked.entity, next);
         AABB swept = new AABB(
-                Math.min(from.minX, to.minX), Math.min(from.minY, to.minY), Math.min(from.minZ, to.minZ),
-                Math.max(from.maxX, to.maxX), Math.max(from.maxY, to.maxY), Math.max(from.maxZ, to.maxZ)
-        ).inflate(0.12D);
-        return tracked.level.getEntitiesOfClass(LivingEntity.class, swept,
-                entity -> !entity.getUUID().equals(tracked.ownerId) && entity.isAlive())
-                .stream().findFirst().orElse(null);
+                Math.min(fromBox.minX, toBox.minX), Math.min(fromBox.minY, toBox.minY),
+                Math.min(fromBox.minZ, toBox.minZ), Math.max(fromBox.maxX, toBox.maxX),
+                Math.max(fromBox.maxY, toBox.maxY), Math.max(fromBox.maxZ, toBox.maxZ))
+                .inflate(0.12D);
+        double halfWidth = tracked.entity.getBbWidth() * 0.5D;
+        double halfHeight = tracked.entity.getBbHeight() * 0.5D;
+        Collision best = null;
+        for (LivingEntity target : tracked.level.getEntitiesOfClass(LivingEntity.class, swept,
+                entity -> !entity.getUUID().equals(tracked.ownerId) && entity.isAlive())) {
+            Optional<Vec3> hit = target.getBoundingBox()
+                    .inflate(halfWidth, halfHeight, halfWidth).clip(from, to);
+            if (hit.isPresent()) {
+                double distance = from.distanceToSqr(hit.get());
+                if (best == null || distance < best.distance) {
+                    best = new Collision(target, hit.get(), distance);
+                }
+            }
+        }
+        return best;
     }
 
-    private static AABB boxAt(FallingBlockEntity entity, Vec3 position) {
+    private static AABB boxAt(Entity entity, Vec3 position) {
         double halfWidth = entity.getBbWidth() * 0.5D;
         return new AABB(position.x - halfWidth, position.y, position.z - halfWidth,
                 position.x + halfWidth, position.y + entity.getBbHeight(), position.z + halfWidth);
     }
 
-    private static void impact(TelekineticBlock tracked, boolean kinetic) {
+    private static void impact(TelekineticBlock tracked, Vec3 impact, boolean kinetic) {
         UUID id = tracked.entity.getUUID();
         if (!ACTIVE.remove(id, tracked)) {
             return;
         }
         ServerPlayer owner = owner(tracked);
         HOVER_BY_OWNER.remove(tracked.ownerId, id);
-        Vec3 impact = tracked.entity.position();
-        BlockPos pos = BlockPos.containing(impact);
-        dropLoot(tracked, pos, owner);
+        Vec3 point = impact == null ? tracked.entity.position() : impact;
+        BlockPos pos = BlockPos.containing(point);
+        dropLoot(tracked, point, owner);
 
         tracked.level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, tracked.state),
-                impact.x, impact.y, impact.z, 36, 0.65D, 0.65D, 0.65D, 0.08D);
-        tracked.level.sendParticles(ParticleTypes.CRIT, impact.x, impact.y, impact.z,
+                point.x, point.y, point.z, 48, 0.65D, 0.65D, 0.65D, 0.08D);
+        tracked.level.sendParticles(ParticleTypes.CRIT, point.x, point.y, point.z,
                 24, 0.55D, 0.55D, 0.55D, 0.09D);
-        tracked.level.sendParticles(ParticleTypes.LARGE_SMOKE, impact.x, impact.y, impact.z,
+        tracked.level.sendParticles(ParticleTypes.LARGE_SMOKE, point.x, point.y, point.z,
                 12, 0.45D, 0.45D, 0.45D, 0.035D);
         tracked.level.playSound(null, pos, SoundEvents.STONE_BREAK,
                 SoundSource.BLOCKS, 1.2F, 1.8F);
@@ -360,48 +368,46 @@ public final class TelekineticQuarryManager {
         }
 
         if (kinetic && owner != null) {
-            damageEntities(tracked, impact, owner);
+            damageEntities(tracked, point, owner);
         }
         tracked.entity.discard();
     }
 
-    private static void dropLoot(TelekineticBlock tracked, BlockPos pos, ServerPlayer owner) {
-        // The source was removed without drops. This is its only loot/XP pass.
-        Block.dropResources(tracked.state, tracked.level, pos, null,
-                owner, ItemStack.EMPTY);
+    private static void dropLoot(TelekineticBlock tracked, Vec3 point, ServerPlayer owner) {
+        // Use the normal loot table, but spawn each resulting item at the actual
+        // hit point instead of Block.dropResources' block-center/random offset.
+        List<ItemStack> drops = Block.getDrops(tracked.state, tracked.level,
+                BlockPos.containing(point), null, owner, ItemStack.EMPTY);
+        for (ItemStack stack : drops) {
+            if (stack.isEmpty()) {
+                continue;
+            }
+            ItemEntity item = new ItemEntity(tracked.level, point.x, point.y, point.z, stack);
+            item.setDefaultPickUpDelay();
+            item.setDeltaMovement(Vec3.ZERO);
+            item.hurtMarked = true;
+            tracked.level.addFreshEntity(item);
+        }
     }
 
     private static void damageEntities(TelekineticBlock tracked, Vec3 impact, ServerPlayer owner) {
-        LivingEntity collisionTarget = currentCollisionTarget(tracked);
-        List<LivingEntity> targets = tracked.collisionTargetId != null
-                ? (collisionTarget == null ? List.<LivingEntity>of() : List.of(collisionTarget))
-                : List.copyOf(tracked.level.getEntitiesOfClass(LivingEntity.class,
-                        tracked.entity.getBoundingBox().inflate(1.0D),
-                        entity -> !entity.getUUID().equals(owner.getUUID()) && entity.isAlive()));
-        for (LivingEntity target : targets) {
-            if (!target.isAlive()) {
-                continue;
-            }
-            CombatAbilityEvents.runWithoutProcs(owner,
-                    () -> target.hurt(tracked.level.damageSources().playerAttack(owner),
-                            IMPACT_DAMAGE));
-            if (target.isAlive()) {
-                Vec3 away = target.position().subtract(impact);
-                if (away.lengthSqr() > 1.0E-6D) {
-                    target.setDeltaMovement(target.getDeltaMovement().add(
-                            away.normalize().scale(0.45D).add(0.0D, 0.2D, 0.0D)));
-                    target.hurtMarked = true;
-                }
-            }
-        }
-    }
-
-    private static LivingEntity currentCollisionTarget(TelekineticBlock tracked) {
         if (tracked.collisionTargetId == null) {
-            return null;
+            return;
         }
         Entity entity = tracked.level.getEntity(tracked.collisionTargetId);
-        return entity instanceof LivingEntity living ? living : null;
+        if (!(entity instanceof LivingEntity target) || !target.isAlive()) {
+            return;
+        }
+        CombatAbilityEvents.runWithoutProcs(owner,
+                () -> target.hurt(tracked.level.damageSources().playerAttack(owner), IMPACT_DAMAGE));
+        if (target.isAlive()) {
+            Vec3 away = target.position().subtract(impact);
+            if (away.lengthSqr() > 1.0E-6D) {
+                target.setDeltaMovement(target.getDeltaMovement().add(
+                        away.normalize().scale(0.45D).add(0.0D, 0.2D, 0.0D)));
+                target.hurtMarked = true;
+            }
+        }
     }
 
     @SubscribeEvent
@@ -427,20 +433,18 @@ public final class TelekineticQuarryManager {
 
     @SubscribeEvent
     public static void entityLeftLevel(EntityLeaveLevelEvent event) {
-        if (!(event.getEntity() instanceof FallingBlockEntity entity)) {
+        if (!(event.getEntity() instanceof TelekineticBlockEntity entity)) {
             return;
         }
         TelekineticBlock tracked = ACTIVE.get(entity.getUUID());
         if (tracked == null || tracked.entity != entity) {
             return;
         }
-        if (tracked.phase == Phase.LAUNCH && entity.level() == tracked.level
-                && entity.isRemoved() && entity.onGround()) {
-            // Vanilla can still remove a falling block on a landing tick. Treat
-            // only that removal as an impact; a zero custom velocity is normal.
-            impact(tracked, true);
+        if (tracked.phase == Phase.LAUNCHED && entity.level() == tracked.level && entity.isRemoved()) {
+            // This is only an external removal fallback. Normal impacts remove
+            // ACTIVE first, so this event cannot produce a second loot pass.
+            impact(tracked, entity.position(), true);
         } else {
-            // Chunk unload, dimension change, and mod removal are not impacts.
             despawn(tracked);
         }
     }
@@ -448,12 +452,11 @@ public final class TelekineticQuarryManager {
     @SubscribeEvent
     public static void playerRespawned(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            // A new ServerPlayer with the same UUID must not inherit a hover.
             cancelOwned(player);
         }
     }
 
-    /** Restores a hovered source or resolves a launched block on owner cleanup. */
+    /** Restores the source on cleanup; only an actual impact creates loot. */
     public static void cancelOwned(ServerPlayer player) {
         if (player == null) {
             return;
@@ -466,17 +469,7 @@ public final class TelekineticQuarryManager {
     }
 
     private static void cancelOwned(TelekineticBlock tracked) {
-        UUID id = tracked.entity.getUUID();
-        if (!ACTIVE.remove(id, tracked)) {
-            return;
-        }
-        HOVER_BY_OWNER.remove(tracked.ownerId, id);
-        if (tracked.phase == Phase.HOVER) {
-            restoreSource(tracked.level, tracked.sourcePos, tracked.state);
-        } else if (!tracked.entity.isRemoved() && tracked.entity.level() == tracked.level) {
-            dropLoot(tracked, BlockPos.containing(tracked.entity.position()), owner(tracked));
-        }
-        tracked.entity.discard();
+        despawn(tracked);
     }
 
     /** Server shutdown discards transient entities without creating new drops. */
@@ -495,12 +488,7 @@ public final class TelekineticQuarryManager {
             return;
         }
         HOVER_BY_OWNER.remove(tracked.ownerId, id);
-        if (tracked.phase == Phase.HOVER) {
-            restoreSource(tracked.level, tracked.sourcePos, tracked.state);
-        }
-        // A launched non-impact despawn deliberately creates no loot. Always
-        // remove the visual entity as well; otherwise it can land and duplicate
-        // the block after its tracked state has disappeared.
+        restoreSource(tracked.level, tracked.sourcePos, tracked.state);
         tracked.entity.discard();
     }
 
@@ -511,30 +499,40 @@ public final class TelekineticQuarryManager {
     }
 
     private enum Phase {
-        HOVER,
-        LAUNCH
+        HOLDING,
+        LAUNCHED
+    }
+
+    private static final class Collision {
+        private final LivingEntity entity;
+        private final Vec3 point;
+        private final double distance;
+
+        private Collision(LivingEntity entity, Vec3 point, double distance) {
+            this.entity = entity;
+            this.point = point;
+            this.distance = distance;
+        }
     }
 
     private static final class TelekineticBlock {
         private final UUID ownerId;
-        private final FallingBlockEntity entity;
+        private final TelekineticBlockEntity entity;
         private final ServerLevel level;
         private final BlockState state;
         private final BlockPos sourcePos;
-        private Phase phase = Phase.HOVER;
+        private Phase phase = Phase.HOLDING;
         private int age;
-        private Vec3 lastPosition;
         private Vec3 launchVelocity = Vec3.ZERO;
         private UUID collisionTargetId;
 
-        private TelekineticBlock(ServerPlayer owner, FallingBlockEntity entity,
+        private TelekineticBlock(ServerPlayer owner, TelekineticBlockEntity entity,
                                  ServerLevel level, BlockState state, BlockPos sourcePos) {
             this.ownerId = owner.getUUID();
             this.entity = entity;
             this.level = level;
             this.state = state;
             this.sourcePos = sourcePos;
-            this.lastPosition = entity.position();
         }
     }
 }

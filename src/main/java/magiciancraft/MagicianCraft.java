@@ -1,5 +1,6 @@
 package magiciancraft;
 
+import magiciancraft.mining.TelekineticBlockEntity;
 import magiciancraft.skills.SkillAttributes;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -11,6 +12,7 @@ public class MagicianCraft {
 
     public MagicianCraft() {
         SkillAttributes.register(FMLJavaModLoadingContext.get().getModEventBus());
+        TelekineticBlockEntity.register(FMLJavaModLoadingContext.get().getModEventBus());
         // Gameplay is registered through ModEvents and SkillForgeEvents.
     }
 }

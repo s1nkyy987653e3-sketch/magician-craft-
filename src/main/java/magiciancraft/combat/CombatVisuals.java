@@ -132,6 +132,26 @@ public final class CombatVisuals {
         send(owner, CombatVisualS2CPacket.Kind.INCINERATION, 0.55F);
     }
 
+    /** Magic critical impact used when a boss is immune to an instant-kill proc. */
+    public static void bossCritical(ServerPlayer owner, LivingEntity target) {
+        if (!(target.level() instanceof ServerLevel level)) {
+            return;
+        }
+        double x = target.getX();
+        double y = target.getY() + target.getBbHeight() * 0.6D;
+        double z = target.getZ();
+        for (int i = 0; i < 12; i++) {
+            double angle = i * Math.PI / 6.0D;
+            level.sendParticles(i % 2 == 0 ? ParticleTypes.END_ROD : ParticleTypes.PORTAL,
+                    x + Math.cos(angle) * 0.75D, y + Math.sin(angle * 1.7D) * 0.35D,
+                    z + Math.sin(angle) * 0.75D, 2, 0.12D, 0.18D, 0.12D, 0.035D);
+        }
+        level.sendParticles(ParticleTypes.CRIT, x, y, z, 20, 0.4D, 0.5D, 0.4D, 0.06D);
+        level.sendParticles(ParticleTypes.SOUL, x, y + 0.25D, z, 8, 0.3D, 0.35D, 0.3D, 0.04D);
+        level.playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT,
+                SoundSource.HOSTILE, 1.0F, 0.8F);
+    }
+
     private static void send(ServerPlayer owner, CombatVisualS2CPacket.Kind kind, float strength) {
         if (owner != null) {
             SkillNetwork.sendCombatVisual(owner, new CombatVisualS2CPacket(kind, strength));

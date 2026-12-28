@@ -35,9 +35,17 @@ public final class SlamManager {
 
     /** Tosses the target upward three blocks and starts its tracked downward phase. */
     public static boolean apply(ServerPlayer owner, LivingEntity target) {
+        return apply(owner, target, 1.0F);
+    }
+
+    public static boolean apply(ServerPlayer owner, LivingEntity target, float triggeringDamage) {
         if (owner == null || target == null || !target.isAlive() || target.isRemoved()
                 || !(target.level() instanceof ServerLevel level)) {
             return false;
+        }
+        if (BossProtection.isBoss(target)) {
+            return BossProtection.applyCritical(owner, target,
+                    level.damageSources().playerAttack(owner), triggeringDamage);
         }
         UUID targetId = target.getUUID();
         SlamState previous = ACTIVE.remove(targetId);
@@ -56,7 +64,7 @@ public final class SlamManager {
         target.hurtMarked = true;
         target.fallDistance = 0.0F;
         ACTIVE.put(targetId, new SlamState(owner.getUUID(), targetId, level,
-                originalNoGravity, launchStartY));
+                originalNoGravity, launchStartY, triggeringDamage));
         level.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT,
                 target.getX(), target.getY() + 0.5D, target.getZ(),
                 12, 0.3D, 0.3D, 0.3D, 0.06D);
@@ -130,12 +138,18 @@ public final class SlamManager {
             CombatEngagementManager.clear(target);
             return;
         }
-        CombatVisuals.slamImpact(owner, target);
         DamageSource source = state.level.damageSources().playerAttack(owner);
-        float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
-        CombatAbilityEvents.runWithoutProcs(owner, () -> target.hurt(source, fatalDamage));
-        if (target.isAlive()) {
-            target.kill();
+        if (BossProtection.isBoss(target)) {
+            // Defense in depth for an already-active Slam: never deal the
+            // normal fatal damage to a boss, even if its tags changed mid-flight.
+            BossProtection.applyCritical(owner, target, source, state.triggeringDamage);
+        } else {
+            CombatVisuals.slamImpact(owner, target);
+            float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
+            CombatAbilityEvents.runWithoutProcs(owner, () -> target.hurt(source, fatalDamage));
+            if (target.isAlive()) {
+                target.kill();
+            }
         }
         if (target.isAlive() && !target.isRemoved()) {
             CombatEngagementManager.endAbility(target, state.ownerId);
@@ -250,17 +264,19 @@ public final class SlamManager {
         private final ServerLevel level;
         private final boolean originalNoGravity;
         private final double launchStartY;
+        private final float triggeringDamage;
         private int remainingTicks = DURATION_TICKS;
         private int downwardTicks;
         private Phase phase = Phase.UPWARD;
 
         private SlamState(UUID ownerId, UUID targetId, ServerLevel level,
-                          boolean originalNoGravity, double launchStartY) {
+                          boolean originalNoGravity, double launchStartY, float triggeringDamage) {
             this.ownerId = ownerId;
             this.targetId = targetId;
             this.level = level;
             this.originalNoGravity = originalNoGravity;
             this.launchStartY = launchStartY;
+            this.triggeringDamage = triggeringDamage;
         }
     }
 }

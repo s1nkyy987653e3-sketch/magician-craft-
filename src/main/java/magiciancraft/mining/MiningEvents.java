@@ -28,9 +28,11 @@ public final class MiningEvents {
         if (player.level().isClientSide || event.isCanceled()) {
             return;
         }
-        boolean unbreakable = event.getPosition()
-                .map(pos -> isUnbreakable(player, pos, event.getState())).orElse(false);
-        if (unbreakable || !MiningManager.canPlayerMineBlock(asServerPlayer(player), event.getState())) {
+        BlockPos targetPos = event.getPosition().orElse(null);
+        boolean unbreakable = targetPos != null
+                && isUnbreakable(player, targetPos, event.getState());
+        if (unbreakable || !MiningManager.canPlayerMineBlock(asServerPlayer(player),
+                player.level(), targetPos, event.getState())) {
             // Cancellation is stronger than a zero speed: vanilla cannot start
             // or continue a break, and other mods still see the same decision.
             if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
@@ -62,7 +64,8 @@ public final class MiningEvents {
             return;
         }
         if (isUnbreakable(player, event.getPos(), event.getState())
-                || !MiningManager.canPlayerMineBlock(player, event.getState())) {
+                || !MiningManager.canPlayerMineBlock(player, player.level(), event.getPos(),
+                        event.getState())) {
             if (PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
                 PureMagicianEvents.rejectBannedTool(player, player.getMainHandItem());
             }
@@ -73,17 +76,27 @@ public final class MiningEvents {
     @SubscribeEvent
     public static void harvestCheck(PlayerEvent.HarvestCheck event) {
         Player player = event.getEntity();
-        if (player.level().isClientSide) {
+        if (player.level().isClientSide || !(player instanceof ServerPlayer serverPlayer)) {
             return;
         }
-        if (player instanceof ServerPlayer serverPlayer && MiningBreak.isAbilityBreak(serverPlayer)) {
-            // Abilities use the same tier authorization as ordinary bare hands;
-            // the Forge break event has already had a chance to protect the block.
-            event.setCanHarvest(MiningManager.canPlayerMineBlock(serverPlayer, event.getTargetBlock()));
+        BlockState state = event.getTargetBlock();
+        if (PureMagicianEvents.isBannedTool(serverPlayer.getMainHandItem()) || state.isAir()) {
+            event.setCanHarvest(false);
             return;
         }
-        event.setCanHarvest(player instanceof ServerPlayer serverPlayer
-                && MiningManager.canPlayerMineBlock(serverPlayer, event.getTargetBlock()));
+        if (MiningManager.canPlayerMineBlock(serverPlayer, state)) {
+            event.setCanHarvest(true);
+            return;
+        }
+        if (MiningSkills.hasExplicitHarvestTier(state)) {
+            event.setCanHarvest(false);
+            return;
+        }
+        // HarvestCheck has no BlockPos. It controls drops, not whether a block
+        // may be extracted; BreakSpeed and BreakEvent have the position and are
+        // the authoritative tier gate. Keep fragile/unknown content droppable
+        // when that final guard allows it, rather than rejecting crops/flowers.
+        event.setCanHarvest(true);
     }
 
     private static boolean isUnbreakable(Player player, BlockPos pos, BlockState state) {

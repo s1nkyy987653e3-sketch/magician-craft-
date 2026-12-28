@@ -97,7 +97,7 @@ public final class CombatAbilityEvents {
         try {
             if (state == CombatEngagementManager.State.NEUTRAL) {
                 if (data != null && data.isManaActive() && data.getCurrentMana() > 0.0F
-                        && tryRollAbility(player, target, data)) {
+                        && tryRollAbility(player, target, data, event.getAmount())) {
                     // The magic replaces the regular hit and starts the invulnerability window.
                     event.setCanceled(true);
                     return;
@@ -123,7 +123,8 @@ public final class CombatAbilityEvents {
         return source.getDirectEntity() == player || source.is(DamageTypes.PLAYER_ATTACK);
     }
 
-    private static boolean tryRollAbility(ServerPlayer player, LivingEntity target, SkillData data) {
+    private static boolean tryRollAbility(ServerPlayer player, LivingEntity target, SkillData data,
+                                          float triggeringDamage) {
         int levitationTier = SkillTiers.highestTier(data, "combat_levitation", MAX_TIER);
         int slamTier = SkillTiers.highestTier(data, "combat_slam", MAX_TIER);
         int incinerationTier = SkillTiers.highestTier(data, "combat_incineration", MAX_TIER);
@@ -151,11 +152,12 @@ public final class CombatAbilityEvents {
         if (chance <= 0.0F || player.getRandom().nextFloat() >= chance) {
             return false;
         }
-        return triggerAbility(player, target, data, selected, tier);
+        return triggerAbility(player, target, data, selected, tier, triggeringDamage);
     }
 
     private static boolean triggerAbility(ServerPlayer player, LivingEntity target, SkillData data,
-                                          CombatAbilityCycle.Ability selected, int tier) {
+                                          CombatAbilityCycle.Ability selected, int tier,
+                                          float triggeringDamage) {
         int durationTicks = switch (selected) {
             case LEVITATION -> LEVITATION_DURATION[tier] * 20;
             case SLAM -> SlamManager.DURATION_TICKS;
@@ -167,12 +169,23 @@ public final class CombatAbilityEvents {
 
         boolean applied = switch (selected) {
             case LEVITATION -> tryLevitation(player, target, data, tier);
-            case SLAM -> trySlam(player, target, data, tier);
-            case INCINERATION -> tryIncineration(player, target, data, tier);
+            case SLAM -> trySlam(player, target, data, tier, triggeringDamage);
+            case INCINERATION -> tryIncineration(player, target, data, tier, triggeringDamage);
         };
         if (!applied) {
             CombatEngagementManager.failAbility(target, player.getUUID());
             return false;
+        }
+        if (BossProtection.isBoss(target)
+                && (selected == CombatAbilityCycle.Ability.SLAM
+                || selected == CombatAbilityCycle.Ability.INCINERATION)) {
+            // A surviving boss must not remain inside the normal ability
+            // invulnerability window after its critical replacement hit.
+            if (target.isAlive() && !target.isRemoved()) {
+                CombatEngagementManager.endAbility(target, player.getUUID());
+            } else {
+                CombatEngagementManager.clear(target);
+            }
         }
         data.setCritCycle(CombatAbilityCycle.next(selected));
         notifyProc(player, selected);
@@ -217,19 +230,23 @@ public final class CombatAbilityEvents {
     }
 
     private static boolean trySlam(ServerPlayer player, LivingEntity target,
-                                   SkillData data, int tier) {
-        if (tier <= 0 || !(target.level() instanceof ServerLevel)) {
+                                   SkillData data, int tier, float triggeringDamage) {
+        if (tier <= 0 || !(target.level() instanceof ServerLevel level)) {
             return false;
         }
         float cost = 8.0F + tier * 2.0F;
         if (!ManaManager.tryConsume(player, data, cost)) {
             return false;
         }
-        return SlamManager.apply(player, target);
+        if (BossProtection.isBoss(target)) {
+            return BossProtection.applyCritical(player, target,
+                    level.damageSources().playerAttack(player), triggeringDamage);
+        }
+        return SlamManager.apply(player, target, triggeringDamage);
     }
 
     private static boolean tryIncineration(ServerPlayer player, LivingEntity target,
-                                           SkillData data, int tier) {
+                                           SkillData data, int tier, float triggeringDamage) {
         if (tier <= 0 || !(target.level() instanceof ServerLevel level)) {
             return false;
         }
@@ -238,6 +255,10 @@ public final class CombatAbilityEvents {
             return false;
         }
 
+        if (BossProtection.isBoss(target)) {
+            return BossProtection.applyCritical(player, target,
+                    level.damageSources().playerAttack(player), triggeringDamage);
+        }
         CombatVisuals.incineration(player, target);
         DamageSource source = level.damageSources().onFire();
         float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
