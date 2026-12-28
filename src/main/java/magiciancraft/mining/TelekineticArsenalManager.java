@@ -492,7 +492,7 @@ public final class TelekineticArsenalManager {
         double halfHeight = tracked.entity.getBbHeight() * 0.5D;
         Collision best = null;
         for (Entity target : tracked.level.getEntitiesOfClass(Entity.class, swept,
-                entity -> entity.isAlive() && !entity.getUUID().equals(tracked.ownerId)
+                entity -> entity.isAlive() && !entity.getUUID().equals(tracked.arsenal.ownerId)
                         && !(entity instanceof TelekineticBlockEntity))) {
             Optional<Vec3> hit = target.getBoundingBox()
                     .inflate(halfWidth, halfHeight, halfWidth).clip(from, to);

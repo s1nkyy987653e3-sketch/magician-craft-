@@ -50,7 +50,7 @@ public final class ToggleMagicStanceC2SPacket {
                 .withStyle(frameColor, ChatFormatting.BOLD);
         sender.displayClientMessage(message, true);
         sender.playNotifySound(stance == MagicStance.COMBAT
-                        ? SoundEvents.ANVIL_USE : SoundEvents.NOTE_BLOCK_PLING,
+                        ? SoundEvents.ANVIL_USE : SoundEvents.PLAYER_LEVELUP,
                 SoundSource.PLAYERS, 1.0F, stance == MagicStance.COMBAT ? 0.8F : 1.2F);
     }
 }
