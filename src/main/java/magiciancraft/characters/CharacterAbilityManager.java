@@ -45,7 +45,9 @@ public final class CharacterAbilityManager {
     public static final float FLIGHT_DRAIN_PER_SECOND = 12.0F;
     public static final int SLOW_FALLING_DURATION_TICKS = 40;
 
-    private static final double DOUBLE_JUMP_VELOCITY = 0.42D;
+    public static final double DOUBLE_JUMP_VELOCITY = 0.42D;
+    /** Tier 2 is 1.65x Tier 1, inside the requested 1.5–1.8x range. */
+    public static final double DOUBLE_JUMP_TIER_2_VELOCITY = DOUBLE_JUMP_VELOCITY * 1.65D;
     private static final float TICKS_PER_SECOND = 20.0F;
     private static final long DOUBLE_JUMP_CREDIT_TICKS = 2L;
 
@@ -183,12 +185,19 @@ public final class CharacterAbilityManager {
         state.wasOnGround = false;
         DOUBLE_JUMP_CREDITS.put(player.getUUID(), player.level().getGameTime());
         Vec3 movement = player.getDeltaMovement();
-        player.setDeltaMovement(new Vec3(movement.x, DOUBLE_JUMP_VELOCITY, movement.z));
+        double verticalImpulse = getDoubleJumpVelocity(data);
+        player.setDeltaMovement(new Vec3(movement.x, verticalImpulse, movement.z));
         player.hurtMarked = true;
         spawnSteam(player, true, 8);
         ExperienceManager.addXp(player, ExperienceCategory.MANA, DOUBLE_JUMP_MANA_COST);
         SkillNetwork.syncMana(player, data, true);
         return true;
+    }
+
+    /** Selects the upgraded impulse only when the Tier-2 node is actually owned. */
+    public static double getDoubleJumpVelocity(SkillData data) {
+        return data != null && data.isUnlocked(SkillNode.CHAR_DOUBLE_JUMP_2.getId())
+                ? DOUBLE_JUMP_TIER_2_VELOCITY : DOUBLE_JUMP_VELOCITY;
     }
 
     private static boolean isAirborneForDoubleJump(ServerPlayer player) {

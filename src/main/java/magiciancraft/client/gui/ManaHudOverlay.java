@@ -2,6 +2,7 @@ package magiciancraft.client.gui;
 
 import magiciancraft.client.ClientArsenalData;
 import magiciancraft.client.ClientManaData;
+import magiciancraft.client.ClientManaShieldData;
 import magiciancraft.client.ClientSkillData;
 import magiciancraft.skills.MagicStance;
 import net.minecraft.client.Minecraft;
@@ -52,13 +53,21 @@ public final class ManaHudOverlay {
         int textX = x + (BAR_WIDTH - minecraft.font.width(text)) / 2;
         graphics.drawString(minecraft.font, text, textX, y + 1, 0xFFFFFFFF);
 
+        int statusY = Math.max(2, y - 13);
         if (ClientArsenalData.isActive()) {
             Component arsenalText = Component.translatable(
                     "hud.magiciancraft.arsenal_blocks", ClientArsenalData.getRemaining());
-            int arsenalY = Math.max(2, y - 13);
             int arsenalWidth = minecraft.font.width(arsenalText);
-            graphics.fill(x - 2, arsenalY - 2, x + arsenalWidth + 2, arsenalY + 10, 0xAA101820);
-            graphics.drawString(minecraft.font, arsenalText, x, arsenalY, 0xFFFFD54A);
+            graphics.fill(x - 2, statusY - 2, x + arsenalWidth + 2, statusY + 10, 0xAA101820);
+            graphics.drawString(minecraft.font, arsenalText, x, statusY, 0xFFFFD54A);
+            statusY = Math.max(2, statusY - 13);
+        }
+        if (ClientManaShieldData.isActive()) {
+            Component shieldText = Component.translatable("hud.magiciancraft.shield",
+                    ClientManaShieldData.getCharges(), ClientManaShieldData.getMaxCharges());
+            int shieldWidth = minecraft.font.width(shieldText);
+            graphics.fill(x - 2, statusY - 2, x + shieldWidth + 2, statusY + 10, 0xAA101820);
+            graphics.drawString(minecraft.font, shieldText, x, statusY, 0xFF52E5FF);
         }
 
         MagicStance stance = ClientSkillData.getMagicStance();

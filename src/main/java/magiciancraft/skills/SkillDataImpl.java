@@ -358,7 +358,15 @@ public final class SkillDataImpl implements SkillData {
             return;
         }
         SkillNode node = SkillNode.byId(canonical);
+        // Flight existed before Double Jump II. Keep old saves' flight unlock
+        // without silently granting and refunding the newly inserted node.
+        boolean legacyFlight = SkillNode.CHAR_FLIGHT.getId().equals(canonical)
+                && !unlockedSkills.contains(SkillNode.CHAR_DOUBLE_JUMP_2.getId());
         while (node != null) {
+            if (legacyFlight && node == SkillNode.CHAR_DOUBLE_JUMP_2) {
+                node = node.getParent();
+                continue;
+            }
             unlockedSkills.add(node.getId());
             node = node.getParent();
         }

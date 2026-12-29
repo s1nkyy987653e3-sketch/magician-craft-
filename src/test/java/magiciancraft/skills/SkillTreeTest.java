@@ -90,6 +90,18 @@ class SkillTreeTest {
     }
 
     @Test
+    void legacyFlightDoesNotGrantTheNewDoubleJumpTier() {
+        SkillDataImpl data = new SkillDataImpl();
+        CompoundTag tag = new CompoundTag();
+        ListTag ids = new ListTag();
+        ids.add(StringTag.valueOf("char_flight"));
+        tag.put("UnlockedSkills", ids);
+        data.deserializeNBT(tag);
+        assertTrue(data.isUnlocked("char_flight"));
+        assertFalse(data.isUnlocked("char_double_jump_2"));
+    }
+
+    @Test
     void legacyArsenalNodeMigratesToExplicitChain() {
         SkillDataImpl data = new SkillDataImpl();
         CompoundTag tag = new CompoundTag();
@@ -127,6 +139,9 @@ class SkillTreeTest {
                 SkillNode.MANA_REGEN_1, SkillNode.MANA_REGEN_2, SkillNode.MANA_REGEN_3,
                 SkillNode.MANA_REGEN_4, SkillNode.MANA_REGEN_5}, new int[][] {
                 {22, -88}, {22, -110}, {22, -132}, {22, -154}, {22, -176}}, 0x00838F);
+        assertChain(new SkillNode[] {
+                SkillNode.MANA_SHIELD_1, SkillNode.MANA_SHIELD_2, SkillNode.MANA_SHIELD_3},
+                new int[][] {{44, -88}, {44, -110}, {44, -132}}, 0x00BCD4);
 
         assertChain(new SkillNode[] {
                 SkillNode.CHAR_SPEED_1, SkillNode.CHAR_SPEED_2, SkillNode.CHAR_SPEED_3},
@@ -134,7 +149,8 @@ class SkillTreeTest {
         assertNode(SkillNode.CHAR_DASH, 22, 88, 0xFFF176, 1);
         assertNode(SkillNode.CHAR_SOFT_LANDING, 22, 110, 0xFFF176, 2);
         assertNode(SkillNode.CHAR_DOUBLE_JUMP, 22, 132, 0xFFF176, 3);
-        assertNode(SkillNode.CHAR_FLIGHT, 22, 154, 0xFFF176, 4);
+        assertNode(SkillNode.CHAR_DOUBLE_JUMP_2, 22, 154, 0xFFF176, 4);
+        assertNode(SkillNode.CHAR_FLIGHT, 22, 176, 0xFFF176, 4);
 
         assertCombatChain(SkillNode.COMBAT_FIST_1, SkillNode.COMBAT_FIST_2,
                 SkillNode.COMBAT_FIST_3, SkillNode.COMBAT_FIST_4, -33, 0xC62828);
@@ -174,7 +190,7 @@ class SkillTreeTest {
                 SkillNode.MINING_HARDNESS_3, SkillNode.MINING_HARDNESS_4}, new int[][] {
                 {88, 22}, {110, 22}, {132, 22}, {154, 22}}, 0xD7CCC8);
 
-        assertEquals(52, SkillNode.all().size());
+        assertEquals(56, SkillNode.all().size());
         assertTrue(SkillNode.all().stream().noneMatch(node -> node.getX() == 154 && node.getY() == 0));
         assertEquals(1, SkillNode.MANA_MAX_1.getCost());
         assertEquals(2, SkillNode.MANA_MAX_2.getCost());
@@ -238,18 +254,34 @@ class SkillTreeTest {
         assertEquals("char_dash", SkillNode.CHAR_DASH.getId());
         assertEquals("char_soft_landing", SkillNode.CHAR_SOFT_LANDING.getId());
         assertEquals("char_double_jump", SkillNode.CHAR_DOUBLE_JUMP.getId());
+        assertEquals("char_double_jump_2", SkillNode.CHAR_DOUBLE_JUMP_2.getId());
         assertEquals("char_flight", SkillNode.CHAR_FLIGHT.getId());
         assertEquals(SkillNode.CHAR_ROOT, SkillNode.CHAR_DASH.getParent());
         assertEquals(SkillNode.CHAR_DASH, SkillNode.CHAR_SOFT_LANDING.getParent());
         assertEquals(SkillNode.CHAR_SOFT_LANDING, SkillNode.CHAR_DOUBLE_JUMP.getParent());
-        assertEquals(SkillNode.CHAR_DOUBLE_JUMP, SkillNode.CHAR_FLIGHT.getParent());
+        assertEquals(SkillNode.CHAR_DOUBLE_JUMP, SkillNode.CHAR_DOUBLE_JUMP_2.getParent());
+        assertEquals(SkillNode.CHAR_DOUBLE_JUMP_2, SkillNode.CHAR_FLIGHT.getParent());
         assertEquals(1, SkillNode.CHAR_DASH.getCost());
         assertEquals(2, SkillNode.CHAR_SOFT_LANDING.getCost());
         assertEquals(3, SkillNode.CHAR_DOUBLE_JUMP.getCost());
+        assertEquals(4, SkillNode.CHAR_DOUBLE_JUMP_2.getCost());
         assertEquals(4, SkillNode.CHAR_FLIGHT.getCost());
         assertEquals(RadialAbility.DASH, RadialAbility.byId("dash"));
         assertEquals(RadialAbility.DOUBLE_JUMP, RadialAbility.byId("double_jump"));
         assertEquals(RadialAbility.FLIGHT, RadialAbility.byId("flight"));
+    }
+
+    @Test
+    void manaShieldTiersHaveExplicitCostsAndParentChain() {
+        assertEquals(5, SkillNode.MANA_SHIELD_1.getCost());
+        assertEquals(10, SkillNode.MANA_SHIELD_2.getCost());
+        assertEquals(15, SkillNode.MANA_SHIELD_3.getCost());
+        assertEquals(SkillNode.MANA_ROOT, SkillNode.MANA_SHIELD_1.getParent());
+        assertEquals(SkillNode.MANA_SHIELD_1, SkillNode.MANA_SHIELD_2.getParent());
+        assertEquals(SkillNode.MANA_SHIELD_2, SkillNode.MANA_SHIELD_3.getParent());
+        assertEquals(1, SkillNode.MANA_SHIELD_1.getTier());
+        assertEquals(2, SkillNode.MANA_SHIELD_2.getTier());
+        assertEquals(3, SkillNode.MANA_SHIELD_3.getTier());
     }
 
     @Test

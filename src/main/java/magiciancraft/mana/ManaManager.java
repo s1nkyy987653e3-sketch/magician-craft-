@@ -4,6 +4,7 @@ import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.skills.SkillData;
+import magiciancraft.skills.SkillModifiers;
 import magiciancraft.skills.SkillTiers;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -45,6 +46,7 @@ public final class ManaManager {
 
         boolean active = !data.isManaActive();
         data.setManaActive(active);
+        refreshModifiers(player, data);
         player.playNotifySound(active ? SoundEvents.BEACON_ACTIVATE
                         : SoundEvents.FIRE_EXTINGUISH,
                 SoundSource.PLAYERS, 0.55F, active ? 1.35F : 0.85F);
@@ -120,9 +122,17 @@ public final class ManaManager {
         return restored;
     }
 
+    /** Re-applies Mana Mode-gated attribute passives after a state transition. */
+    public static void refreshModifiers(Player player, SkillData data) {
+        if (player instanceof ServerPlayer serverPlayer && data != null) {
+            SkillModifiers.applyAll(serverPlayer, data);
+        }
+    }
+
     /** Forces mana mode off, notifies the player, and plays the fizzle sound. */
     public static void deactivateWithFizzle(Player player, SkillData data) {
         data.setManaActive(false);
+        refreshModifiers(player, data);
         player.playNotifySound(SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.7F, 0.65F);
         player.displayClientMessage(Component.translatable("message.magiciancraft.mana_empty"), true);
         if (player instanceof ServerPlayer serverPlayer) {

@@ -221,6 +221,35 @@ class SkillPacketTest {
     }
 
     @Test
+    void manaShieldPacketsRoundTripAndValidateCharges() {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            CastManaShieldC2SPacket.encode(new CastManaShieldC2SPacket(), buffer);
+            CastManaShieldC2SPacket.decode(buffer);
+            assertEquals(0, buffer.readableBytes());
+
+            SyncManaShieldS2CPacket.encode(new SyncManaShieldS2CPacket(true, 4, 5), buffer);
+            SyncManaShieldS2CPacket decoded = SyncManaShieldS2CPacket.decode(buffer);
+            assertTrue(decoded.isActive());
+            assertEquals(4, decoded.getCharges());
+            assertEquals(5, decoded.getMaxCharges());
+
+            SyncManaShieldS2CPacket.encode(SyncManaShieldS2CPacket.inactive(), buffer);
+            SyncManaShieldS2CPacket inactive = SyncManaShieldS2CPacket.decode(buffer);
+            assertFalse(inactive.isActive());
+            assertEquals(0, inactive.getCharges());
+            assertEquals(0, inactive.getMaxCharges());
+            assertEquals(0, buffer.readableBytes());
+            assertThrows(IllegalArgumentException.class,
+                    () -> new SyncManaShieldS2CPacket(false, 1, 5));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new SyncManaShieldS2CPacket(true, 6, 5));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void arsenalStatePacketRoundTripAndBounds() {
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

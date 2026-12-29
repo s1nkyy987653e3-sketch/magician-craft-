@@ -3,11 +3,13 @@ package magiciancraft.client.network;
 import magiciancraft.network.ArsenalStateS2CPacket;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.network.SyncManaS2CPacket;
+import magiciancraft.network.SyncManaShieldS2CPacket;
 import magiciancraft.network.SyncSkillsS2CPacket;
 import magiciancraft.network.UnlockSkillC2SPacket;
 import magiciancraft.client.ClientArsenalData;
 import magiciancraft.client.ClientCameraEffects;
 import magiciancraft.client.ClientManaData;
+import magiciancraft.client.ClientManaShieldData;
 import magiciancraft.client.ClientMegalithData;
 import magiciancraft.client.ClientSkillData;
 import magiciancraft.client.gui.SkillTreeScreen;
@@ -26,6 +28,7 @@ public final class ClientSkillNetwork {
         SkillNetwork.setClientMiningVisualHandler(ClientCameraEffects::receiveMining);
         SkillNetwork.setClientMegalithTargetHandler(ClientMegalithData::update);
         SkillNetwork.setClientArsenalStateHandler(ClientArsenalData::update);
+        SkillNetwork.setClientManaShieldHandler(ClientManaShieldData::update);
     }
 
     public static void handleSync(SyncSkillsS2CPacket packet) {
@@ -43,6 +46,10 @@ public final class ClientSkillNetwork {
     public static void handleManaSync(SyncManaS2CPacket packet) {
         ClientManaData.update(packet.getCurrentMana(), packet.getMaxMana(),
                 packet.getManaRegen(), packet.isManaActive());
+    }
+
+    public static void handleManaShieldSync(SyncManaShieldS2CPacket packet) {
+        ClientManaShieldData.update(packet);
     }
 
     public static void requestUnlock(String skillId) {

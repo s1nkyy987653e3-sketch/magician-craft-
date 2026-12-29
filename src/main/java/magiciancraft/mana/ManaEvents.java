@@ -46,7 +46,11 @@ public final class ManaEvents {
         if (data == null) {
             return;
         }
+        boolean manaActiveBeforeRecalculate = data.isManaActive();
         ManaManager.recalculateStats(data);
+        if (manaActiveBeforeRecalculate != data.isManaActive()) {
+            ManaManager.refreshModifiers(player, data);
+        }
         ManaTickState state = STATES.computeIfAbsent(player.getUUID(), ignored -> new ManaTickState());
         Vec3 current = player.position();
         boolean onGround = player.onGround();

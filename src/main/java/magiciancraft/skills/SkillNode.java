@@ -22,6 +22,9 @@ public enum SkillNode {
     MANA_REGEN_3("mana_regen_3", "mana_regen_2", SkillCategory.MANA, 22, -132, 0x00838F, 3, false, Effect.MANA_REGEN),
     MANA_REGEN_4("mana_regen_4", "mana_regen_3", SkillCategory.MANA, 22, -154, 0x00838F, 4, false, Effect.MANA_REGEN),
     MANA_REGEN_5("mana_regen_5", "mana_regen_4", SkillCategory.MANA, 22, -176, 0x00838F, 5, false, Effect.MANA_REGEN),
+    MANA_SHIELD_1("mana_shield_1", "mana_root", SkillCategory.MANA, 44, -88, 0x00BCD4, 5, false, Effect.MANA_SHIELD),
+    MANA_SHIELD_2("mana_shield_2", "mana_shield_1", SkillCategory.MANA, 44, -110, 0x00BCD4, 10, false, Effect.MANA_SHIELD),
+    MANA_SHIELD_3("mana_shield_3", "mana_shield_2", SkillCategory.MANA, 44, -132, 0x00BCD4, 15, false, Effect.MANA_SHIELD),
 
     CHAR_ROOT("char_root", "root", SkillCategory.CHARACTER, 0, 66, 0xFF8C00, 0, false, Effect.NONE),
     CHAR_SPEED_1("char_speed_1", "char_root", SkillCategory.CHARACTER, -22, 88, 0x8E24AA, 1, false, Effect.MOVEMENT_SPEED),
@@ -30,7 +33,8 @@ public enum SkillNode {
     CHAR_DASH("char_dash", "char_root", SkillCategory.CHARACTER, 22, 88, 0xFFF176, 1, false, Effect.CHAR_DASH),
     CHAR_SOFT_LANDING("char_soft_landing", "char_dash", SkillCategory.CHARACTER, 22, 110, 0xFFF176, 2, false, Effect.CHAR_SOFT_LANDING),
     CHAR_DOUBLE_JUMP("char_double_jump", "char_soft_landing", SkillCategory.CHARACTER, 22, 132, 0xFFF176, 3, false, Effect.CHAR_DOUBLE_JUMP),
-    CHAR_FLIGHT("char_flight", "char_double_jump", SkillCategory.CHARACTER, 22, 154, 0xFFF176, 4, false, Effect.CHAR_FLIGHT),
+    CHAR_DOUBLE_JUMP_2("char_double_jump_2", "char_double_jump", SkillCategory.CHARACTER, 22, 154, 0xFFF176, 4, false, Effect.CHAR_DOUBLE_JUMP),
+    CHAR_FLIGHT("char_flight", "char_double_jump_2", SkillCategory.CHARACTER, 22, 176, 0xFFF176, 4, false, Effect.CHAR_FLIGHT),
 
     COMBAT_ROOT("combat_root", "root", SkillCategory.COMBAT, -66, 0, 0xFF8C00, 0, false, Effect.NONE),
     COMBAT_FIST_1("combat_fist_1", "combat_root", SkillCategory.COMBAT, -88, -33, 0xC62828, 1, false, Effect.FIST_AND_ATTACK_DAMAGE),
@@ -95,6 +99,7 @@ public enum SkillNode {
         NONE,
         MANA_MAX,
         MANA_REGEN,
+        MANA_SHIELD,
         MOVEMENT_SPEED,
         @Deprecated JUMP_BOOST,
         @Deprecated CHARACTER_PERK,
@@ -252,8 +257,11 @@ public enum SkillNode {
         if (this == CHAR_DOUBLE_JUMP) {
             return 3;
         }
-        if (this == CHAR_FLIGHT) {
+        if (this == CHAR_DOUBLE_JUMP_2) {
             return 4;
+        }
+        if (this == CHAR_FLIGHT) {
+            return 5;
         }
         String[] parts = id.split("_");
         if (parts.length == 0) {
@@ -292,11 +300,14 @@ public enum SkillNode {
         if (this == CHAR_SOFT_LANDING) {
             return "L";
         }
-        if (this == CHAR_DOUBLE_JUMP) {
+        if (this == CHAR_DOUBLE_JUMP || this == CHAR_DOUBLE_JUMP_2) {
             return "J";
         }
         if (this == CHAR_FLIGHT) {
             return "F";
+        }
+        if (this == MANA_SHIELD_1 || this == MANA_SHIELD_2 || this == MANA_SHIELD_3) {
+            return "S";
         }
         if (this == MINING_MEGALITH) {
             return "M";

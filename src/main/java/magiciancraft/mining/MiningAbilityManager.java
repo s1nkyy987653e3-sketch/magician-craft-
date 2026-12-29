@@ -197,6 +197,7 @@ public final class MiningAbilityManager {
     private static void restoreMana(ServerPlayer player, SkillData data, float before, boolean wasActive) {
         data.setCurrentMana(before);
         data.setManaActive(wasActive);
+        ManaManager.refreshModifiers(player, data);
         SkillNetwork.syncMana(player, data, true);
     }
 

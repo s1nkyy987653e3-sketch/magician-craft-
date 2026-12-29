@@ -4,6 +4,7 @@ import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import magiciancraft.combat.ManaShieldManager;
 import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
@@ -92,6 +93,7 @@ public final class SkillForgeEvents {
         if (data != null) {
             ManaManager.recalculateStats(data);
             SkillModifiers.applyAll(serverPlayer, data);
+            ManaShieldManager.refresh(serverPlayer, data);
             // Send immediately after login/respawn; do not wait for another GUI action.
             SkillNetwork.sync(serverPlayer, data);
             SkillNetwork.syncMana(serverPlayer, data, true);

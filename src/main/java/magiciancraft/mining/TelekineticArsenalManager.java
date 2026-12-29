@@ -145,6 +145,7 @@ public final class TelekineticArsenalManager {
                                     float before, boolean wasActive) {
         data.setCurrentMana(before);
         data.setManaActive(wasActive);
+        ManaManager.refreshModifiers(player, data);
         SkillNetwork.syncMana(player, data, true);
     }
 

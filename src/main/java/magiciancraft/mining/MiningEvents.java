@@ -44,6 +44,11 @@ public final class MiningEvents {
         }
 
         SkillData data = SkillCapabilities.get(player).orElse(null);
+        // Miner's Pace is a Mana Mode passive in either stance. In particular,
+        // do not let an unlocked node keep boosting breaks while Mana Mode is off.
+        if (data == null || !data.isManaActive()) {
+            return;
+        }
         float multiplier = MiningSkills.speedMultiplier(MiningSkills.speedTier(data));
         if (multiplier == 1.0F) {
             return;

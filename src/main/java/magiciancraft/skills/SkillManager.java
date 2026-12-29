@@ -1,5 +1,6 @@
 package magiciancraft.skills;
 
+import magiciancraft.combat.ManaShieldManager;
 import magiciancraft.mana.ManaManager;
 import magiciancraft.network.SkillNetwork;
 import net.minecraft.server.level.ServerPlayer;
@@ -55,6 +56,7 @@ public final class SkillManager {
     private static void refreshAndSync(ServerPlayer player, SkillData data) {
         ManaManager.recalculateStats(data);
         SkillModifiers.applyAll(player, data);
+        ManaShieldManager.refresh(player, data);
         SkillNetwork.sync(player, data);
         SkillNetwork.syncMana(player, data, true);
     }

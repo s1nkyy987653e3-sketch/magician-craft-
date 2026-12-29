@@ -5,6 +5,7 @@ import magiciancraft.client.gui.RadialMenuEditorScreen;
 import magiciancraft.client.gui.RadialWheelScreen;
 import magiciancraft.client.gui.SkillTreeScreen;
 import magiciancraft.network.CastAbilityKeyC2SPacket;
+import magiciancraft.network.CastManaShieldC2SPacket;
 import magiciancraft.network.DoubleJumpC2SPacket;
 import magiciancraft.network.FireArsenalC2SPacket;
 import magiciancraft.network.SkillNetwork;
@@ -84,6 +85,11 @@ public final class ClientEventHandlers {
                 } else {
                     SkillNetwork.channel().sendToServer(new ToggleManaModeC2SPacket());
                 }
+            }
+        }
+        while (ClientKeyBindings.MANA_SHIELD.consumeClick()) {
+            if (canSendGameplayInput(minecraft)) {
+                SkillNetwork.channel().sendToServer(new CastManaShieldC2SPacket());
             }
         }
         updateRadialInput(minecraft);
@@ -212,6 +218,7 @@ public final class ClientEventHandlers {
         activeWheel = null;
         ClientSkillData.clear();
         ClientManaData.clear();
+        ClientManaShieldData.clear();
         ClientArsenalData.clear();
         ClientMegalithData.clear();
         ClientCameraEffects.clear();

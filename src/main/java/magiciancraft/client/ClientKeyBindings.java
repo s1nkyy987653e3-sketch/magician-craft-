@@ -16,6 +16,12 @@ public final class ClientKeyBindings {
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_V,
             "key.categories.magiciancraft");
+    /** Dedicated activation leaves both existing eight-slot wheels untouched. */
+    public static final KeyMapping MANA_SHIELD = new KeyMapping(
+            "key.magiciancraft.mana_shield",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_H,
+            "key.categories.magiciancraft");
 
     private ClientKeyBindings() {
     }

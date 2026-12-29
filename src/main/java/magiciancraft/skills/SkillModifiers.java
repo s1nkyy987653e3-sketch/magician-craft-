@@ -32,16 +32,17 @@ public final class SkillModifiers {
         clearModModifiers(player, SkillAttributes.MANA_REGEN.get());
         clearModModifiers(player, Attributes.MOVEMENT_SPEED);
         clearModModifiers(player, Attributes.ATTACK_DAMAGE);
+        boolean manaPassivesActive = data != null && data.isManaActive();
         for (SkillNode node : SkillNode.all()) {
             // Use the same alias-aware check as combat and mining lookups.
-            boolean enabled = data.isUnlocked(node.getId());
+            boolean enabled = data != null && data.isUnlocked(node.getId());
             switch (node.getEffect()) {
                 case MANA_MAX -> applyAttribute(player, SkillAttributes.MANA_MAX.get(), node,
                         MANA_MAX_AMOUNT, enabled);
                 case MANA_REGEN -> applyAttribute(player, SkillAttributes.MANA_REGEN.get(), node,
                         MANA_REGEN_AMOUNT, enabled);
                 case MOVEMENT_SPEED -> applyAttribute(player, Attributes.MOVEMENT_SPEED, node,
-                        SPEED_AMOUNT, enabled);
+                        SPEED_AMOUNT, enabled && manaPassivesActive);
                 case ATTACK_DAMAGE, FIST_AND_ATTACK_DAMAGE -> applyAttribute(player, Attributes.ATTACK_DAMAGE, node,
                         DAMAGE_AMOUNT, enabled);
                 case FIST_DAMAGE, LEVITATION, SLAM, INCINERATION -> {
@@ -50,7 +51,7 @@ public final class SkillModifiers {
                 case JUMP_BOOST, CHARACTER_PERK, MINING_SPEED, MINING_TITAN_SLAM,
                         MINING_TELEKINESIS, MINING_RAPID_FISTS, MINING_TELEKINETIC_ARSENAL,
                         MINING_MEGALITH, CHAR_DASH, CHAR_SOFT_LANDING, CHAR_DOUBLE_JUMP,
-                        CHAR_FLIGHT, BARE_HAND_MINING, NONE -> {
+                        CHAR_FLIGHT, BARE_HAND_MINING, MANA_SHIELD, NONE -> {
                     // Active abilities are handled by their server-side managers.
                     // Soft Landing is passive and is handled by CharacterAbilityManager.
                 }

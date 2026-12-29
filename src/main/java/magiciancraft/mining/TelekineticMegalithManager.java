@@ -59,7 +59,7 @@ public final class TelekineticMegalithManager {
     private static final int PAUSE_TICKS = 10;
     private static final int HOLD_TIMEOUT_TICKS = 60 * 20;
     private static final int FALL_TIMEOUT_TICKS = 160;
-    private static final int STUN_PARTICLE_INTERVAL_TICKS = 4;
+    private static final int STUN_PARTICLE_INTERVAL_TICKS = 2;
 
     private static final Map<UUID, MegalithState> BY_OWNER = new ConcurrentHashMap<>();
     private static final Map<UUID, MegalithState> BY_ENTITY = new ConcurrentHashMap<>();
@@ -144,6 +144,7 @@ public final class TelekineticMegalithManager {
                                    float before, boolean wasActive) {
         data.setCurrentMana(before);
         data.setManaActive(wasActive);
+        ManaManager.refreshModifiers(player, data);
         SkillNetwork.syncMana(player, data, true);
     }
 
@@ -534,13 +535,7 @@ public final class TelekineticMegalithManager {
                 mob.hurtMarked = true;
             }
             stun.remainingTicks = STUN_DURATION_TICKS;
-            Vec3 point = mob.position().add(0.0D, mob.getBbHeight() * 0.5D, 0.0D);
-            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK,
-                    Blocks.DIRT.defaultBlockState()), point.x, point.y, point.z,
-                    5, 0.35D, 0.35D, 0.35D, 0.03D);
-            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK,
-                    Blocks.STONE.defaultBlockState()), point.x, point.y, point.z,
-                    3, 0.3D, 0.3D, 0.3D, 0.03D);
+            emitStunParticles(stun);
         }
     }
 
@@ -561,27 +556,41 @@ public final class TelekineticMegalithManager {
         STUNNED.remove(mob.getUUID(), stun);
     }
 
-    /** Emits two orbiting debris motes and a critical spark around a stunned mob. */
+    /** Emits a dense, rotating stone/dirt cloud around the body and head. */
     private static void emitStunParticles(StunState stun) {
         Mob mob = stun.mob;
         if (!(mob.level() instanceof ServerLevel level) || !mob.isAlive() || mob.isRemoved()) {
             return;
         }
         double angle = stun.age * 0.55D;
-        double radius = Math.max(0.35D, mob.getBbWidth() * 0.65D);
-        double centerY = mob.getY() + mob.getBbHeight() * 0.55D;
-        BlockState debrisState = (stun.age / STUN_PARTICLE_INTERVAL_TICKS) % 2 == 0
-                ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState();
-        for (int i = 0; i < 2; i++) {
-            double orbit = angle + i * Math.PI;
-            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, debrisState),
+        double radius = Math.max(0.42D, mob.getBbWidth() * 0.78D);
+        double bodyY = mob.getY() + mob.getBbHeight() * 0.48D;
+        double headY = mob.getY() + mob.getBbHeight() * 0.92D;
+        BlockState stone = Blocks.STONE.defaultBlockState();
+        BlockState dirt = Blocks.DIRT.defaultBlockState();
+        // Sixteen orbiting debris motes replace the former two-mote emission.
+        // Alternating the two block states keeps the cloud readable on any skin.
+        for (int i = 0; i < 16; i++) {
+            double orbit = angle + i * (Math.PI * 2.0D / 16.0D);
+            boolean head = i % 4 == 0;
+            double y = (head ? headY : bodyY) + Math.sin(orbit * 1.7D) * 0.16D;
+            BlockState debris = i % 3 == 0 ? dirt : stone;
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, debris),
                     mob.getX() + Math.cos(orbit) * radius,
-                    centerY + Math.sin(orbit) * 0.12D,
+                    y,
                     mob.getZ() + Math.sin(orbit) * radius,
-                    1, 0.04D, 0.04D, 0.04D, 0.01D);
+                    1, 0.035D, 0.035D, 0.035D, 0.012D);
         }
-        level.sendParticles(ParticleTypes.CRIT, mob.getX(), centerY, mob.getZ(),
-                1, 0.22D, 0.30D, 0.22D, 0.01D);
+        // Falling dust fills the silhouette while cosy smoke gives the stun a
+        // visible, non-damaging cloud around both the body and the head.
+        level.sendParticles(ParticleTypes.FALLING_DUST,
+                mob.getX(), bodyY, mob.getZ(), 10, radius, mob.getBbHeight() * 0.35D, radius, 0.018D);
+        level.sendParticles(ParticleTypes.FALLING_DUST,
+                mob.getX(), headY, mob.getZ(), 6, radius * 0.65D, 0.16D, radius * 0.65D, 0.014D);
+        level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                mob.getX(), bodyY + 0.12D, mob.getZ(), 5, radius * 0.7D, 0.24D, radius * 0.7D, 0.012D);
+        level.sendParticles(ParticleTypes.CRIT, mob.getX(), bodyY, mob.getZ(),
+                4, 0.30D, 0.38D, 0.30D, 0.012D);
     }
 
     private static void sendExtractionEffects(ServerLevel level, BlockPos pos, BlockState state) {
