@@ -512,8 +512,6 @@ public final class TelekineticMegalithManager {
                         3, 0.25D, 0.18D, 0.25D, 0.025D);
             }
         }
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, x, y, z,
-                32, 1.4D, 0.7D, 1.4D, 0.06D);
         level.sendParticles(ParticleTypes.CLOUD, x, y + 0.2D, z,
                 18, 1.1D, 0.5D, 1.1D, 0.035D);
         level.playSound(null, center, SoundEvents.GENERIC_EXPLODE,

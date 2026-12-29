@@ -39,13 +39,13 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Server-authoritative Mana Shield charges, repulsion, and damage interception. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class ManaShieldManager {
-    public static final double SHIELD_RADIUS = 2.5D;
+    /** Visual/melee boundary kept just inside normal mob attack reach. */
+    public static final double SHIELD_RADIUS = 1.9D;
     public static final int MAX_TIER = 3;
 
     private static final int[] HIT_CHARGES = {0, 5, 10, 15};
     private static final float[] ACTIVATION_COSTS = {0.0F, 50.0F, 40.0F, 30.0F};
-    private static final int VISUAL_INTERVAL_TICKS = 2;
-    private static final int SPHERE_PARTICLES = 32;
+    private static final double ATTACKER_KNOCKBACK = 0.42D;
 
     private static final Map<UUID, ShieldState> ACTIVE = new ConcurrentHashMap<>();
     /* LivingAttackEvent and LivingHurtEvent can both describe one hit. */
@@ -204,6 +204,10 @@ public final class ManaShieldManager {
                 || !(source.getEntity() instanceof Mob)) {
             return false;
         }
+        ShieldState state = ACTIVE.get(player.getUUID());
+        if (state == null || state.charges <= 0 || state.level != player.level()) {
+            return false;
+        }
         long tick = player.level().getGameTime();
         BlockedHit previous = BLOCKED_HITS.get(player.getUUID());
         if (previous != null && previous.matches(tick, source)) {
@@ -211,13 +215,10 @@ public final class ManaShieldManager {
             // guard also covers mods which invoke both hooks for one hit.
             return true;
         }
-        ShieldState state = ACTIVE.get(player.getUUID());
-        if (state == null || state.charges <= 0 || state.level != player.level()) {
-            return false;
-        }
 
         state.charges--;
         BLOCKED_HITS.put(player.getUUID(), new BlockedHit(tick, source));
+        knockbackAttacker(player, source.getEntity());
         if (state.charges <= 0) {
             ACTIVE.remove(player.getUUID(), state);
             if (player.level() instanceof ServerLevel level) {
@@ -242,6 +243,25 @@ public final class ManaShieldManager {
         return true;
     }
 
+    /** Gives the attacker a short recoil instead of holding it against the barrier. */
+    private static void knockbackAttacker(ServerPlayer player,
+                                          net.minecraft.world.entity.Entity attacker) {
+        if (!(attacker instanceof Mob mob) || !mob.isAlive() || mob.isRemoved()) {
+            return;
+        }
+        Vec3 offset = new Vec3(mob.getX(), mob.getY() + mob.getBbHeight() * 0.5D, mob.getZ())
+                .subtract(center(player));
+        if (offset.lengthSqr() < 1.0E-5D) {
+            double yaw = Math.toRadians(player.getYRot());
+            offset = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
+        }
+        Vec3 outward = offset.normalize();
+        Vec3 movement = mob.getDeltaMovement();
+        mob.setDeltaMovement(movement.x + outward.x * ATTACKER_KNOCKBACK,
+                movement.y + 0.12D, movement.z + outward.z * ATTACKER_KNOCKBACK);
+        mob.hurtMarked = true;
+    }
+
     @SubscribeEvent
     public static void playerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) {
@@ -259,14 +279,12 @@ public final class ManaShieldManager {
             return;
         }
         repelMobs(player);
-        if (player.level().getGameTime() % VISUAL_INTERVAL_TICKS == 0L) {
-            if (player.level() instanceof ServerLevel level) {
-                emitShieldSphere(level, player);
-            }
-        }
     }
 
-    /** Pushes mobs out of the approximately 2.5-block spherical boundary. */
+    /**
+     * Only corrects deep intrusions. Mobs at the 1.9-block melee boundary are
+     * left alone so their attack goals and swing animations can run normally.
+     */
     private static void repelMobs(ServerPlayer player) {
         if (!(player.level() instanceof ServerLevel level)) {
             return;
@@ -281,8 +299,10 @@ public final class ManaShieldManager {
             Vec3 mobCenter = new Vec3(mob.getX(), mob.getY() + mob.getBbHeight() * 0.5D, mob.getZ());
             Vec3 offset = mobCenter.subtract(center);
             double distance = offset.length();
-            double boundary = SHIELD_RADIUS + mob.getBbWidth() * 0.5D;
-            if (distance > boundary + 0.75D) {
+            // Do not continuously push mobs away from the melee boundary.
+            // This small inner correction prevents clipping through the player
+            // without cancelling the mob's approach or attack animation.
+            if (distance > SHIELD_RADIUS * 0.55D) {
                 continue;
             }
             if (distance < 1.0E-5D) {
@@ -291,21 +311,12 @@ public final class ManaShieldManager {
             }
             Vec3 outward = offset.normalize();
             Vec3 movement = mob.getDeltaMovement();
-            if (distance < boundary || movement.dot(outward) < 0.0D) {
-                double push = distance < boundary ? 0.42D : 0.16D;
-                mob.setDeltaMovement(new Vec3(
-                        movement.x + outward.x * push,
-                        movement.y + outward.y * push,
-                        movement.z + outward.z * push));
-                mob.hurtMarked = true;
-            }
-            // A deep intrusion is corrected as well as slowed, so a fast mob
-            // cannot simply remain inside the sphere between two AI ticks.
-            if (distance < SHIELD_RADIUS * 0.85D) {
-                Vec3 target = center.add(outward.scale(boundary + 0.05D));
-                mob.setPos(target.x, target.y - mob.getBbHeight() * 0.5D, target.z);
-                mob.hurtMarked = true;
-            }
+            double push = 0.12D;
+            mob.setDeltaMovement(new Vec3(
+                    movement.x + outward.x * push,
+                    movement.y,
+                    movement.z + outward.z * push));
+            mob.hurtMarked = true;
         }
     }
 
@@ -317,26 +328,6 @@ public final class ManaShieldManager {
         Vec3 center = center(player);
         level.sendParticles(ParticleTypes.END_ROD, center.x, center.y, center.z,
                 24, SHIELD_RADIUS * 0.65D, SHIELD_RADIUS * 0.65D, SHIELD_RADIUS * 0.65D, 0.025D);
-    }
-
-    /** A rotating, dense blue/cyan particle sphere rather than an opaque model. */
-    private static void emitShieldSphere(ServerLevel level, ServerPlayer player) {
-        Vec3 center = center(player);
-        double rotation = level.getGameTime() * 0.22D;
-        for (int i = 0; i < SPHERE_PARTICLES; i++) {
-            double y = -1.0D + 2.0D * (i + 0.5D) / SPHERE_PARTICLES;
-            double ring = Math.sqrt(Math.max(0.0D, 1.0D - y * y));
-            double angle = i * 2.399963229728653D + rotation;
-            double x = center.x + Math.cos(angle) * ring * SHIELD_RADIUS;
-            double particleY = center.y + y * SHIELD_RADIUS;
-            double z = center.z + Math.sin(angle) * ring * SHIELD_RADIUS;
-            level.sendParticles(dust(i % 2 == 0), x, particleY, z,
-                    1, 0.0D, 0.0D, 0.0D, 0.008D);
-            if (i % 4 == 0) {
-                level.sendParticles(ParticleTypes.END_ROD, x, particleY, z,
-                        1, 0.0D, 0.0D, 0.0D, 0.01D);
-            }
-        }
     }
 
     private static void emitBlock(ServerLevel level, ServerPlayer player) {

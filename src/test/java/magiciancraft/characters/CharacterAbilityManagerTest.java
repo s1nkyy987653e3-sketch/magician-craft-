@@ -8,6 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CharacterAbilityManagerTest {
     @Test
+    void flightDrainIncreasesWhileSprinting() {
+        assertEquals(18.0F, CharacterAbilityManager.getFlightDrainPerSecond(false));
+        assertEquals(32.0F, CharacterAbilityManager.getFlightDrainPerSecond(true));
+    }
+
+    @Test
     void doubleJumpTierTwoUsesRequestedImpulseRange() {
         SkillDataImpl data = new SkillDataImpl();
         assertEquals(CharacterAbilityManager.DOUBLE_JUMP_VELOCITY,

@@ -3,20 +3,19 @@ package magiciancraft.client.gui;
 import magiciancraft.client.ClientArsenalData;
 import magiciancraft.client.ClientManaData;
 import magiciancraft.client.ClientManaShieldData;
-import magiciancraft.client.ClientSkillData;
-import magiciancraft.skills.MagicStance;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 
-import java.util.Locale;
-
-/** Minecraft-style mana bar registered above the vanilla health overlay. */
+/** Compact mana bar aligned directly above the vanilla health row. */
 public final class ManaHudOverlay {
-    private static final int BAR_WIDTH = 110;
-    private static final int BAR_HEIGHT = 10;
-    private static final int ROW_HEIGHT = 14;
+    /** Total bar width, including its frame, is below the 81px health-row target. */
+    static final int BAR_WIDTH = 80;
+    static final int BAR_HEIGHT = 8;
+    static final int HEALTH_X_OFFSET = -91;
+    static final int HEALTH_Y_OFFSET = -39;
+    static final int MANA_Y_OFFSET = -49;
 
     private ManaHudOverlay() {
     }
@@ -32,24 +31,25 @@ public final class ManaHudOverlay {
         float current = ClientManaData.getCurrentMana();
         float max = ClientManaData.getMaxMana();
         boolean active = ClientManaData.isManaActive();
-        int x = screenWidth / 2 - 91;
-        // Forge has already advanced leftHeight for health. Place the bar in the
-        // next row and reserve that row so the following overlay cannot overlap it.
-        int y = screenHeight - gui.leftHeight - 2;
+        int x = screenWidth + HEALTH_X_OFFSET;
+        int y = screenHeight + MANA_Y_OFFSET;
         float fraction = max <= 0.0F ? 0.0F : Math.max(0.0F, Math.min(1.0F, current / max));
 
-        // The bright outer frame is the active-mode glow; the inner bar stays readable.
-        graphics.fill(x - 2, y - 2, x + BAR_WIDTH + 2, y + BAR_HEIGHT + 2,
+        // The frame and fill are both contained in BAR_WIDTH so the complete
+        // widget never exceeds the compact health-row width.
+        graphics.fill(x, y, x + BAR_WIDTH, y + BAR_HEIGHT,
                 active ? 0xFF8BE9FF : 0xFF101820);
-        graphics.fill(x, y, x + BAR_WIDTH, y + BAR_HEIGHT, 0xFF172535);
-        int filled = (int) ((BAR_WIDTH - 2) * fraction);
+        graphics.fill(x + 1, y + 1, x + BAR_WIDTH - 1, y + BAR_HEIGHT - 1, 0xFF172535);
+        int filled = (int) ((BAR_WIDTH - 4) * fraction);
         if (filled > 0) {
-            graphics.fill(x + 1, y + 1, x + 1 + filled, y + BAR_HEIGHT - 1,
+            graphics.fill(x + 2, y + 2, x + 2 + filled, y + BAR_HEIGHT - 2,
                     active ? 0xFF52E5FF : 0xFF2589D8);
-            graphics.fill(x + 1, y + 1, x + 1 + filled, y + 2, 0x66FFFFFF);
+            graphics.fill(x + 2, y + 2, x + 2 + filled, y + 3, 0x66FFFFFF);
         }
 
-        String text = format(current) + " / " + format(max);
+        // Deliberately show only current mana as an integer; max mana, labels,
+        // percentages, and stance text do not clutter the health row.
+        String text = formatMana(current);
         int textX = x + (BAR_WIDTH - minecraft.font.width(text)) / 2;
         graphics.drawString(minecraft.font, text, textX, y + 1, 0xFFFFFFFF);
 
@@ -69,20 +69,9 @@ public final class ManaHudOverlay {
             graphics.fill(x - 2, statusY - 2, x + shieldWidth + 2, statusY + 10, 0xAA101820);
             graphics.drawString(minecraft.font, shieldText, x, statusY, 0xFF52E5FF);
         }
-
-        MagicStance stance = ClientSkillData.getMagicStance();
-        String stanceText = Component.translatable(
-                "message.magiciancraft.stance." + stance.getId() + ".name").getString();
-        graphics.drawString(minecraft.font, stanceText, x + BAR_WIDTH + 6, y + 1,
-                stance == MagicStance.COMBAT ? 0xFFFFD700 : 0xFF55FF55);
-        // Reserve space so subsequently rendered left-side vanilla bars do not overlap.
-        gui.leftHeight += ROW_HEIGHT;
     }
 
-    private static String format(float value) {
-        if (Math.abs(value - Math.rint(value)) < 0.05F && value <= Integer.MAX_VALUE) {
-            return Integer.toString(Math.round(value));
-        }
-        return String.format(Locale.ROOT, "%.1f", value);
+    static String formatMana(float current) {
+        return Integer.toString(Math.max(0, Math.round(current)));
     }
 }

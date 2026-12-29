@@ -42,7 +42,8 @@ public final class CharacterAbilityManager {
     public static final double DASH_IMPULSE = 1.4D;
     public static final float SOFT_LANDING_MANA_COST = 5.0F;
     public static final float DOUBLE_JUMP_MANA_COST = 12.0F;
-    public static final float FLIGHT_DRAIN_PER_SECOND = 12.0F;
+    public static final float FLIGHT_DRAIN_PER_SECOND = 18.0F;
+    public static final float FLIGHT_SPRINT_DRAIN_PER_SECOND = 32.0F;
     public static final int SLOW_FALLING_DURATION_TICKS = 40;
 
     public static final double DOUBLE_JUMP_VELOCITY = 0.42D;
@@ -268,7 +269,8 @@ public final class CharacterAbilityManager {
             deactivateFlight(player, data.getCurrentMana() <= 0.0F);
             return;
         }
-        float consumed = ManaManager.consume(player, data, FLIGHT_DRAIN_PER_SECOND / TICKS_PER_SECOND, false);
+        float drainPerSecond = getFlightDrainPerSecond(player.isSprinting());
+        float consumed = ManaManager.consume(player, data, drainPerSecond / TICKS_PER_SECOND, false);
         state.pendingXp += consumed;
         state.ticksSinceSync++;
         if (data.getCurrentMana() <= 0.0F) {
@@ -279,6 +281,11 @@ public final class CharacterAbilityManager {
             flushFlightXp(player, state);
             SkillNetwork.syncMana(player, data, true);
         }
+    }
+
+    /** Flight burns 18 mana/sec, or 32 mana/sec while sprinting. */
+    public static float getFlightDrainPerSecond(boolean sprinting) {
+        return sprinting ? FLIGHT_SPRINT_DRAIN_PER_SECOND : FLIGHT_DRAIN_PER_SECOND;
     }
 
     private static void flushFlightXp(ServerPlayer player, FlightState state) {

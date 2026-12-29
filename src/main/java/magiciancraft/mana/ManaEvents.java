@@ -79,8 +79,8 @@ public final class ManaEvents {
                 ManaManager.consume(player, data, JUMP_COST, true);
             }
 
-            // Character flight owns its exact 12 mana/second drain. Do not
-            // charge the ordinary movement/flying drain a second time.
+            // Character flight owns its exact mana/second drain. Do not charge
+            // the ordinary movement/flying drain a second time.
             if (!characterFlight) {
                 float drainPerSecond = BASE_DRAIN_PER_SECOND;
                 if (flying) {

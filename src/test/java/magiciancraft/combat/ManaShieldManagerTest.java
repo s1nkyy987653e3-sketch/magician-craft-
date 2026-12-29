@@ -4,6 +4,7 @@ import magiciancraft.skills.SkillDataImpl;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ManaShieldManagerTest {
     @Test
@@ -14,6 +15,12 @@ class ManaShieldManagerTest {
         assertEquals(5, ManaShieldManager.getHitCharges(1));
         assertEquals(10, ManaShieldManager.getHitCharges(2));
         assertEquals(15, ManaShieldManager.getHitCharges(3));
+    }
+
+    @Test
+    void shieldRadiusStaysInsideMeleeRange() {
+        assertTrue(ManaShieldManager.SHIELD_RADIUS >= 1.8D);
+        assertTrue(ManaShieldManager.SHIELD_RADIUS <= 2.0D);
     }
 
     @Test
