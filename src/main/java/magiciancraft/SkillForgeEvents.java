@@ -12,6 +12,7 @@ import magiciancraft.network.SkillNetwork;
 import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import magiciancraft.skills.SkillCapabilityProvider;
+import magiciancraft.skills.SkillManager;
 import magiciancraft.skills.SkillModifiers;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -98,7 +99,14 @@ public final class SkillForgeEvents {
 
     @SubscribeEvent
     public static void registerCommands(RegisterCommandsEvent event) {
+        var unlockAllCommand = Commands.literal("unlock_all")
+                .requires(SkillForgeEvents::canUseQaCommands)
+                .executes(context -> unlockAll(context.getSource()));
+        var resetCommand = Commands.literal("reset")
+                .requires(SkillForgeEvents::canUseQaCommands)
+                .executes(context -> reset(context.getSource()));
         var addPointsCommand = Commands.literal("add_points")
+                .requires(SkillForgeEvents::canUseQaCommands)
                 .then(Commands.argument("amount", IntegerArgumentType.integer(0, 1_000_000))
                         .executes(context -> addPoints(context.getSource(),
                                 IntegerArgumentType.getInteger(context, "amount"))));
@@ -114,16 +122,45 @@ public final class SkillForgeEvents {
                                         FloatArgumentType.getFloat(context, "amount")))));
         event.getDispatcher().register(Commands.literal("magician")
                 .then(Commands.literal("skills")
+                        .then(unlockAllCommand)
+                        .then(resetCommand)
                         .then(addPointsCommand)
                         .then(addManaXpCommand)
                         .then(addXpCommand)));
+    }
+
+    private static boolean canUseQaCommands(CommandSourceStack source) {
+        return source.hasPermission(Commands.LEVEL_2)
+                || (source.getEntity() instanceof ServerPlayer player
+                        && player.getAbilities().instabuild);
+    }
+
+    private static int unlockAll(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        if (SkillManager.unlockAll(player) < 0) {
+            source.sendFailure(Component.translatable("command.magiciancraft.skills.unavailable"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.translatable("command.magiciancraft.skills.unlock_all"), true);
+        return 1;
+    }
+
+    private static int reset(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        int refund = SkillManager.reset(player);
+        if (refund < 0) {
+            source.sendFailure(Component.translatable("command.magiciancraft.skills.unavailable"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.translatable("command.magiciancraft.skills.reset", refund), true);
+        return 1;
     }
 
     private static int addPoints(CommandSourceStack source, int amount) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         SkillData data = SkillCapabilities.get(player).orElse(null);
         if (data == null) {
-            source.sendFailure(Component.literal("Skill data is unavailable"));
+            source.sendFailure(Component.translatable("command.magiciancraft.skills.unavailable"));
             return 0;
         }
         data.addPoints(amount);

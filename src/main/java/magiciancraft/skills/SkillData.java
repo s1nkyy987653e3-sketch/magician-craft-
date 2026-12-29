@@ -18,6 +18,15 @@ public interface SkillData {
 
     void unlock(String id);
 
+    /** Grants every canonical node for OP/creative QA without spending points. */
+    void unlockAll();
+
+    /**
+     * Clears non-root unlocks and refunds the costs of unlocked non-root nodes.
+     * Returns the actual balance increase; the balance is capped at Integer.MAX_VALUE.
+     */
+    int resetSkills();
+
     void spendPoints(int amount);
 
     void addPoints(int amount);

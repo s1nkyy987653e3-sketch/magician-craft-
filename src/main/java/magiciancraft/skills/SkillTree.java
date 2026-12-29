@@ -43,26 +43,27 @@ public final class SkillTree {
     }
 
     /**
-     * Compatibility visibility check with no points limit. The screen uses the
-     * points-aware overload below so unaffordable locked nodes stay hidden.
+     * Fog-of-war visibility is deliberately independent of the player's point
+     * balance. A node is visible when it is owned, is the root, or its direct
+     * parent is owned. Affordability is checked only by {@link #canUnlock}.
      */
     public static boolean isVisible(SkillNode node, Set<String> unlocked) {
-        return isVisible(node, unlocked, Integer.MAX_VALUE);
-    }
-
-    /**
-     * Shows the root, owned nodes, and only locked nodes which are actually
-     * purchasable now. Thus a hidden descendant cannot leak a connector or a
-     * tooltip, and it appears as soon as its parent and points become available.
-     */
-    public static boolean isVisible(SkillNode node, Set<String> unlocked, int availablePoints) {
         if (node == null) {
             return false;
         }
         if (node.isAutoUnlocked() || isUnlocked(node, unlocked)) {
             return true;
         }
-        return canUnlock(node, unlocked, availablePoints);
+        SkillNode parent = node.getParent();
+        return parent != null && isUnlocked(parent, unlocked);
+    }
+
+    /**
+     * Compatibility overload for older callers. The points argument is ignored:
+     * visibility must never deadlock progression when the player has zero points.
+     */
+    public static boolean isVisible(SkillNode node, Set<String> unlocked, int availablePoints) {
+        return isVisible(node, unlocked);
     }
 
     /** A node is available exactly when its parent is owned and points suffice. */

@@ -127,6 +127,10 @@ public enum SkillNode {
                 throw new IllegalStateException("Duplicate skill id: " + node.id);
             }
         }
+        alias(byId, "mana_hub", MANA_ROOT);
+        alias(byId, "mining_hub", MINING_ROOT);
+        alias(byId, "character_hub", CHAR_ROOT);
+        alias(byId, "combat_hub", COMBAT_ROOT);
         alias(byId, "char_speed", CHAR_SPEED_1);
         alias(byId, "char_jump", CHAR_DASH);
         alias(byId, "char_jump_1", CHAR_DASH);

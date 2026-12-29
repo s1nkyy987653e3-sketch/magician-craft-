@@ -4,7 +4,7 @@ import magiciancraft.mana.ManaManager;
 import magiciancraft.network.SkillNetwork;
 import net.minecraft.server.level.ServerPlayer;
 
-/** Authoritative skill unlock operation. */
+/** Authoritative skill unlock and QA progression operations. */
 public final class SkillManager {
     private SkillManager() {
     }
@@ -12,18 +12,50 @@ public final class SkillManager {
     public static boolean unlock(ServerPlayer player, String id) {
         SkillNode node = SkillNode.byId(id);
         SkillData data = player == null ? null : SkillCapabilities.get(player).orElse(null);
-        if (node == null || data == null || !SkillTree.canUnlock(node, data)) {
+        if (!purchase(data, node)) {
             return false;
         }
 
-        int cost = node.getCost();
+        refreshAndSync(player, data);
+        return true;
+    }
 
-        data.spendPoints(cost);
+    /** Validates and performs the point transaction without player side effects. */
+    static boolean purchase(SkillData data, SkillNode node) {
+        if (node == null || data == null || !SkillTree.canUnlock(node, data)) {
+            return false;
+        }
+        data.spendPoints(node.getCost());
         data.unlock(node.getId());
+        return true;
+    }
+
+    /** Grants every node for QA without charging or removing the current balance. */
+    public static int unlockAll(ServerPlayer player) {
+        SkillData data = player == null ? null : SkillCapabilities.get(player).orElse(null);
+        if (data == null) {
+            return -1;
+        }
+        data.unlockAll();
+        refreshAndSync(player, data);
+        return SkillNode.all().size();
+    }
+
+    /** Resets non-root unlocks and returns the refund, or -1 if data is unavailable. */
+    public static int reset(ServerPlayer player) {
+        SkillData data = player == null ? null : SkillCapabilities.get(player).orElse(null);
+        if (data == null) {
+            return -1;
+        }
+        int refund = data.resetSkills();
+        refreshAndSync(player, data);
+        return refund;
+    }
+
+    private static void refreshAndSync(ServerPlayer player, SkillData data) {
         ManaManager.recalculateStats(data);
         SkillModifiers.applyAll(player, data);
         SkillNetwork.sync(player, data);
         SkillNetwork.syncMana(player, data, true);
-        return true;
     }
 }

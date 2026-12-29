@@ -10,6 +10,7 @@ import magiciancraft.client.ClientCameraEffects;
 import magiciancraft.client.ClientManaData;
 import magiciancraft.client.ClientMegalithData;
 import magiciancraft.client.ClientSkillData;
+import magiciancraft.client.gui.SkillTreeScreen;
 import net.minecraft.client.Minecraft;
 
 /** Client-only network entry points. */
@@ -33,6 +34,10 @@ public final class ClientSkillNetwork {
                 packet.getTelekinesisTier(), packet.getRadialWheel(magiciancraft.skills.MagicStance.MINING),
                 packet.getRadialWheel(magiciancraft.skills.MagicStance.COMBAT),
                 packet.getAbilityKeybinds());
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null && minecraft.screen instanceof SkillTreeScreen screen) {
+            screen.onSkillDataSync();
+        }
     }
 
     public static void handleManaSync(SyncManaS2CPacket packet) {

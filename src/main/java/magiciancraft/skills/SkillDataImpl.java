@@ -90,6 +90,31 @@ public final class SkillDataImpl implements SkillData {
     }
 
     @Override
+    public void unlockAll() {
+        for (SkillNode node : SkillNode.all()) {
+            unlockedSkills.add(node.getId());
+        }
+        recomputeTelekinesisTier();
+    }
+
+    @Override
+    public int resetSkills() {
+        long refund = 0;
+        for (SkillNode node : SkillNode.all()) {
+            if (node != SkillNode.ROOT && SkillTree.isUnlocked(node, unlockedSkills)) {
+                refund += node.getCost();
+            }
+        }
+
+        unlockedSkills.clear();
+        unlockedSkills.add(SkillTree.ROOT_ID);
+        int before = skillPoints;
+        skillPoints = (int) Math.min(Integer.MAX_VALUE, (long) skillPoints + refund);
+        recomputeTelekinesisTier();
+        return (int) (skillPoints - before);
+    }
+
+    @Override
     public void spendPoints(int amount) {
         if (amount < 0 || amount > skillPoints) {
             throw new IllegalArgumentException("Not enough skill points");

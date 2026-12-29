@@ -33,8 +33,6 @@ public final class SkillTreeScreen extends Screen {
     private final SkillTreeCamera camera = new SkillTreeCamera(0, 0);
     private SkillTreeLayout layout;
     private Set<String> visibilitySnapshot = Set.of();
-    private int visibilityPoints = -1;
-    private int visibilityTier = -1;
 
     public SkillTreeScreen(Screen parent) {
         super(Component.translatable("screen.magiciancraft.skill_tree"));
@@ -53,9 +51,8 @@ public final class SkillTreeScreen extends Screen {
     private void rebuildVisibleButtons() {
         nodeButtons.clear();
         Set<String> unlocked = ClientSkillData.getUnlockedSkills();
-        int availablePoints = ClientSkillData.getSkillPoints();
         for (SkillNode node : SkillNode.all()) {
-            if (!SkillTree.isVisible(node, unlocked, availablePoints)) {
+            if (!SkillTree.isVisible(node, unlocked)) {
                 continue;
             }
             // Buttons are rendered and dispatched manually so their virtual bounds
@@ -64,15 +61,18 @@ public final class SkillTreeScreen extends Screen {
                     layout.buttonX(node), layout.buttonY(node), NODE_SIZE, node, this));
         }
         visibilitySnapshot = new java.util.TreeSet<>(unlocked);
-        visibilityPoints = ClientSkillData.getSkillPoints();
-        visibilityTier = ClientSkillData.getTelekinesisTier();
     }
 
     private void refreshVisibility() {
         Set<String> unlocked = ClientSkillData.getUnlockedSkills();
-        if (!visibilitySnapshot.equals(new java.util.TreeSet<>(unlocked))
-                || visibilityPoints != ClientSkillData.getSkillPoints()
-                || visibilityTier != ClientSkillData.getTelekinesisTier()) {
+        if (!visibilitySnapshot.equals(new java.util.TreeSet<>(unlocked))) {
+            rebuildVisibleButtons();
+        }
+    }
+
+    /** Rebuilds immediately after the authoritative client snapshot changes. */
+    public void onSkillDataSync() {
+        if (layout != null) {
             rebuildVisibleButtons();
         }
     }
@@ -82,8 +82,7 @@ public final class SkillTreeScreen extends Screen {
     }
 
     public boolean isVisible(SkillNode node) {
-        return SkillTree.isVisible(node, ClientSkillData.getUnlockedSkills(),
-                ClientSkillData.getSkillPoints());
+        return SkillTree.isVisible(node, ClientSkillData.getUnlockedSkills());
     }
 
     public boolean isAvailable(SkillNode node) {

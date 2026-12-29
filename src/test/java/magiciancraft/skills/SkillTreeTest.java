@@ -253,28 +253,54 @@ class SkillTreeTest {
     }
 
     @Test
-    void progressiveVisibilityRequiresParentAndPurchasablePoints() {
+    void progressiveVisibilityDoesNotDependOnPurchasablePoints() {
         Set<String> unlocked = new HashSet<>(Set.of(SkillTree.ROOT_ID, SkillNode.CHAR_ROOT.getId()));
         assertTrue(SkillTree.isVisible(SkillNode.ROOT, unlocked, 0));
-        assertTrue(SkillTree.isVisible(SkillNode.CHAR_DASH, unlocked, 1));
-        assertFalse(SkillTree.isVisible(SkillNode.CHAR_DASH, unlocked, 0));
+        assertTrue(SkillTree.isVisible(SkillNode.CHAR_DASH, unlocked, 0));
+        assertFalse(SkillTree.canUnlock(SkillNode.CHAR_DASH, unlocked, 0));
         assertFalse(SkillTree.isVisible(SkillNode.CHAR_SOFT_LANDING, unlocked, 100));
         assertFalse(SkillTree.isVisible(SkillNode.CHAR_DOUBLE_JUMP, unlocked, 100));
 
         unlocked.add(SkillNode.CHAR_DASH.getId());
         assertTrue(SkillTree.isVisible(SkillNode.CHAR_DASH, unlocked, 0));
-        assertTrue(SkillTree.isVisible(SkillNode.CHAR_SOFT_LANDING, unlocked, 2));
-        assertFalse(SkillTree.isVisible(SkillNode.CHAR_SOFT_LANDING, unlocked, 1));
+        assertTrue(SkillTree.isVisible(SkillNode.CHAR_SOFT_LANDING, unlocked, 0));
+        assertFalse(SkillTree.canUnlock(SkillNode.CHAR_SOFT_LANDING, unlocked, 1));
         assertFalse(SkillTree.isVisible(SkillNode.CHAR_DOUBLE_JUMP, unlocked, 100));
 
         unlocked.add(SkillNode.CHAR_SOFT_LANDING.getId());
-        assertTrue(SkillTree.isVisible(SkillNode.CHAR_DOUBLE_JUMP, unlocked, 3));
-        assertFalse(SkillTree.isVisible(SkillNode.CHAR_DOUBLE_JUMP, unlocked, 2));
+        assertTrue(SkillTree.isVisible(SkillNode.CHAR_DOUBLE_JUMP, unlocked, 0));
+        assertFalse(SkillTree.canUnlock(SkillNode.CHAR_DOUBLE_JUMP, unlocked, 2));
         assertFalse(SkillTree.isVisible(SkillNode.CHAR_FLIGHT, unlocked, 100));
+    }
 
-        unlocked.add(SkillNode.CHAR_DOUBLE_JUMP.getId());
-        assertTrue(SkillTree.isVisible(SkillNode.CHAR_FLIGHT, unlocked, 4));
-        assertFalse(SkillTree.isVisible(SkillNode.CHAR_FLIGHT, unlocked, 3));
+    @Test
+    void purchasingParentImmediatelyRevealsOnlyDirectChildren() {
+        SkillDataImpl data = new SkillDataImpl();
+        data.addPoints(SkillNode.CHAR_DASH.getCost());
+        data.unlock(SkillNode.CHAR_ROOT.getId());
+        Set<String> unlocked = new HashSet<>(data.getUnlockedSkills());
+        assertTrue(SkillTree.isVisible(SkillNode.CHAR_DASH, unlocked, 0));
+        assertFalse(SkillTree.isVisible(SkillNode.CHAR_SOFT_LANDING, unlocked, 0));
+        assertTrue(SkillTree.canUnlock(SkillNode.CHAR_DASH, unlocked,
+                data.getSkillPoints()));
+
+        assertTrue(SkillManager.purchase(data, SkillNode.CHAR_DASH));
+        unlocked = new HashSet<>(data.getUnlockedSkills());
+        assertTrue(SkillTree.isVisible(SkillNode.CHAR_DASH, unlocked, 0));
+        assertTrue(SkillTree.isVisible(SkillNode.CHAR_SOFT_LANDING, unlocked, 0));
+        assertTrue(SkillTree.isVisible(SkillNode.CHAR_SPEED_1, unlocked, 0));
+        assertFalse(SkillTree.isVisible(SkillNode.CHAR_DOUBLE_JUMP, unlocked, 0));
+        assertEquals(0, data.getSkillPoints());
+    }
+
+    @Test
+    void lockedParentHidesEntireDescendantSubtree() {
+        Set<String> unlocked = Set.of(SkillTree.ROOT_ID);
+        assertTrue(SkillTree.isVisible(SkillNode.CHAR_ROOT, unlocked));
+        assertFalse(SkillTree.isVisible(SkillNode.CHAR_DASH, unlocked));
+        assertFalse(SkillTree.isVisible(SkillNode.CHAR_SOFT_LANDING, unlocked));
+        assertFalse(SkillTree.isVisible(SkillNode.CHAR_DOUBLE_JUMP, unlocked));
+        assertFalse(SkillTree.isVisible(SkillNode.CHAR_FLIGHT, unlocked));
     }
 
     @Test
@@ -324,6 +350,43 @@ class SkillTreeTest {
         original.addPoints(2);
         assertEquals(3, copy.getSkillPoints());
         assertTrue(copy.isUnlocked(SkillNode.COMBAT_ROOT.getId()));
+    }
+
+    @Test
+    void canonicalHubsAndLegacyAliasesResolveToTheSameNodes() {
+        assertEquals(SkillNode.MANA_ROOT, SkillNode.byId("mana_hub"));
+        assertEquals(SkillNode.MINING_ROOT, SkillNode.byId("mining_hub"));
+        assertEquals(SkillNode.CHAR_ROOT, SkillNode.byId("character_hub"));
+        assertEquals(SkillNode.COMBAT_ROOT, SkillNode.byId("combat_hub"));
+        assertEquals(SkillNode.CHAR_DASH, SkillNode.byId("char_abilities_1"));
+        assertEquals(SkillNode.COMBAT_ROOT, SkillNode.byId("combat_abilities_1"));
+        assertEquals(SkillNode.MINING_TITAN_SLAM, SkillNode.byId("mining_abilities_1"));
+        assertEquals(SkillNode.MINING_QUARRY, SkillNode.byId("mining_abilities_2"));
+        assertEquals(SkillNode.MINING_RAPID_FISTS, SkillNode.byId("mining_abilities_3"));
+        assertEquals(SkillNode.MINING_ARSENAL, SkillNode.byId("mining_abilities_4"));
+        assertTrue(SkillTree.isVisible(SkillNode.CHAR_DASH,
+                Set.of("character_hub"), 0));
+        assertTrue(SkillTree.isVisible(SkillNode.MINING_ARSENAL,
+                Set.of("mining_root", "mining_abilities_2"), 0));
+    }
+
+    @Test
+    void resetClearsUnlocksAndRefundsPurchasedNodeCosts() {
+        SkillDataImpl data = new SkillDataImpl();
+        data.addPoints(3);
+        data.unlock(SkillNode.MANA_ROOT.getId());
+        data.spendPoints(SkillNode.MANA_MAX_1.getCost());
+        data.unlock(SkillNode.MANA_MAX_1.getId());
+        data.spendPoints(SkillNode.MANA_MAX_2.getCost());
+        data.unlock(SkillNode.MANA_MAX_2.getId());
+        assertEquals(0, data.getSkillPoints());
+
+        assertEquals(3, data.resetSkills());
+        assertEquals(3, data.getSkillPoints());
+        assertTrue(data.isUnlocked(SkillTree.ROOT_ID));
+        assertFalse(data.isUnlocked(SkillNode.MANA_ROOT.getId()));
+        assertFalse(data.isUnlocked(SkillNode.MANA_MAX_1.getId()));
+        assertEquals(0, data.getTelekinesisTier());
     }
 
     private static void assertCombatChain(SkillNode first, SkillNode second, SkillNode third,
