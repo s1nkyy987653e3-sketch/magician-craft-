@@ -75,7 +75,7 @@ public final class AbilityQuickbar {
             graphics.fill(x, y + sweep - 1, x + SLOT, y + sweep, 0x66B9C7D8);
         }
 
-        String keyName = InputConstants.Type.KEYSYM.getOrCreate(keyCode).getDisplayName();
+        String keyName = InputConstants.Type.KEYSYM.getOrCreate(keyCode).getDisplayName().getString();
         String label = "[" + keyName + "]";
         int labelWidth = minecraft.font.width(label);
         int labelX = Math.max(x + 1, x + SLOT - labelWidth - 2);
