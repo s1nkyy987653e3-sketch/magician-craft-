@@ -117,6 +117,7 @@ class MiningSkillsTest {
         assertEquals("mining_megalith", MiningSkills.Ability.MEGALITH.getNodeId());
         assertEquals(5, MiningSkills.Ability.values().length);
         assertEquals(2, MiningSkills.Ability.TELEKINETIC_ARSENAL.getRequiredTelekinesisTier());
+        assertEquals(2, MiningSkills.Ability.MEGALITH.getRequiredTelekinesisTier());
         assertEquals(MiningSkills.Ability.TELEKINETIC_QUARRY,
                 MiningSkills.Ability.byNodeId("mining_quarry"));
         assertEquals(MiningSkills.Ability.TELEKINETIC_QUARRY,

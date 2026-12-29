@@ -17,7 +17,7 @@ public enum RadialAbility {
     DASH("dash", MagicStance.COMBAT, "char_dash", 0),
     DOUBLE_JUMP("double_jump", MagicStance.COMBAT, "char_double_jump", 0),
     FLIGHT("flight", MagicStance.COMBAT, "char_flight", 0),
-    MEGALITH("megalith", MagicStance.COMBAT, "mining_megalith", 3);
+    MEGALITH("megalith", MagicStance.COMBAT, "mining_megalith", 2);
 
     public static final int WHEEL_SLOTS = 8;
 

@@ -72,7 +72,7 @@ public final class MiningSkills {
         TELEKINETIC_QUARRY("mining_quarry", 15.0F, 1),
         RAPID_FISTS("mining_rapid_fists", 20.0F, 0),
         TELEKINETIC_ARSENAL("mining_arsenal", 35.0F, 2),
-        MEGALITH("mining_megalith", 40.0F, 3);
+        MEGALITH("mining_megalith", 40.0F, 2);
 
         private final String nodeId;
         private final float manaCost;
