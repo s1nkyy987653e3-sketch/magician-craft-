@@ -260,7 +260,7 @@ public final class SkillTreeScreen extends Screen {
             SkillNode node = button.getNode();
             List<Component> lines = new ArrayList<>();
             lines.add(node.getTitle());
-            if (node.getTier() > 0) {
+            if (node.getTier() > 0 && node != SkillNode.MINING_ABILITIES_2) {
                 lines.add(Component.translatable("skill.magiciancraft.tier", node.getTier())
                         .withStyle(ChatFormatting.AQUA));
             }

@@ -68,6 +68,7 @@ public final class SkillTree {
     /** A node is available exactly when its parent is owned and points suffice. */
     public static boolean canUnlock(SkillNode node, SkillData data) {
         if (node == null || data == null || node.isAutoUnlocked() || isUnlocked(node, data)) {
+
             return false;
         }
         return isParentUnlocked(node, data) && data.getSkillPoints() >= node.getCost();

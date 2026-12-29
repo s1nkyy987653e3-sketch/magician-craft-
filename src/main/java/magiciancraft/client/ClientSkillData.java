@@ -155,6 +155,7 @@ public final class ClientSkillData {
             }
         }
         return Collections.unmodifiableMap(copy);
+
     }
 
     public static synchronized Set<String> getUnlockedSkills() {
@@ -212,6 +213,7 @@ public final class ClientSkillData {
         } else if (keyCode <= 65535) {
             copy.entrySet().removeIf(entry -> entry.getValue() == keyCode);
             copy.put(abilityId, keyCode);
+
         }
         abilityKeybinds = Collections.unmodifiableMap(copy);
     }

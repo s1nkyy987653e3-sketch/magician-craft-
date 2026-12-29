@@ -17,6 +17,7 @@ public final class SkillManager {
         }
 
         int cost = node.getCost();
+
         data.spendPoints(cost);
         data.unlock(node.getId());
         ManaManager.recalculateStats(data);
