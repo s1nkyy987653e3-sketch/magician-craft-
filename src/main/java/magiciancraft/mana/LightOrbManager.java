@@ -7,13 +7,17 @@ import magiciancraft.entity.MagicianEffectEntities;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import magiciancraft.network.SkillNetwork;
+import magiciancraft.network.WispGestureC2SPacket;
 import magiciancraft.skills.AbilityMath;
 import magiciancraft.skills.SkillData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -45,6 +49,9 @@ public final class LightOrbManager {
     private static final double FOLLOW_SPREAD = 0.22D;
     private static final double FOLLOW_LERP = 0.18D;
     private static final int FORMATION_SLOTS = 5;
+    private static final double LAUNCH_RANGE = 16.0D;
+    private static final double LAUNCH_SPEED = 0.55D;
+    private static final double LAUNCH_ARRIVAL = 0.20D;
 
     private static final Map<UUID, LightWispState> BY_ENTITY = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_CAST = new ConcurrentHashMap<>();
@@ -159,6 +166,106 @@ public final class LightOrbManager {
         return true;
     }
 
+    /** Handles only validated gesture intent; the server chooses the wisp and target. */
+    public static boolean handleGesture(ServerPlayer player, SkillData data,
+                                        WispGestureC2SPacket.Gesture gesture) {
+        if (!validPlayer(player) || data == null || gesture == null || getTier(data) <= 0) {
+            return false;
+        }
+        return switch (gesture) {
+            case TAP -> activate(player, data);
+            case DOUBLE_TAP -> detachAndLaunch(player);
+            case DISMISS -> dismissAll(player);
+        };
+    }
+
+    /** Detaches the oldest following wisp and launches it to the aimed surface. */
+    private static boolean detachAndLaunch(ServerPlayer player) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return false;
+        }
+        HitResult hit = player.pick(LAUNCH_RANGE, 0.0F, false);
+        if (!(hit instanceof BlockHitResult blockHit)
+                || hit.getType() != HitResult.Type.BLOCK) {
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.mining_no_target"), true);
+            return false;
+        }
+        BlockPos preferred = blockHit.getBlockPos().relative(blockHit.getDirection());
+        BlockPos air = findAirNear(level, preferred, 2);
+        if (air == null) {
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.mining_no_target"), true);
+            return false;
+        }
+
+        LightWispState selected = null;
+        for (LightWispState state : List.copyOf(BY_ENTITY.values())) {
+            if (!state.ownerId.equals(player.getUUID()) || state.entity.isRemoved()
+                    || state.stationary || state.launchTarget != null) {
+                continue;
+            }
+            if (selected == null || state.sequence < selected.sequence) {
+                selected = state;
+            }
+        }
+        if (selected == null) {
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.light_orb_no_follower"), true);
+            return false;
+        }
+
+        Vec3 target = center(air);
+        selected.launchTarget = target;
+        selected.stationary = false;
+        Vec3 direction = target.subtract(selected.entity.position());
+        if (direction.lengthSqr() < 1.0E-6D) {
+            direction = player.getLookAngle();
+        }
+        if (direction.lengthSqr() < 1.0E-6D) {
+            direction = new Vec3(0.0D, 0.0D, 1.0D);
+        }
+        selected.entity.setDeltaMovement(direction.normalize().scale(0.8D));
+        selected.entity.hurtMarked = true;
+        level.playSound(null, selected.entity.blockPosition(), SoundEvents.AMETHYST_BLOCK_HIT,
+                SoundSource.BLOCKS, 0.55F, 1.35F);
+        return true;
+    }
+
+    private static Vec3 center(BlockPos pos) {
+        return new Vec3(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
+    }
+
+    /** Dissipates every following, launching, and stationary wisp owned by the player. */
+    private static boolean dismissAll(ServerPlayer player) {
+        int dismissed = 0;
+        for (LightWispState state : List.copyOf(BY_ENTITY.values())) {
+            if (!state.ownerId.equals(player.getUUID())) {
+                continue;
+            }
+            emitDissipation(state);
+            cleanup(state, true);
+            dismissed++;
+        }
+        if (dismissed > 0) {
+            player.playNotifySound(SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.45F, 1.35F);
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.light_orb_dissipated", dismissed), true);
+            return true;
+        }
+        return false;
+    }
+
+    private static void emitDissipation(LightWispState state) {
+        Vec3 point = state.entity.position();
+        state.level.sendParticles(ParticleTypes.LARGE_SMOKE, point.x, point.y, point.z,
+                8, 0.22D, 0.22D, 0.22D, 0.025D);
+        state.level.sendParticles(ParticleTypes.END_ROD, point.x, point.y, point.z,
+                10, 0.28D, 0.28D, 0.28D, 0.035D);
+        state.level.sendParticles(ParticleTypes.CRIT, point.x, point.y, point.z,
+                6, 0.18D, 0.18D, 0.18D, 0.025D);
+    }
+
     private static BlockHitResult findAttachment(ServerPlayer player) {
         HitResult hit = player.pick(6.0D, 0.0F, false);
         return hit instanceof BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK
@@ -247,8 +354,40 @@ public final class LightOrbManager {
                 cleanup(state, true);
                 continue;
             }
-            followPlayer(state, owner);
+            if (state.launchTarget != null) {
+                tickLaunch(state);
+            } else if (!state.stationary) {
+                followPlayer(state, owner);
+            }
         }
+    }
+
+    /** Moves a detached wisp to its server-selected surface attachment point. */
+    private static void tickLaunch(LightWispState state) {
+        Vec3 target = state.launchTarget;
+        if (target == null) {
+            state.stationary = true;
+            return;
+        }
+        Vec3 current = state.entity.position();
+        Vec3 delta = target.subtract(current);
+        double distance = delta.length();
+        if (distance <= LAUNCH_ARRIVAL) {
+            state.entity.setPos(target.x, target.y, target.z);
+            state.entity.setDeltaMovement(Vec3.ZERO);
+            state.entity.hurtMarked = true;
+            state.launchTarget = null;
+            state.stationary = true;
+            updateLight(state);
+            state.level.playSound(null, state.entity.blockPosition(),
+                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.45F, 1.25F);
+            return;
+        }
+        Vec3 next = current.add(delta.scale(Math.min(1.0D, LAUNCH_SPEED / distance)));
+        state.entity.setPos(next.x, next.y, next.z);
+        state.entity.setDeltaMovement(delta.normalize().scale(LAUNCH_SPEED));
+        state.entity.hurtMarked = true;
+        updateLight(state);
     }
 
     /** Smoothly follows a shoulder-height formation slot and moves its light. */
@@ -397,6 +536,8 @@ public final class LightOrbManager {
         private final long sequence;
         private BlockPos lightPos;
         private int age;
+        private boolean stationary;
+        private Vec3 launchTarget;
 
         private LightWispState(UUID ownerId, ServerLevel level, LightWispEntity entity,
                                BlockPos lightPos, long sequence) {
@@ -405,6 +546,8 @@ public final class LightOrbManager {
             this.entity = entity;
             this.lightPos = lightPos.immutable();
             this.sequence = sequence;
+            this.stationary = false;
+            this.launchTarget = null;
         }
     }
 }

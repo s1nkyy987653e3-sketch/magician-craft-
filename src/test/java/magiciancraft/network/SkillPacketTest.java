@@ -311,4 +311,42 @@ class SkillPacketTest {
             buffer.release();
         }
     }
+
+    @Test
+    void wispGesturePacketRoundTripAndBounds() {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            WispGestureC2SPacket.encode(new WispGestureC2SPacket(
+                    WispGestureC2SPacket.Gesture.DOUBLE_TAP), buffer);
+            assertEquals(WispGestureC2SPacket.Gesture.DOUBLE_TAP,
+                    WispGestureC2SPacket.decode(buffer).getGesture());
+            assertEquals(0, buffer.readableBytes());
+            buffer.writeVarInt(99);
+            assertThrows(IllegalArgumentException.class,
+                    () -> WispGestureC2SPacket.decode(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void abilityCooldownPacketRoundTripAndBounds() {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            Map<String, SyncAbilityCooldownsS2CPacket.Cooldown> values = Map.of(
+                    "dash", new SyncAbilityCooldownsS2CPacket.Cooldown(12, 20),
+                    "light_orb", new SyncAbilityCooldownsS2CPacket.Cooldown(0, 40));
+            SyncAbilityCooldownsS2CPacket.encode(
+                    new SyncAbilityCooldownsS2CPacket(values), buffer);
+            SyncAbilityCooldownsS2CPacket decoded = SyncAbilityCooldownsS2CPacket.decode(buffer);
+            assertEquals(values, decoded.getCooldowns());
+            assertEquals(0, buffer.readableBytes());
+            assertThrows(IllegalArgumentException.class,
+                    () -> new SyncAbilityCooldownsS2CPacket.Cooldown(21, 20));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new SyncAbilityCooldownsS2CPacket.Cooldown(-1, 20));
+        } finally {
+            buffer.release();
+        }
+    }
 }

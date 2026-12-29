@@ -65,10 +65,12 @@ public final class TelekineticMegalithManager {
     private static final int HOLD_TIMEOUT_TICKS = 60 * 20;
     private static final int FALL_TIMEOUT_TICKS = 160;
     private static final int STUN_PARTICLE_INTERVAL_TICKS = 2;
+    public static final int IMPACT_MEMORY_TICKS = 100;
 
     private static final Map<UUID, MegalithState> BY_OWNER = new ConcurrentHashMap<>();
     private static final Map<UUID, MegalithState> BY_ENTITY = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_CAST = new ConcurrentHashMap<>();
+    private static final Map<UUID, ImpactRecord> LAST_IMPACT = new ConcurrentHashMap<>();
     private static final Map<UUID, StunState> STUNNED = new ConcurrentHashMap<>();
 
     private TelekineticMegalithManager() {
@@ -184,6 +186,19 @@ public final class TelekineticMegalithManager {
 
     public static int getCooldownRemainingSeconds(ServerPlayer player) {
         return (getCooldownRemainingTicks(player) + 19) / 20;
+    }
+
+    /** Returns the owner's recent crater only in the same dimension and five-second window. */
+    public static BlockPos getRecentImpactCenter(ServerPlayer player) {
+        if (player == null) {
+            return null;
+        }
+        ImpactRecord record = LAST_IMPACT.get(player.getUUID());
+        if (record == null || record.level != player.level()) {
+            return null;
+        }
+        long elapsed = player.level().getGameTime() - record.tick;
+        return elapsed >= 0L && elapsed <= IMPACT_MEMORY_TICKS ? record.center : null;
     }
 
     /** Crosshair target using the same solid-terrain and tier authorization as Quarry. */
@@ -562,6 +577,8 @@ public final class TelekineticMegalithManager {
         BY_ENTITY.remove(state.entity.getUUID(), state);
         BlockPos center = state.landingPos == null
                 ? BlockPos.containing(state.entity.position()) : state.landingPos;
+        LAST_IMPACT.put(state.ownerId, new ImpactRecord(state.level, center.immutable(),
+                state.level.getGameTime()));
         state.entity.discard();
         syncInactive(owner);
 
@@ -826,6 +843,7 @@ public final class TelekineticMegalithManager {
 
     public static void clearCooldowns() {
         LAST_CAST.clear();
+        LAST_IMPACT.clear();
     }
 
     @SubscribeEvent
@@ -860,6 +878,18 @@ public final class TelekineticMegalithManager {
     private static void restoreSource(ServerLevel level, BlockPos pos, BlockState state) {
         if (state != null && level.isLoaded(pos) && level.getBlockState(pos).isAir()) {
             level.setBlock(pos, state, 3);
+        }
+    }
+
+    private static final class ImpactRecord {
+        private final ServerLevel level;
+        private final BlockPos center;
+        private final long tick;
+
+        private ImpactRecord(ServerLevel level, BlockPos center, long tick) {
+            this.level = level;
+            this.center = center;
+            this.tick = tick;
         }
     }
 

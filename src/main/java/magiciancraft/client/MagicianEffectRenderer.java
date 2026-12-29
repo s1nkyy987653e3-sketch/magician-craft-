@@ -57,8 +57,8 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
     public void render(T entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
         if (entity instanceof ManaShieldAuraEntity) {
-            // The HUD overlay owns the first-person copy. Rendering both would
-            // double the alpha and make the shield appear opaque.
+            // First person intentionally has no shield overlay: the view stays
+            // clean and unobstructed. Third person shows the world-space aura.
             if (!Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
                 renderShield(poseStack, buffers);
             }
@@ -130,8 +130,8 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
 
     /**
      * Legacy world-space shield helper for callers that explicitly need a
-     * stage pass. Normal first-person visibility uses the HUD vignette instead;
-     * vertices are camera-relative because the stage matrix supplies the view.
+     * stage pass. Vertices are camera-relative because the stage matrix
+     * supplies the view; no first-person HUD overlay is involved.
      */
     public static void renderShieldStage(PoseStack poseStack, Matrix4f projection,
                                          Vec3 camera, Vec3 center) {

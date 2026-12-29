@@ -4,8 +4,10 @@ import magiciancraft.network.ArsenalStateS2CPacket;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.network.SyncManaS2CPacket;
 import magiciancraft.network.SyncManaShieldS2CPacket;
+import magiciancraft.network.SyncAbilityCooldownsS2CPacket;
 import magiciancraft.network.SyncSkillsS2CPacket;
 import magiciancraft.network.UnlockSkillC2SPacket;
+import magiciancraft.client.ClientAbilityCooldownData;
 import magiciancraft.client.ClientArsenalData;
 import magiciancraft.client.ClientCameraEffects;
 import magiciancraft.client.ClientManaData;
@@ -29,6 +31,7 @@ public final class ClientSkillNetwork {
         SkillNetwork.setClientMegalithTargetHandler(ClientMegalithData::update);
         SkillNetwork.setClientArsenalStateHandler(ClientArsenalData::update);
         SkillNetwork.setClientManaShieldHandler(ClientManaShieldData::update);
+        SkillNetwork.setClientAbilityCooldownHandler(ClientAbilityCooldownData::update);
     }
 
     public static void handleSync(SyncSkillsS2CPacket packet) {

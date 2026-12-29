@@ -1,6 +1,7 @@
 package magiciancraft.client;
 
 import magiciancraft.MagicianCraft;
+import magiciancraft.client.gui.AbilityQuickbar;
 import magiciancraft.client.gui.ManaHudOverlay;
 import magiciancraft.client.network.ClientSkillNetwork;
 import magiciancraft.entity.LightWispEntity;
@@ -34,11 +35,13 @@ public final class ClientModEvents {
         event.register(ClientKeyBindings.TOGGLE_MANA);
         event.register(ClientKeyBindings.MINING_ABILITY);
         event.register(ClientKeyBindings.MANA_SHIELD);
+        event.register(ClientKeyBindings.LIGHT_ORB);
     }
 
     @SubscribeEvent
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAbove(VanillaGuiOverlay.PLAYER_HEALTH.id(), "mana_bar", ManaHudOverlay::render);
+        event.registerAbove(VanillaGuiOverlay.PLAYER_HEALTH.id(), "ability_quickbar", AbilityQuickbar::render);
     }
 
     @SubscribeEvent

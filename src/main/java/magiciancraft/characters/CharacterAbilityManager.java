@@ -1,6 +1,8 @@
 package magiciancraft.characters;
 
 import magiciancraft.MagicianCraft;
+import magiciancraft.combat.BatteringRamManager;
+import magiciancraft.combat.ManaShieldManager;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import magiciancraft.mana.ManaManager;
@@ -98,14 +100,20 @@ public final class CharacterAbilityManager {
             double yaw = Math.toRadians(player.getYRot());
             forward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
         }
-        forward = forward.normalize().scale(DASH_IMPULSE);
+        boolean batteringRam = ManaShieldManager.isActive(player)
+                && ManaShieldManager.getCharges(player) > 0;
+        forward = forward.normalize().scale(DASH_IMPULSE * (batteringRam ? 1.65D : 1.0D));
         if (!ManaManager.tryConsume(player, data, DASH_MANA_COST, false)) {
             return false;
         }
         LAST_DASH.put(player.getUUID(), player.level().getGameTime());
-        player.setDeltaMovement(forward.x, 0.2D, forward.z);
+        player.setDeltaMovement(forward.x, batteringRam ? 0.28D : 0.2D, forward.z);
         // ServerEntity observes hurtMarked and synchronizes the authoritative motion.
         player.hurtMarked = true;
+        if (batteringRam) {
+            BatteringRamManager.begin(player, forward);
+            ManaShieldManager.emitShieldShockwave(player);
+        }
         if (player.level() instanceof ServerLevel level) {
             level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
                     SoundSource.PLAYERS, 0.75F, 1.45F);

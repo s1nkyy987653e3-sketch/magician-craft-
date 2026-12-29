@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -33,6 +34,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,10 +49,13 @@ public final class ManaShieldManager {
     private static final int[] HIT_CHARGES = {0, 5, 10, 15};
     private static final float[] ACTIVATION_COSTS = {0.0F, 50.0F, 40.0F, 30.0F};
     private static final double ATTACKER_KNOCKBACK = 0.42D;
+    private static final int PERFECT_PARRY_WINDOW_TICKS = 8;
+    private static final int PARRY_STUN_TICKS = 30;
 
     private static final Map<UUID, ShieldState> ACTIVE = new ConcurrentHashMap<>();
     /* LivingAttackEvent and LivingHurtEvent can both describe one hit. */
     private static final Map<UUID, BlockedHit> BLOCKED_HITS = new ConcurrentHashMap<>();
+    private static final Map<UUID, ParryStun> PARRY_STUNS = new ConcurrentHashMap<>();
 
     private ManaShieldManager() {
     }
@@ -229,9 +234,79 @@ public final class ManaShieldManager {
             return true;
         }
 
-        state.charges--;
+        if (source.getEntity() instanceof Mob attacker && isMobMelee(source, attacker)
+                && tick >= state.activatedTick
+                && tick - state.activatedTick <= PERFECT_PARRY_WINDOW_TICKS) {
+            return perfectParry(player, state, attacker, source, amount, tick);
+        }
+
         BLOCKED_HITS.put(player.getUUID(), new BlockedHit(tick, source));
         knockbackAttacker(player, source.getEntity());
+        boolean remains = consumeCharge(player, state);
+        if (!remains) {
+            return true;
+        }
+
+        if (player.level() instanceof ServerLevel level) {
+            emitBlock(level, player);
+            level.playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK,
+                    SoundSource.PLAYERS, 0.8F, 1.15F);
+            level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_HIT,
+                    SoundSource.PLAYERS, 0.65F, 1.3F);
+        }
+        return true;
+    }
+
+    private static boolean isMobMelee(DamageSource source, Mob attacker) {
+        return source.getDirectEntity() == attacker && source.is(DamageTypes.MOB_ATTACK);
+    }
+
+    /** A parry is a zero-charge block with a stun and full incoming-damage reflection. */
+    private static boolean perfectParry(ServerPlayer player, ShieldState state, Mob attacker,
+                                        DamageSource source, float amount, long tick) {
+        BLOCKED_HITS.put(player.getUUID(), new BlockedHit(tick, source));
+        stunAttacker(attacker);
+        if (player.level() instanceof ServerLevel level) {
+            emitBlock(level, player);
+            level.playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK,
+                    SoundSource.PLAYERS, 0.9F, 1.2F);
+            level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                    SoundSource.PLAYERS, 0.85F, 1.1F);
+            // Magic damage has no player attacker, so it cannot recursively
+            // trigger the shield or the normal player-melee proc pipeline.
+            attacker.hurt(level.damageSources().magic(), amount);
+        }
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                "message.magiciancraft.perfect_parry"), true);
+        // In particular, do not call consumeCharge here: a perfect parry is free.
+        syncState(player);
+        return true;
+    }
+
+    private static void stunAttacker(Mob attacker) {
+        ParryStun stun = PARRY_STUNS.get(attacker.getUUID());
+        if (stun == null) {
+            stun = new ParryStun(attacker);
+            PARRY_STUNS.put(attacker.getUUID(), stun);
+            attacker.setNoAi(true);
+            attacker.setDeltaMovement(Vec3.ZERO);
+            attacker.hurtMarked = true;
+        }
+        stun.remainingTicks = PARRY_STUN_TICKS;
+    }
+
+    /** Consumes one charge for a Battering Ram collision, including final shatter. */
+    public static boolean consumeShieldCharge(ServerPlayer player) {
+        ShieldState state = player == null ? null : ACTIVE.get(player.getUUID());
+        if (state == null || state.charges <= 0 || state.level != player.level()) {
+            return false;
+        }
+        consumeCharge(player, state);
+        return true;
+    }
+
+    private static boolean consumeCharge(ServerPlayer player, ShieldState state) {
+        state.charges--;
         if (state.charges <= 0) {
             ACTIVE.remove(player.getUUID(), state);
             discardAura(state);
@@ -243,15 +318,7 @@ public final class ManaShieldManager {
                         SoundSource.PLAYERS, 0.9F, 0.75F);
             }
             syncState(player);
-            return true;
-        }
-
-        if (player.level() instanceof ServerLevel level) {
-            emitBlock(level, player);
-            level.playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK,
-                    SoundSource.PLAYERS, 0.8F, 1.15F);
-            level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_HIT,
-                    SoundSource.PLAYERS, 0.65F, 1.3F);
+            return false;
         }
         syncState(player);
         return true;
@@ -274,6 +341,26 @@ public final class ManaShieldManager {
         mob.setDeltaMovement(movement.x + outward.x * ATTACKER_KNOCKBACK,
                 movement.y + 0.12D, movement.z + outward.z * ATTACKER_KNOCKBACK);
         mob.hurtMarked = true;
+    }
+
+    @SubscribeEvent
+    public static void serverTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        for (ParryStun stun : List.copyOf(PARRY_STUNS.values())) {
+            Mob mob = stun.mob;
+            if (mob.isRemoved() || !mob.isAlive()) {
+                PARRY_STUNS.remove(mob.getUUID(), stun);
+                continue;
+            }
+            stun.remainingTicks--;
+            if (stun.remainingTicks <= 0) {
+                mob.setNoAi(stun.previousNoAi);
+                mob.hurtMarked = true;
+                PARRY_STUNS.remove(mob.getUUID(), stun);
+            }
+        }
     }
 
     @SubscribeEvent
@@ -356,6 +443,25 @@ public final class ManaShieldManager {
                 18, 0.65D, 0.65D, 0.65D, 0.025D);
         level.sendParticles(ParticleTypes.END_ROD, center.x, center.y, center.z,
                 10, 0.45D, 0.45D, 0.45D, 0.02D);
+    }
+
+    /** Cyan shockwave used by Battering Ram impacts. */
+    public static void emitShieldShockwave(ServerPlayer player) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+        Vec3 center = center(player);
+        for (int i = 0; i < 32; i++) {
+            double angle = i * Math.PI / 16.0D;
+            double radius = SHIELD_RADIUS * (0.65D + (i % 4) * 0.12D);
+            level.sendParticles(dust(i % 2 == 0),
+                    center.x + Math.cos(angle) * radius,
+                    center.y + Math.sin(angle * 2.0D) * 0.25D,
+                    center.z + Math.sin(angle) * radius,
+                    2, 0.12D, 0.12D, 0.12D, 0.04D);
+        }
+        level.sendParticles(ParticleTypes.END_ROD, center.x, center.y, center.z,
+                24, 1.0D, 0.8D, 1.0D, 0.05D);
     }
 
     private static void emitShatter(ServerLevel level, ServerPlayer player) {
@@ -462,13 +568,32 @@ public final class ManaShieldManager {
         for (ShieldState state : ACTIVE.values()) {
             discardAura(state);
         }
+        for (ParryStun stun : PARRY_STUNS.values()) {
+            if (stun.mob.isAlive() && !stun.mob.isRemoved()) {
+                stun.mob.setNoAi(stun.previousNoAi);
+            }
+        }
         ACTIVE.clear();
         BLOCKED_HITS.clear();
+        PARRY_STUNS.clear();
+    }
+
+    private static final class ParryStun {
+        private final Mob mob;
+        private final boolean previousNoAi;
+        private int remainingTicks;
+
+        private ParryStun(Mob mob) {
+            this.mob = mob;
+            this.previousNoAi = mob.isNoAi();
+            this.remainingTicks = PARRY_STUN_TICKS;
+        }
     }
 
     private static final class ShieldState {
         private final ServerLevel level;
         private final int maxCharges;
+        private final long activatedTick;
         private int charges;
         private ManaShieldAuraEntity aura;
 
@@ -476,6 +601,7 @@ public final class ManaShieldManager {
             this.level = (ServerLevel) player.level();
             this.maxCharges = getHitCharges(tier);
             this.charges = this.maxCharges;
+            this.activatedTick = this.level.getGameTime();
         }
     }
 

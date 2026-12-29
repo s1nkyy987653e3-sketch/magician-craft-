@@ -22,6 +22,12 @@ public final class ClientKeyBindings {
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_H,
             "key.categories.magiciancraft");
+    /** Fallback Light Orb gesture key; a saved ability-keybind takes precedence. */
+    public static final KeyMapping LIGHT_ORB = new KeyMapping(
+            "key.magiciancraft.light_orb_gestures",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_G,
+            "key.categories.magiciancraft");
     private ClientKeyBindings() {
     }
 }

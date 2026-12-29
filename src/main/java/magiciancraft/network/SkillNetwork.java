@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 public final class SkillNetwork {
     // Bump whenever packet ids or payloads change; old clients must not be
     // allowed to interpret the new keybind/Megalith messages with this schema.
-    private static final String PROTOCOL_VERSION = "19";
+    private static final String PROTOCOL_VERSION = "20";
     private static final long MANA_SYNC_INTERVAL_TICKS = 5L;
     private static SimpleChannel channel;
     private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
@@ -30,6 +30,7 @@ public final class SkillNetwork {
     private static Consumer<MegalithTargetS2CPacket> clientMegalithTargetHandler = packet -> { };
     private static Consumer<ArsenalStateS2CPacket> clientArsenalStateHandler = packet -> { };
     private static Consumer<SyncManaShieldS2CPacket> clientManaShieldHandler = packet -> { };
+    private static Consumer<SyncAbilityCooldownsS2CPacket> clientAbilityCooldownHandler = packet -> { };
     private static final Map<UUID, Long> LAST_MANA_SYNC = new HashMap<>();
 
     private SkillNetwork() {
@@ -140,6 +141,16 @@ public final class SkillNetwork {
                 .decoder(MeditationC2SPacket::decode)
                 .consumerMainThread(MeditationC2SPacket::handle)
                 .add();
+        newChannel.messageBuilder(WispGestureC2SPacket.class, 19, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(WispGestureC2SPacket::encode)
+                .decoder(WispGestureC2SPacket::decode)
+                .consumerMainThread(WispGestureC2SPacket::handle)
+                .add();
+        newChannel.messageBuilder(SyncAbilityCooldownsS2CPacket.class, 20, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(SyncAbilityCooldownsS2CPacket::encode)
+                .decoder(SyncAbilityCooldownsS2CPacket::decode)
+                .consumerMainThread(SyncAbilityCooldownsS2CPacket::handle)
+                .add();
         channel = newChannel;
     }
 
@@ -207,6 +218,14 @@ public final class SkillNetwork {
         clientManaShieldHandler.accept(packet);
     }
 
+    public static void setClientAbilityCooldownHandler(Consumer<SyncAbilityCooldownsS2CPacket> handler) {
+        clientAbilityCooldownHandler = Objects.requireNonNull(handler, "handler");
+    }
+
+    public static void handleClientAbilityCooldowns(SyncAbilityCooldownsS2CPacket packet) {
+        clientAbilityCooldownHandler.accept(packet);
+    }
+
     public static void sync(Player player, SkillData data) {
         if (channel != null && player instanceof ServerPlayer serverPlayer) {
             channel.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
@@ -269,6 +288,14 @@ public final class SkillNetwork {
 
     /** Sends the authoritative Mana Shield counter to its owner only. */
     public static void sendManaShield(ServerPlayer player, SyncManaShieldS2CPacket packet) {
+        if (channel != null && player != null) {
+            channel.send(PacketDistributor.PLAYER.with(() -> player), packet);
+        }
+    }
+
+    /** Sends authoritative ability cooldowns to the owning client only. */
+    public static void sendAbilityCooldowns(ServerPlayer player,
+                                            SyncAbilityCooldownsS2CPacket packet) {
         if (channel != null && player != null) {
             channel.send(PacketDistributor.PLAYER.with(() -> player), packet);
         }
