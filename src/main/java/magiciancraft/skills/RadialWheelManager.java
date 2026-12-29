@@ -4,6 +4,7 @@ import magiciancraft.characters.CharacterAbilityManager;
 import magiciancraft.combat.CombatAbilityEvents;
 import magiciancraft.mining.MiningAbilityManager;
 import magiciancraft.mining.MiningSkills;
+import magiciancraft.mining.TelekineticMegalithManager;
 import magiciancraft.network.SkillNetwork;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -68,7 +69,7 @@ public final class RadialWheelManager {
             return MiningAbilityManager.activate(player, data, MiningSkills.Ability.TELEKINETIC_ARSENAL);
         }
         if (ability == RadialAbility.MEGALITH) {
-            return MiningAbilityManager.activate(player, data, MiningSkills.Ability.MEGALITH);
+            return TelekineticMegalithManager.activate(player, data);
         }
         if (ability.getStance() == MagicStance.MINING) {
             MiningSkills.Ability mining = switch (ability) {

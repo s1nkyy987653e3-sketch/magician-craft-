@@ -17,7 +17,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
@@ -37,19 +36,16 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class CharacterAbilityManager {
     public static final float DASH_MANA_COST = 10.0F;
     public static final int DASH_COOLDOWN_TICKS = 20;
-    public static final double DASH_DISTANCE = 3.0D;
+    public static final double DASH_IMPULSE = 1.4D;
     public static final float SOFT_LANDING_MANA_COST = 5.0F;
     public static final float DOUBLE_JUMP_MANA_COST = 12.0F;
     public static final float FLIGHT_DRAIN_PER_SECOND = 12.0F;
     public static final int SLOW_FALLING_DURATION_TICKS = 40;
 
-    private static final int DASH_TICKS = 10;
-    private static final double DASH_STEP = DASH_DISTANCE / DASH_TICKS;
     private static final double DOUBLE_JUMP_VELOCITY = 0.42D;
     private static final float TICKS_PER_SECOND = 20.0F;
     private static final long DOUBLE_JUMP_CREDIT_TICKS = 2L;
 
-    private static final Map<UUID, DashState> DASHES = new ConcurrentHashMap<>();
     private static final Map<UUID, FlightState> FLIGHTS = new ConcurrentHashMap<>();
     private static final Map<UUID, DoubleJumpState> DOUBLE_JUMPS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_DASH = new ConcurrentHashMap<>();
@@ -81,23 +77,27 @@ public final class CharacterAbilityManager {
                 && data.getMagicStance() == MagicStance.COMBAT && ability.isUnlocked(data);
     }
 
-    /** Propels at most three horizontal blocks, using collision-aware movement each tick. */
+    /** Applies a server-authoritative impulse and lets vanilla movement/collision handle it. */
     public static boolean startDash(ServerPlayer player, SkillData data) {
         if (!canUse(player, data, RadialAbility.DASH)
                 || data.getCurrentMana() <= DASH_MANA_COST
-                || DASHES.containsKey(player.getUUID())
                 || getDashCooldownRemainingTicks(player) > 0) {
             return false;
         }
-        Vec3 direction = horizontalLook(player);
+        Vec3 look = player.getLookAngle();
+        Vec3 forward = new Vec3(look.x, 0.0D, look.z);
+        if (forward.lengthSqr() < 1.0E-6D) {
+            // Looking straight up/down has no horizontal look component; use yaw.
+            double yaw = Math.toRadians(player.getYRot());
+            forward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
+        }
+        forward = forward.normalize().scale(DASH_IMPULSE);
         if (!ManaManager.tryConsume(player, data, DASH_MANA_COST, false)) {
             return false;
         }
-        DashState state = new DashState(direction);
-        DASHES.put(player.getUUID(), state);
         LAST_DASH.put(player.getUUID(), player.level().getGameTime());
-        // The manager, rather than vanilla movement, owns horizontal dash motion.
-        player.setDeltaMovement(new Vec3(0.0D, player.getDeltaMovement().y, 0.0D));
+        player.setDeltaMovement(forward.x, 0.2D, forward.z);
+        // ServerEntity observes hurtMarked and synchronizes the authoritative motion.
         player.hurtMarked = true;
         if (player.level() instanceof ServerLevel level) {
             level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
@@ -129,44 +129,6 @@ public final class CharacterAbilityManager {
         return (getDashCooldownRemainingTicks(player) + 19) / 20;
     }
 
-    private static Vec3 horizontalLook(ServerPlayer player) {
-        Vec3 look = player.getLookAngle();
-        Vec3 horizontal = new Vec3(look.x, 0.0D, look.z);
-        if (horizontal.lengthSqr() < 1.0E-6D) {
-            double yaw = Math.toRadians(player.getYRot());
-            horizontal = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
-        }
-        return horizontal.normalize();
-    }
-
-    private static void tickDash(ServerPlayer player, DashState state) {
-        if (DASHES.get(player.getUUID()) != state || !validPlayer(player)) {
-            DASHES.remove(player.getUUID(), state);
-            return;
-        }
-        SkillData data = SkillCapabilities.get(player).orElse(null);
-        if (!canUse(player, data, RadialAbility.DASH)) {
-            DASHES.remove(player.getUUID(), state);
-            player.setDeltaMovement(new Vec3(0.0D, player.getDeltaMovement().y, 0.0D));
-            player.hurtMarked = true;
-            return;
-        }
-        Vec3 before = player.position();
-        player.move(MoverType.SELF, state.direction.scale(DASH_STEP));
-        double travelled = before.distanceTo(player.position());
-        state.remainingTicks--;
-        player.setDeltaMovement(new Vec3(0.0D, player.getDeltaMovement().y, 0.0D));
-        player.hurtMarked = true;
-        if (state.remainingTicks % 2 == 0) {
-            spawnSteam(player, false, 2);
-        }
-        if (state.remainingTicks <= 0 || travelled < DASH_STEP * 0.35D) {
-            DASHES.remove(player.getUUID(), state);
-            player.setDeltaMovement(new Vec3(0.0D, player.getDeltaMovement().y, 0.0D));
-            player.hurtMarked = true;
-        }
-    }
-
     /**
      * Cancels a damaging fall only after paying for Soft Landing. If the mode
      * is off, the skill is locked, or mana is insufficient, normal damage remains.
@@ -195,12 +157,19 @@ public final class CharacterAbilityManager {
 
     /** Performs the single extra jump available during one airborne period. */
     public static boolean tryDoubleJump(ServerPlayer player, SkillData data) {
+        // A ground press is always left to vanilla. Resetting here as well as
+        // in playerTick closes the packet/tick race at the moment of landing.
+        if (player != null && player.onGround()) {
+            resetDoubleJump(player);
+            return false;
+        }
         if (!canUse(player, data, RadialAbility.DOUBLE_JUMP)
-                || data.getCurrentMana() < DOUBLE_JUMP_MANA_COST || player.onGround()) {
+                || data.getCurrentMana() < DOUBLE_JUMP_MANA_COST
+                || !isAirborneForDoubleJump(player)) {
             return false;
         }
         DoubleJumpState state = DOUBLE_JUMPS.computeIfAbsent(player.getUUID(),
-                ignored -> new DoubleJumpState(player.onGround()));
+                ignored -> new DoubleJumpState(false));
         if (state.extraJumpUsed) {
             return false;
         }
@@ -217,6 +186,19 @@ public final class CharacterAbilityManager {
         ExperienceManager.addXp(player, ExperienceCategory.MANA, DOUBLE_JUMP_MANA_COST);
         SkillNetwork.syncMana(player, data, true);
         return true;
+    }
+
+    private static boolean isAirborneForDoubleJump(ServerPlayer player) {
+        return !player.onGround() && !player.isInWater() && !player.onClimbable();
+    }
+
+    private static void resetDoubleJump(ServerPlayer player) {
+        DoubleJumpState state = DOUBLE_JUMPS.get(player.getUUID());
+        if (state != null) {
+            state.extraJumpUsed = false;
+            state.wasOnGround = true;
+        }
+        DOUBLE_JUMP_CREDITS.remove(player.getUUID());
     }
 
     /** Prevents the ordinary two-mana jump charge from duplicating Double Jump's cost. */
@@ -328,23 +310,19 @@ public final class CharacterAbilityManager {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) {
             return;
         }
-        DoubleJumpState jump = DOUBLE_JUMPS.computeIfAbsent(player.getUUID(),
-                ignored -> new DoubleJumpState(player.onGround()));
         if (player.onGround()) {
-            jump.extraJumpUsed = false;
-            jump.wasOnGround = true;
+            resetDoubleJump(player);
         } else {
             // Do not reset the extra jump merely because the player left the
             // ground; the ground tick above is the only reset point.
-            jump.wasOnGround = false;
+            DoubleJumpState jump = DOUBLE_JUMPS.get(player.getUUID());
+            if (jump != null) {
+                jump.wasOnGround = false;
+            }
         }
         FlightState flight = FLIGHTS.get(player.getUUID());
         if (flight != null) {
             tickFlight(player, flight);
-        }
-        DashState dash = DASHES.get(player.getUUID());
-        if (dash != null) {
-            tickDash(player, dash);
         }
     }
 
@@ -380,7 +358,6 @@ public final class CharacterAbilityManager {
         if (player == null) {
             return;
         }
-        DASHES.remove(player.getUUID());
         DOUBLE_JUMPS.remove(player.getUUID());
         DOUBLE_JUMP_CREDITS.remove(player.getUUID());
         LAST_DASH.remove(player.getUUID());
@@ -390,19 +367,9 @@ public final class CharacterAbilityManager {
     @SubscribeEvent
     public static void serverStopping(ServerStoppingEvent event) {
         FLIGHTS.clear();
-        DASHES.clear();
         DOUBLE_JUMPS.clear();
         DOUBLE_JUMP_CREDITS.clear();
         LAST_DASH.clear();
-    }
-
-    private static final class DashState {
-        private final Vec3 direction;
-        private int remainingTicks = DASH_TICKS;
-
-        private DashState(Vec3 direction) {
-            this.direction = direction;
-        }
     }
 
     private static final class FlightState {

@@ -10,14 +10,14 @@ public enum RadialAbility {
     TITAN_SLAM("titan_slam", MagicStance.MINING, "mining_titan_slam", 0),
     TELEKINETIC_QUARRY("telekinetic_quarry", MagicStance.MINING, "mining_quarry", 1),
     RAPID_FISTS("rapid_fists", MagicStance.MINING, "mining_rapid_fists", 0),
-    MEGALITH("megalith", MagicStance.MINING, "mining_megalith", 3),
     LEVITATION("levitation", MagicStance.COMBAT, "combat_levitation_1", 0),
     SLAM("slam", MagicStance.COMBAT, "combat_slam_1", 0),
     INCINERATION("incineration", MagicStance.COMBAT, "combat_incineration_1", 0),
     TELEKINETIC_ARSENAL("telekinetic_arsenal", MagicStance.COMBAT, "mining_arsenal", 2),
     DASH("dash", MagicStance.COMBAT, "char_dash", 0),
     DOUBLE_JUMP("double_jump", MagicStance.COMBAT, "char_double_jump", 0),
-    FLIGHT("flight", MagicStance.COMBAT, "char_flight", 0);
+    FLIGHT("flight", MagicStance.COMBAT, "char_flight", 0),
+    MEGALITH("megalith", MagicStance.COMBAT, "mining_megalith", 3);
 
     public static final int WHEEL_SLOTS = 8;
 
@@ -113,7 +113,6 @@ public enum RadialAbility {
             wheel.set(0, TITAN_SLAM.id);
             wheel.set(1, TELEKINETIC_QUARRY.id);
             wheel.set(2, RAPID_FISTS.id);
-            wheel.set(3, MEGALITH.id);
         } else if (stance == MagicStance.COMBAT) {
             wheel.set(0, LEVITATION.id);
             wheel.set(1, SLAM.id);
@@ -122,6 +121,7 @@ public enum RadialAbility {
             wheel.set(4, DASH.id);
             wheel.set(5, DOUBLE_JUMP.id);
             wheel.set(6, FLIGHT.id);
+            wheel.set(7, MEGALITH.id);
         }
         return wheel;
     }

@@ -109,6 +109,11 @@ public final class MiningAbilityManager {
                 || !player.isAlive() || player.isSpectator()) {
             return false;
         }
+        // Megalith keeps its extraction implementation and progression node,
+        // but is dispatched from the COMBAT wheel (and legacy selection packets).
+        if (ability == MiningSkills.Ability.MEGALITH) {
+            return TelekineticMegalithManager.activate(player, data);
+        }
         // The arsenal has its own transactional cast path. Do not let an
         // unrelated Quarry hover consume this activation before validation.
         if (ability == MiningSkills.Ability.TELEKINETIC_ARSENAL) {

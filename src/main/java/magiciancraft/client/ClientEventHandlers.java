@@ -38,6 +38,8 @@ import java.util.Set;
 public final class ClientEventHandlers {
     private static boolean radialKeyDown;
     private static boolean jumpKeyDown;
+    private static boolean jumpStartedOnGround;
+    private static Boolean previousPlayerOnGround;
     private static final Map<Integer, Boolean> ABILITY_KEYS_DOWN = new HashMap<>();
     private static RadialWheelScreen activeWheel;
 
@@ -119,35 +121,51 @@ public final class ClientEventHandlers {
                         && RadialAbility.byId(entry.getKey()).getStance()
                         == magiciancraft.skills.MagicStance.COMBAT);
         boolean jumpDown = InputConstants.isKeyDown(minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_SPACE);
+        boolean onGround = minecraft.player != null && minecraft.player.onGround();
+        boolean jumpPressed = jumpDown && !jumpKeyDown;
         if (jumpDown != jumpKeyDown) {
-            jumpKeyDown = jumpDown;
-            boolean doubleJumpAvailable = minecraft.player != null && !minecraft.player.onGround()
-                    && ClientSkillData.getMagicStance() == magiciancraft.skills.MagicStance.COMBAT
-                    && ClientSkillData.isAbilityUnlocked(RadialAbility.DOUBLE_JUMP);
-            // A Combat-stance binding owns Space and sends exactly one intent.
-            // A Mining-only binding does not disable the airborne Double Jump
-            // shortcut, and the first ground jump never sends a double-jump intent.
-            if (jumpDown && !spaceBoundToCombat && doubleJumpAvailable && canSendGameplayInput(minecraft)) {
-                SkillNetwork.channel().sendToServer(new DoubleJumpC2SPacket());
+            if (jumpDown) {
+                // Use the previous tick as well as the current one: vanilla may
+                // already have left the ground by the time this client tick runs.
+                jumpStartedOnGround = onGround
+                        || (previousPlayerOnGround != null && previousPlayerOnGround);
+            } else {
+                jumpStartedOnGround = false;
             }
+            jumpKeyDown = jumpDown;
+        }
+        boolean doubleJumpAvailable = minecraft.player != null && !jumpStartedOnGround
+                && !minecraft.player.onGround() && !minecraft.player.isInWater()
+                && !minecraft.player.onClimbable()
+                && ClientSkillData.getMagicStance() == magiciancraft.skills.MagicStance.COMBAT
+                && ClientSkillData.isAbilityUnlocked(RadialAbility.DOUBLE_JUMP);
+        // A Combat-stance binding owns Space and sends exactly one intent.
+        // The first ground jump never sends a Double Jump intent, including
+        // when Space itself is bound to Double Jump.
+        if (jumpPressed && !spaceBoundToCombat && doubleJumpAvailable && canSendGameplayInput(minecraft)) {
+            SkillNetwork.channel().sendToServer(new DoubleJumpC2SPacket());
         }
         Set<Integer> boundKeys = new HashSet<>();
         for (Map.Entry<String, Integer> entry : keybinds.entrySet()) {
             int keyCode = entry.getValue();
-            if (keyCode <= 0 || RadialAbility.byId(entry.getKey()) == null) {
+            RadialAbility ability = RadialAbility.byId(entry.getKey());
+            if (keyCode <= 0 || ability == null) {
                 continue;
             }
             boundKeys.add(keyCode);
             boolean down = InputConstants.isKeyDown(minecraft.getWindow().getWindow(), keyCode);
             boolean wasDown = ABILITY_KEYS_DOWN.getOrDefault(keyCode, false);
             ABILITY_KEYS_DOWN.put(keyCode, down);
-            if (down && !wasDown && canSendGameplayInput(minecraft)) {
+            boolean firstGroundJump = keyCode == GLFW.GLFW_KEY_SPACE
+                    && ability == RadialAbility.DOUBLE_JUMP && jumpStartedOnGround;
+            if (down && !wasDown && !firstGroundJump && canSendGameplayInput(minecraft)) {
                 SkillNetwork.channel().sendToServer(new CastAbilityKeyC2SPacket(keyCode));
             }
         }
         // A removed or reassigned binding must not leave a stuck pressed-key
         // entry which suppresses the next genuine key press.
         ABILITY_KEYS_DOWN.keySet().removeIf(key -> !boundKeys.contains(key));
+        previousPlayerOnGround = minecraft.player == null ? null : onGround;
     }
 
     private static boolean canSendGameplayInput(Minecraft minecraft) {
@@ -188,6 +206,8 @@ public final class ClientEventHandlers {
     public static void loggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         radialKeyDown = false;
         jumpKeyDown = false;
+        jumpStartedOnGround = false;
+        previousPlayerOnGround = null;
         ABILITY_KEYS_DOWN.clear();
         activeWheel = null;
         ClientSkillData.clear();

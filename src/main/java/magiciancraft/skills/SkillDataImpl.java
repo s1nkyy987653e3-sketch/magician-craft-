@@ -452,9 +452,13 @@ public final class SkillDataImpl implements SkillData {
         } else {
             telekinesisTier = derivedTier;
         }
-        for (MagicStance stance : MagicStance.values()) {
-            setRadialWheel(stance, readWheel(tag, wheelKey(stance), stance));
-        }
+        List<String> miningWheel = new ArrayList<>(
+                readWheel(tag, wheelKey(MagicStance.MINING), MagicStance.MINING));
+        List<String> combatWheel = new ArrayList<>(
+                readWheel(tag, wheelKey(MagicStance.COMBAT), MagicStance.COMBAT));
+        migrateMegalithWheel(miningWheel, combatWheel);
+        setRadialWheel(MagicStance.MINING, miningWheel);
+        setRadialWheel(MagicStance.COMBAT, combatWheel);
         CompoundTag savedKeybinds = tag.getCompound(ABILITY_KEYBINDS_KEY);
         Map<String, Integer> keybinds = new HashMap<>();
         for (String abilityId : savedKeybinds.getAllKeys()) {
@@ -464,6 +468,25 @@ public final class SkillDataImpl implements SkillData {
             }
         }
         setAbilityKeybinds(keybinds);
+    }
+
+    /** Moves the pre-1.0 Megalith wheel entry to the COMBAT wheel once. */
+    private static void migrateMegalithWheel(List<String> miningWheel, List<String> combatWheel) {
+        String megalith = RadialAbility.MEGALITH.getId();
+        boolean foundInMining = false;
+        for (int slot = 0; slot < miningWheel.size(); slot++) {
+            if (megalith.equals(miningWheel.get(slot))) {
+                miningWheel.set(slot, "");
+                foundInMining = true;
+            }
+        }
+        if (!foundInMining || combatWheel.contains(megalith)) {
+            return;
+        }
+        int emptySlot = combatWheel.indexOf("");
+        if (emptySlot >= 0) {
+            combatWheel.set(emptySlot, megalith);
+        }
     }
 
     private static List<String> readWheel(CompoundTag tag, String key, MagicStance stance) {

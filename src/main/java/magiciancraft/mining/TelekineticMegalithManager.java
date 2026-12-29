@@ -59,6 +59,7 @@ public final class TelekineticMegalithManager {
     private static final int PAUSE_TICKS = 10;
     private static final int HOLD_TIMEOUT_TICKS = 60 * 20;
     private static final int FALL_TIMEOUT_TICKS = 160;
+    private static final int STUN_PARTICLE_INTERVAL_TICKS = 4;
 
     private static final Map<UUID, MegalithState> BY_OWNER = new ConcurrentHashMap<>();
     private static final Map<UUID, MegalithState> BY_ENTITY = new ConcurrentHashMap<>();
@@ -79,7 +80,7 @@ public final class TelekineticMegalithManager {
                     "message.magiciancraft.mining_ability_locked"), true);
             return false;
         }
-        if (data.getMagicStance() != MagicStance.MINING) {
+        if (data.getMagicStance() != MagicStance.COMBAT) {
             player.displayClientMessage(Component.translatable(
                     "message.magiciancraft.stance_required"), true);
             return false;
@@ -131,7 +132,7 @@ public final class TelekineticMegalithManager {
         if (!validPlayer(player) || data == null || BY_OWNER.containsKey(player.getUUID())
                 || isOnCooldown(player) || !data.isManaActive()
                 || !MiningSkills.Ability.MEGALITH.isUnlocked(data)
-                || data.getMagicStance() != MagicStance.MINING
+                || data.getMagicStance() != MagicStance.COMBAT
                 || PureMagicianEvents.isBannedTool(player.getMainHandItem())) {
             return false;
         }
@@ -288,7 +289,7 @@ public final class TelekineticMegalithManager {
             return false;
         }
         SkillData data = SkillCapabilities.get(player).orElse(null);
-        if (data == null || data.getMagicStance() != MagicStance.MINING
+        if (data == null || data.getMagicStance() != MagicStance.COMBAT
                 || !data.isManaActive() || !MiningSkills.Ability.MEGALITH.isUnlocked(data)) {
             cancelState(state);
             return false;
@@ -333,7 +334,7 @@ public final class TelekineticMegalithManager {
             return;
         }
         SkillData data = SkillCapabilities.get(owner).orElse(null);
-        if (data == null || data.getMagicStance() != MagicStance.MINING
+        if (data == null || data.getMagicStance() != MagicStance.COMBAT
                 || !data.isManaActive() || !MiningSkills.Ability.MEGALITH.isUnlocked(data)) {
             cancelState(state);
             return;
@@ -363,7 +364,7 @@ public final class TelekineticMegalithManager {
 
     private static void tickHolding(MegalithState state, ServerPlayer owner) {
         SkillData data = SkillCapabilities.get(owner).orElse(null);
-        if (data == null || data.getMagicStance() != MagicStance.MINING
+        if (data == null || data.getMagicStance() != MagicStance.COMBAT
                 || !data.isManaActive() || !MiningSkills.Ability.MEGALITH.isUnlocked(data)
                 || state.age >= HOLD_TIMEOUT_TICKS) {
             cancelState(state);
@@ -490,16 +491,30 @@ public final class TelekineticMegalithManager {
         double x = center.getX() + 0.5D;
         double y = center.getY() + 1.1D;
         double z = center.getZ() + 0.5D;
+        BlockState heldBlockState = sourceState == null || sourceState.isAir()
+                ? Blocks.DIRT.defaultBlockState() : sourceState;
         for (int i = 0; i < 24; i++) {
             double angle = i * Math.PI / 12.0D;
             level.sendParticles(i % 3 == 0 ? ParticleTypes.EXPLOSION_EMITTER : ParticleTypes.CRIT,
                     x + Math.cos(angle) * 2.0D, y, z + Math.sin(angle) * 2.0D,
                     2, 0.2D, 0.15D, 0.2D, 0.08D);
         }
-        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, sourceState),
-                x, y, z, 80, 1.2D, 0.8D, 1.2D, 0.12D);
+        // A real 3x3 debris field makes the impact readable even when the
+        // carried block is a dark or transparent terrain block.
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                double particleX = center.getX() + dx + 0.5D;
+                double particleZ = center.getZ() + dz + 0.5D;
+                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, heldBlockState),
+                        particleX, y, particleZ, 16, 0.32D, 0.22D, 0.32D, 0.10D);
+                level.sendParticles(ParticleTypes.CLOUD, particleX, y + 0.15D, particleZ,
+                        3, 0.25D, 0.18D, 0.25D, 0.025D);
+            }
+        }
         level.sendParticles(ParticleTypes.LARGE_SMOKE, x, y, z,
-                24, 1.0D, 0.6D, 1.0D, 0.06D);
+                32, 1.4D, 0.7D, 1.4D, 0.06D);
+        level.sendParticles(ParticleTypes.CLOUD, x, y + 0.2D, z,
+                18, 1.1D, 0.5D, 1.1D, 0.035D);
         level.playSound(null, center, SoundEvents.GENERIC_EXPLODE,
                 SoundSource.BLOCKS, 1.5F, 0.55F);
         level.playSound(null, center, SoundEvents.STONE_BREAK,
@@ -531,8 +546,12 @@ public final class TelekineticMegalithManager {
 
     private static void tickStun(StunState stun) {
         Mob mob = stun.mob;
+        stun.age++;
         stun.remainingTicks--;
         if (stun.remainingTicks > 0 && mob.isAlive() && !mob.isRemoved()) {
+            if (stun.age % STUN_PARTICLE_INTERVAL_TICKS == 0) {
+                emitStunParticles(stun);
+            }
             return;
         }
         if (mob.isAlive() && !mob.isRemoved()) {
@@ -540,6 +559,29 @@ public final class TelekineticMegalithManager {
             mob.hurtMarked = true;
         }
         STUNNED.remove(mob.getUUID(), stun);
+    }
+
+    /** Emits two orbiting debris motes and a critical spark around a stunned mob. */
+    private static void emitStunParticles(StunState stun) {
+        Mob mob = stun.mob;
+        if (!(mob.level() instanceof ServerLevel level) || !mob.isAlive() || mob.isRemoved()) {
+            return;
+        }
+        double angle = stun.age * 0.55D;
+        double radius = Math.max(0.35D, mob.getBbWidth() * 0.65D);
+        double centerY = mob.getY() + mob.getBbHeight() * 0.55D;
+        BlockState debrisState = (stun.age / STUN_PARTICLE_INTERVAL_TICKS) % 2 == 0
+                ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState();
+        for (int i = 0; i < 2; i++) {
+            double orbit = angle + i * Math.PI;
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, debrisState),
+                    mob.getX() + Math.cos(orbit) * radius,
+                    centerY + Math.sin(orbit) * 0.12D,
+                    mob.getZ() + Math.sin(orbit) * radius,
+                    1, 0.04D, 0.04D, 0.04D, 0.01D);
+        }
+        level.sendParticles(ParticleTypes.CRIT, mob.getX(), centerY, mob.getZ(),
+                1, 0.22D, 0.30D, 0.22D, 0.01D);
     }
 
     private static void sendExtractionEffects(ServerLevel level, BlockPos pos, BlockState state) {
@@ -686,7 +728,7 @@ public final class TelekineticMegalithManager {
             return false;
         }
         SkillData data = SkillCapabilities.get(owner).orElse(null);
-        return data != null && data.getMagicStance() == MagicStance.MINING
+        return data != null && data.getMagicStance() == MagicStance.COMBAT
                 && data.isManaActive() && MiningSkills.Ability.MEGALITH.isUnlocked(data);
     }
 
@@ -733,6 +775,7 @@ public final class TelekineticMegalithManager {
         private final Mob mob;
         private final boolean previousNoAi;
         private int remainingTicks = STUN_DURATION_TICKS;
+        private int age;
 
         private StunState(Mob mob) {
             this.mob = mob;

@@ -38,9 +38,30 @@ public final class RadialWheelDrawer {
             drawCircle(graphics, x, y, RadialWheelGeometry.SLOT_RADIUS, fill);
             String label = active ? Component.translatable(ability.getShortTitleKey()).getString()
                     : Integer.toString(slot + 1);
+            label = fitLabel(font, label, (int) RadialWheelGeometry.SLOT_RADIUS * 2 - 6);
             graphics.drawCenteredString(font, label, x, y - 4, 0xFFFFFFFF);
         }
         graphics.drawCenteredString(font, "V", centerX, centerY - 4, 0xFFB9C7D8);
+    }
+
+    private static String fitLabel(Font font, String label, int maxWidth) {
+        if (font.width(label) <= maxWidth) {
+            return label;
+        }
+        String ellipsis = "...";
+        int textWidth = maxWidth - font.width(ellipsis);
+        if (textWidth <= 0) {
+            return "";
+        }
+        int end = 0;
+        while (end < label.length()) {
+            int next = label.offsetByCodePoints(end, 1);
+            if (font.width(label.substring(0, next)) > textWidth) {
+                break;
+            }
+            end = next;
+        }
+        return label.substring(0, end) + ellipsis;
     }
 
     /** Scanline circles keep the GUI dependency-free and work at any window size. */
