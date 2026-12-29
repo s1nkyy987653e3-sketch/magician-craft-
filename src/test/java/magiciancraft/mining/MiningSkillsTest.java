@@ -176,6 +176,18 @@ class MiningSkillsTest {
     }
 
     @Test
+    void telekinesisExclusionsDoNotRejectSolidGrassOrSnowBlocks() {
+        assertTrue(MiningSkills.isNonTerrainId("minecraft:grass"));
+        assertTrue(MiningSkills.isNonTerrainId("minecraft:tall_grass"));
+        assertTrue(MiningSkills.isNonTerrainId("minecraft:torch"));
+        assertTrue(MiningSkills.isNonTerrainId("minecraft:snow"));
+        assertTrue(MiningSkills.isNonTerrainId("minecraft:water"));
+        assertFalse(MiningSkills.isNonTerrainId("minecraft:grass_block"));
+        assertFalse(MiningSkills.isNonTerrainId("minecraft:snow_block"));
+        assertFalse(MiningSkills.isNonTerrainId("minecraft:stone"));
+    }
+
+    @Test
     void abilityBalanceAndMegalithSafetyConstantsAreExplicit() {
         assertEquals(35.0F, TelekineticArsenalManager.ACTIVATION_MANA_COST);
         assertEquals(400, TelekineticArsenalManager.COOLDOWN_TICKS);

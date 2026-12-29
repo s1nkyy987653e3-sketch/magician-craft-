@@ -307,18 +307,33 @@ public final class MiningSkills {
                 || !state.getFluidState().isEmpty() || isNonTerrain(state)) {
             return false;
         }
+        if (isUnbreakable(state, level, pos)) {
+            return false;
+        }
         float speed = state.getDestroySpeed(level, pos);
-        return Float.isFinite(speed) && speed >= 0.5F
+        // Hardness/tier authorization belongs to MiningBreak and the player's
+        // mining level. Do not impose a second, arbitrary 0.5 cutoff here:
+        // solid soft blocks such as snow blocks can be valid telekinesis targets.
+        return Float.isFinite(speed) && speed >= 0.0F
                 && state.isSolidRender(level, pos)
                 && state.isFaceSturdy(level, pos, Direction.UP);
     }
 
     private static boolean isNonTerrain(BlockState state) {
         if (state.is(BlockTags.FLOWERS) || state.is(BlockTags.SAPLINGS)
-                || state.is(BlockTags.CROPS)) {
+                || state.is(BlockTags.CROPS) || state.is(BlockTags.LEAVES)) {
             return true;
         }
-        String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+        return isNonTerrainId(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+    }
+
+    /** Plant/fluid/utility exclusions, kept separate from solid-block physics. */
+    static boolean isNonTerrainId(String id) {
+        if (id == null) {
+            return true;
+        }
+        // "snow" is the snow layer; "snow_block" is a solid full block and
+        // must not be excluded by this plant/utility list.
         return id.equals("minecraft:grass") || id.equals("minecraft:tall_grass")
                 || id.equals("minecraft:fern") || id.equals("minecraft:large_fern")
                 || id.equals("minecraft:dead_bush") || id.equals("minecraft:seagrass")
@@ -327,6 +342,8 @@ public final class MiningSkills {
                 || id.equals("minecraft:snow") || id.equals("minecraft:redstone_wire")
                 || id.equals("minecraft:redstone") || id.equals("minecraft:repeater")
                 || id.equals("minecraft:comparator") || id.equals("minecraft:torch")
-                || id.endsWith("_torch") || id.equals("minecraft:water") || id.equals("minecraft:lava");
+                || id.endsWith("_torch") || id.equals("minecraft:water")
+                || id.equals("minecraft:lava") || id.equals("minecraft:fire")
+                || id.equals("minecraft:soul_fire");
     }
 }
