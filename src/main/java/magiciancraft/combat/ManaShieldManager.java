@@ -63,9 +63,8 @@ public final class ManaShieldManager {
     /* LivingAttackEvent and LivingHurtEvent can both describe one hit. */
     private static final Map<UUID, BlockedHit> BLOCKED_HITS = new ConcurrentHashMap<>();
     private static final Map<UUID, ParryStun> PARRY_STUNS = new ConcurrentHashMap<>();
-    /* Current-tick guards make Start/Detonate and damage hooks idempotent. */
+    /* Current-tick guard makes repeated damage hooks idempotent. */
     private static final Map<UUID, Long> DEFLECTED_CREEPERS = new ConcurrentHashMap<>();
-    private static final Map<UUID, Long> PARRY_EXPLOSION_HITS = new ConcurrentHashMap<>();
 
     private ManaShieldManager() {
     }
@@ -251,7 +250,6 @@ public final class ManaShieldManager {
             // A detonation is itself a valid parry. The source is deflected
             // once, while every parrying player is exempted from this blast.
             deflectCreeper(player, creeper, tick);
-            PARRY_EXPLOSION_HITS.put(player.getUUID(), tick);
             if (event.getExplosion().getDamageSource() != null) {
                 BLOCKED_HITS.put(player.getUUID(),
                         new BlockedHit(tick, event.getExplosion().getDamageSource()));
@@ -269,9 +267,6 @@ public final class ManaShieldManager {
             return false;
         }
         long tick = player.level().getGameTime();
-        if (isExplosion(source) && isParriedExplosion(player, tick)) {
-            return true;
-        }
         BlockedHit previous = BLOCKED_HITS.get(player.getUUID());
         if (previous != null && previous.matches(tick, source)) {
             // The attack event normally cancels before hurt is fired. This
@@ -287,7 +282,6 @@ public final class ManaShieldManager {
             Creeper creeper = findCreeper(source);
             if (creeper != null) {
                 deflectCreeper(player, creeper, tick);
-                PARRY_EXPLOSION_HITS.put(player.getUUID(), tick);
                 BLOCKED_HITS.put(player.getUUID(), new BlockedHit(tick, source));
                 return true;
             }
@@ -324,11 +318,6 @@ public final class ManaShieldManager {
 
     private static boolean isExplosion(DamageSource source) {
         return source.is(DamageTypes.EXPLOSION) || source.is(DamageTypes.PLAYER_EXPLOSION);
-    }
-
-    private static boolean isParriedExplosion(ServerPlayer player, long tick) {
-        Long marked = PARRY_EXPLOSION_HITS.get(player.getUUID());
-        return marked != null && marked.longValue() == tick;
     }
 
     private static Creeper creeperFromExplosion(Explosion explosion) {
@@ -400,11 +389,11 @@ public final class ManaShieldManager {
             return false;
         }
         DEFLECTED_CREEPERS.put(creeper.getUUID(), tick);
-        PARRY_EXPLOSION_HITS.put(player.getUUID(), tick);
 
         Vec3 outward = outwardDirection(player, creeper);
+        Vec3 recoil = new Vec3(outward.x * 0.8D, 0.25D, outward.z * 0.8D);
         creeper.setSwellDir(0);
-        creeper.setDeltaMovement(outward.x * 0.8D, 0.25D, outward.z * 0.8D);
+        creeper.setDeltaMovement(recoil);
         creeper.hurtMarked = true;
         emitBlock(level, player);
         level.playSound(null, creeper.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
@@ -418,6 +407,9 @@ public final class ManaShieldManager {
             // hit above discards it; this failsafe prevents a later explosion
             // if another mod made the Creeper damage-immune.
             creeper.setSwellDir(0);
+            // Vanilla damage can apply its own knockback. Reassert the server
+            // recoil afterward so the backward deflection is authoritative.
+            creeper.setDeltaMovement(recoil);
             creeper.discard();
         }
         creeper.hurtMarked = true;
@@ -544,7 +536,6 @@ public final class ManaShieldManager {
         }
         long tick = event.getServer().overworld().getGameTime();
         DEFLECTED_CREEPERS.entrySet().removeIf(entry -> entry.getValue() != tick);
-        PARRY_EXPLOSION_HITS.entrySet().removeIf(entry -> entry.getValue() != tick);
         for (ParryStun stun : List.copyOf(PARRY_STUNS.values())) {
             Mob mob = stun.mob;
             if (mob.isRemoved() || !mob.isAlive()) {
@@ -774,7 +765,6 @@ public final class ManaShieldManager {
         BLOCKED_HITS.clear();
         PARRY_STUNS.clear();
         DEFLECTED_CREEPERS.clear();
-        PARRY_EXPLOSION_HITS.clear();
     }
 
     private static final class ParryStun {

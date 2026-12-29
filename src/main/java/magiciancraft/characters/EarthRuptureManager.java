@@ -231,7 +231,9 @@ public final class EarthRuptureManager {
 
     private static void emitSeismicShockwave(ServerLevel level, BlockPos center) {
         double x = center.getX() + 0.5D;
-        double y = center.getY() + 0.15D;
+        // The recorded center is the solid ground block, so its top surface
+        // is one block above the block Y coordinate.
+        double y = center.getY() + 1.05D;
         double z = center.getZ() + 0.5D;
         BlockParticleOption stone = new BlockParticleOption(ParticleTypes.BLOCK,
                 Blocks.STONE.defaultBlockState());

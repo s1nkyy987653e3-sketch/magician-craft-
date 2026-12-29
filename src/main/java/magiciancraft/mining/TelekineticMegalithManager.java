@@ -635,29 +635,26 @@ public final class TelekineticMegalithManager {
         double radiusZ = shape.getHalfDepth() + 0.5D;
         BlockState heldBlockState = sourceState == null || sourceState.isAir()
                 ? Blocks.DIRT.defaultBlockState() : sourceState;
+        BlockParticleOption stone = new BlockParticleOption(ParticleTypes.BLOCK,
+                Blocks.STONE.defaultBlockState());
+        // A crisp stone ring replaces the screen-covering explosion and smoke
+        // burst while preserving the impact footprint in the ring dimensions.
         for (int i = 0; i < 32; i++) {
             double angle = i * Math.PI / 16.0D;
-            level.sendParticles(i % 3 == 0 ? ParticleTypes.EXPLOSION_EMITTER : ParticleTypes.CRIT,
+            level.sendParticles(stone,
                     x + Math.cos(angle) * radiusX, y, z + Math.sin(angle) * radiusZ,
-                    2, 0.2D, 0.15D, 0.2D, 0.08D);
+                    1, 0.02D, 0.01D, 0.02D, 0.0D);
         }
-        // Debris covers the actual tier footprint, including the 5x4 form.
+        // Keep a small amount of debris from the carried block, but do not let it
+        // obscure the ring or the fangs cast immediately after impact.
         for (int dx = shape.getMinX(); dx <= shape.getMaxX(); dx++) {
             for (int dz = shape.getMinZ(); dz <= shape.getMaxZ(); dz++) {
                 double particleX = center.getX() + dx + 0.5D;
                 double particleZ = center.getZ() + dz + 0.5D;
                 level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, heldBlockState),
-                        particleX, y, particleZ, 16, 0.32D, 0.22D, 0.32D, 0.10D);
-                level.sendParticles(ParticleTypes.CLOUD, particleX, y + 0.15D, particleZ,
-                        3, 0.25D, 0.18D, 0.25D, 0.025D);
+                        particleX, y, particleZ, 4, 0.18D, 0.10D, 0.18D, 0.035D);
             }
         }
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, x, y, z,
-                32, radiusX, 0.7D, radiusZ, 0.06D);
-        level.sendParticles(ParticleTypes.CLOUD, x, y + 0.2D, z,
-                18, radiusX, 0.5D, radiusZ, 0.035D);
-        level.playSound(null, center, SoundEvents.GENERIC_EXPLODE,
-                SoundSource.BLOCKS, 1.5F, 0.55F);
         level.playSound(null, center, SoundEvents.STONE_BREAK,
                 SoundSource.BLOCKS, 1.3F, 0.65F);
     }
