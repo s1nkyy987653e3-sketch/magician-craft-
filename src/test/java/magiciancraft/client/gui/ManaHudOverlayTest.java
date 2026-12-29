@@ -13,6 +13,8 @@ class ManaHudOverlayTest {
         assertEquals(-39, ManaHudOverlay.HEALTH_Y_OFFSET);
         assertEquals(-49, ManaHudOverlay.MANA_Y_OFFSET);
         assertEquals(10, ManaHudOverlay.HEALTH_Y_OFFSET - ManaHudOverlay.MANA_Y_OFFSET);
+        assertEquals(459, ManaHudOverlay.barX(1100));
+        assertEquals(551, ManaHudOverlay.barY(600));
     }
 
     @Test

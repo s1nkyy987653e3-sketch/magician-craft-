@@ -15,6 +15,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +34,7 @@ public final class SkillTreeScreen extends Screen {
     private final SkillTreeCamera camera = new SkillTreeCamera(0, 0);
     private SkillTreeLayout layout;
     private Set<String> visibilitySnapshot = Set.of();
+    private Map<String, Integer> levelSnapshot = Map.of();
 
     public SkillTreeScreen(Screen parent) {
         super(Component.translatable("screen.magiciancraft.skill_tree"));
@@ -51,8 +53,9 @@ public final class SkillTreeScreen extends Screen {
     private void rebuildVisibleButtons() {
         nodeButtons.clear();
         Set<String> unlocked = ClientSkillData.getUnlockedSkills();
+        Map<String, Integer> levels = ClientSkillData.getSkillLevels();
         for (SkillNode node : SkillNode.all()) {
-            if (!SkillTree.isVisible(node, unlocked)) {
+            if (!SkillTree.isVisible(node, unlocked, levels)) {
                 continue;
             }
             // Buttons are rendered and dispatched manually so their virtual bounds
@@ -61,11 +64,14 @@ public final class SkillTreeScreen extends Screen {
                     layout.buttonX(node), layout.buttonY(node), NODE_SIZE, node, this));
         }
         visibilitySnapshot = new java.util.TreeSet<>(unlocked);
+        levelSnapshot = new HashMap<>(levels);
     }
 
     private void refreshVisibility() {
         Set<String> unlocked = ClientSkillData.getUnlockedSkills();
-        if (!visibilitySnapshot.equals(new java.util.TreeSet<>(unlocked))) {
+        Map<String, Integer> levels = ClientSkillData.getSkillLevels();
+        if (!visibilitySnapshot.equals(new java.util.TreeSet<>(unlocked))
+                || !levelSnapshot.equals(levels)) {
             rebuildVisibleButtons();
         }
     }
@@ -78,20 +84,25 @@ public final class SkillTreeScreen extends Screen {
     }
 
     public boolean isUnlocked(SkillNode node) {
-        return SkillTree.isUnlocked(node, ClientSkillData.getUnlockedSkills());
+        return SkillTree.isUnlocked(node, ClientSkillData.getUnlockedSkills(),
+                ClientSkillData.getSkillLevels());
     }
 
     public boolean isVisible(SkillNode node) {
-        return SkillTree.isVisible(node, ClientSkillData.getUnlockedSkills());
+        return SkillTree.isVisible(node, ClientSkillData.getUnlockedSkills(),
+                ClientSkillData.getSkillLevels());
     }
 
     public boolean isAvailable(SkillNode node) {
         return SkillTree.canUnlock(node, ClientSkillData.getUnlockedSkills(),
-                ClientSkillData.getSkillPoints(), ClientSkillData.getTelekinesisTier());
+                ClientSkillData.getSkillPoints(), ClientSkillData.getSkillLevels());
     }
 
-    /** The badge shows the explicit node's tier. */
+    /** Shows the purchased level of a consolidated node, or its legacy tier. */
     public int getDisplayedTier(SkillNode node) {
+        if (node.isMultiLevel()) {
+            return ClientSkillData.getSkillLevel(node.getId());
+        }
         return node.getTier();
     }
 
@@ -259,24 +270,39 @@ public final class SkillTreeScreen extends Screen {
             SkillNode node = button.getNode();
             List<Component> lines = new ArrayList<>();
             lines.add(node.getTitle());
-            if (node.getTier() > 0 && node != SkillNode.MINING_ABILITIES_2) {
+            int currentLevel = ClientSkillData.getSkillLevel(node.getId());
+            if (node.isMultiLevel()) {
+                lines.add(Component.translatable("skill.magiciancraft.level",
+                        currentLevel, node.getMaxLevel()).withStyle(ChatFormatting.AQUA));
+            } else if (node.getTier() > 0) {
                 lines.add(Component.translatable("skill.magiciancraft.tier", node.getTier())
                         .withStyle(ChatFormatting.AQUA));
             }
             for (String line : wrap(node.getDescription().getString(), 220)) {
                 lines.add(Component.literal(line));
             }
-            if (isUnlocked(node)) {
+            boolean unlocked = isUnlocked(node);
+            boolean available = isAvailable(node);
+            if (node.isMultiLevel() && currentLevel >= node.getMaxLevel()) {
+                lines.add(Component.translatable("skill.magiciancraft.status.maxed")
+                        .withStyle(ChatFormatting.GREEN));
+            } else if (available) {
+                lines.add(Component.translatable(node.isMultiLevel() && unlocked
+                                ? "skill.magiciancraft.status.upgrade_available"
+                                : "skill.magiciancraft.status.available")
+                        .withStyle(ChatFormatting.YELLOW));
+            } else if (unlocked) {
                 lines.add(Component.translatable("skill.magiciancraft.status.unlocked")
                         .withStyle(ChatFormatting.GREEN));
-            } else if (isAvailable(node)) {
-                lines.add(Component.translatable("skill.magiciancraft.status.available")
-                        .withStyle(ChatFormatting.YELLOW));
             } else {
                 lines.add(Component.translatable("skill.magiciancraft.status.locked")
                         .withStyle(ChatFormatting.GRAY));
             }
-            lines.add(Component.translatable("skill.magiciancraft.cost", node.getCost()));
+            if (!node.isMultiLevel() || currentLevel < node.getMaxLevel()) {
+                lines.add(Component.translatable("skill.magiciancraft.cost",
+                        SkillTree.getCost(node, ClientSkillData.getUnlockedSkills(),
+                                ClientSkillData.getSkillLevels())));
+            }
             graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
         }

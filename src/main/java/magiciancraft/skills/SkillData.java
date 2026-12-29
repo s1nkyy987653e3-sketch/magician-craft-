@@ -18,6 +18,32 @@ public interface SkillData {
 
     void unlock(String id);
 
+    /** Current purchased level of a node; zero means locked. */
+    default int getSkillLevel(String id) {
+        return isUnlocked(id) ? 1 : 0;
+    }
+
+    /** Sets a node level; legacy implementations only support unlocking. */
+    default void setSkillLevel(String id, int level) {
+        if (level > 0) {
+            unlock(id);
+        }
+    }
+
+    /** Levels for consolidated nodes, used by client snapshots and save data. */
+    default Map<String, Integer> getSkillLevels() {
+        Map<String, Integer> levels = new java.util.HashMap<>();
+        for (SkillNode node : SkillNode.all()) {
+            if (node.isMultiLevel()) {
+                int level = getSkillLevel(node.getId());
+                if (level > 0) {
+                    levels.put(node.getId(), level);
+                }
+            }
+        }
+        return java.util.Collections.unmodifiableMap(levels);
+    }
+
     /** Grants every canonical node for OP/creative QA without spending points. */
     void unlockAll();
 

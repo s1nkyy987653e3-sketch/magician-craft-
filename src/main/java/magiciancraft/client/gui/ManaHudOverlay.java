@@ -31,8 +31,8 @@ public final class ManaHudOverlay {
         float current = ClientManaData.getCurrentMana();
         float max = ClientManaData.getMaxMana();
         boolean active = ClientManaData.isManaActive();
-        int x = screenWidth + HEALTH_X_OFFSET;
-        int y = screenHeight + MANA_Y_OFFSET;
+        int x = barX(screenWidth);
+        int y = barY(screenHeight);
         float fraction = max <= 0.0F ? 0.0F : Math.max(0.0F, Math.min(1.0F, current / max));
 
         // The frame and fill are both contained in BAR_WIDTH so the complete
@@ -69,6 +69,14 @@ public final class ManaHudOverlay {
             graphics.fill(x - 2, statusY - 2, x + shieldWidth + 2, statusY + 10, 0xAA101820);
             graphics.drawString(minecraft.font, shieldText, x, statusY, 0xFF52E5FF);
         }
+    }
+
+    static int barX(int screenWidth) {
+        return screenWidth / 2 - 91;
+    }
+
+    static int barY(int screenHeight) {
+        return screenHeight - 49;
     }
 
     static String formatMana(float current) {

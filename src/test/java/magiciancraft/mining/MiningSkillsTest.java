@@ -122,9 +122,9 @@ class MiningSkillsTest {
     @Test
     void abilitiesHaveStableIdsCostsAndSelectionBounds() {
         assertEquals("mining_titan_slam", MiningSkills.Ability.TITAN_SLAM.getNodeId());
-        assertEquals("mining_quarry", MiningSkills.Ability.TELEKINETIC_QUARRY.getNodeId());
+        assertEquals("mining_telekinesis", MiningSkills.Ability.TELEKINETIC_QUARRY.getNodeId());
         assertEquals("mining_rapid_fists", MiningSkills.Ability.RAPID_FISTS.getNodeId());
-        assertEquals("mining_arsenal", MiningSkills.Ability.TELEKINETIC_ARSENAL.getNodeId());
+        assertEquals("mining_telekinesis", MiningSkills.Ability.TELEKINETIC_ARSENAL.getNodeId());
         assertEquals("mining_megalith", MiningSkills.Ability.MEGALITH.getNodeId());
         assertEquals(5, MiningSkills.Ability.values().length);
         assertEquals(2, MiningSkills.Ability.TELEKINETIC_ARSENAL.getRequiredTelekinesisTier());
@@ -148,6 +148,20 @@ class MiningSkillsTest {
         assertNull(MiningSkills.Ability.bySelection(-1));
         assertNull(MiningSkills.Ability.bySelection(5));
         assertNull(MiningSkills.Ability.byNodeId("mining_speed_1"));
+    }
+
+    @Test
+    void sharedTelekinesisLookupUsesThePurchasedLevel() {
+        assertNull(MiningSkills.Ability.byNodeId("mining_telekinesis"));
+        SkillDataImpl data = new SkillDataImpl();
+        data.unlock("mining_telekinesis");
+        assertEquals(MiningSkills.Ability.TELEKINETIC_QUARRY,
+                MiningSkills.Ability.byNodeId("mining_telekinesis", data));
+        data.unlock("mining_telekinesis");
+        assertEquals(MiningSkills.Ability.TELEKINETIC_ARSENAL,
+                MiningSkills.Ability.byNodeId("mining_telekinesis", data));
+        assertEquals(MiningSkills.Ability.TELEKINETIC_QUARRY,
+                MiningSkills.Ability.byNodeId("mining_quarry", data));
     }
 
     @Test

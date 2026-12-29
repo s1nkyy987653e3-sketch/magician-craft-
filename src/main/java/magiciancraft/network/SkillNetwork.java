@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 public final class SkillNetwork {
     // Bump whenever packet ids or payloads change; old clients must not be
     // allowed to interpret the new keybind/Megalith messages with this schema.
-    private static final String PROTOCOL_VERSION = "17";
+    private static final String PROTOCOL_VERSION = "18";
     private static final long MANA_SYNC_INTERVAL_TICKS = 5L;
     private static SimpleChannel channel;
     private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
@@ -209,7 +209,7 @@ public final class SkillNetwork {
                             data.getAllProgress(), data.getMiningAbilitySelection(), data.getMagicStance(),
                             data.getTelekinesisTier(), data.getRadialWheel(magiciancraft.skills.MagicStance.MINING),
                             data.getRadialWheel(magiciancraft.skills.MagicStance.COMBAT),
-                            data.getAbilityKeybinds()));
+                            data.getAbilityKeybinds(), data.getSkillLevels()));
         }
     }
 

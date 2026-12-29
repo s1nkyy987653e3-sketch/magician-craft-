@@ -199,6 +199,45 @@ class SkillPacketTest {
     }
 
     @Test
+    void syncPacketRoundTripsConsolidatedLevelsAndCanonicalIds() {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            Map<String, Integer> levels = Map.of("mana_shield", 3, "mining_telekinesis", 2);
+            SyncSkillsS2CPacket packet = new SyncSkillsS2CPacket(
+                    Set.of("root", "mana_root", "mana_shield", "mining_root", "mining_telekinesis"),
+                    9, Map.of(), 0, MagicStance.MINING, 2,
+                    RadialAbility.defaultWheel(MagicStance.MINING),
+                    RadialAbility.defaultWheel(MagicStance.COMBAT), Map.of(), levels);
+            SyncSkillsS2CPacket.encode(packet, buffer);
+            SyncSkillsS2CPacket decoded = SyncSkillsS2CPacket.decode(buffer);
+            assertEquals(levels, decoded.getSkillLevels());
+            assertTrue(decoded.getUnlockedSkills().contains("mana_shield"));
+            assertTrue(decoded.getUnlockedSkills().contains("mining_telekinesis"));
+            assertFalse(decoded.getUnlockedSkills().contains("mana_shield_1"));
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void legacySnapshotInfersTheConsolidatedTelekinesisLevel() {
+        SyncSkillsS2CPacket packet = new SyncSkillsS2CPacket(
+                Set.of("mining_quarry", "mining_arsenal"), 0);
+        assertEquals(2, packet.getSkillLevels().get("mining_telekinesis").intValue());
+        assertTrue(packet.getUnlockedSkills().contains("mining_telekinesis"));
+        assertFalse(packet.getUnlockedSkills().contains("mining_arsenal"));
+    }
+
+    @Test
+    void megalithSnapshotRetainsLegacyTierThree() {
+        SyncSkillsS2CPacket packet = new SyncSkillsS2CPacket(
+                Set.of("mining_megalith", "mining_quarry", "mining_arsenal"), 0);
+        assertEquals(3, packet.getTelekinesisTier());
+        assertEquals(2, packet.getSkillLevels().get("mining_telekinesis").intValue());
+    }
+
+    @Test
     void megalithPacketRoundTripConsumesInactivePayload() {
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

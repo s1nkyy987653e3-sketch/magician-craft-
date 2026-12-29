@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
-/** Authoritative server-to-client snapshot of skills, XP, wheels and keybinds. */
+/** Authoritative server-to-client snapshot of skills, levels, XP, wheels and keybinds. */
 public final class SyncSkillsS2CPacket {
     private static final int MAX_SKILLS = 512;
     private static final int MAX_ABILITY_ID_LENGTH = 64;
@@ -27,6 +27,7 @@ public final class SyncSkillsS2CPacket {
     private static final int MAX_MINING_SELECTION = 4;
 
     private final Set<String> unlockedSkills;
+    private final Map<String, Integer> skillLevels;
     private final int skillPoints;
     private final Map<ExperienceCategory, CategoryExperience> experience;
     private final int miningAbilitySelection;
@@ -74,7 +75,22 @@ public final class SyncSkillsS2CPacket {
                                int miningAbilitySelection, MagicStance magicStance,
                                int telekinesisTier, List<String> miningWheel, List<String> combatWheel,
                                Map<String, Integer> abilityKeybinds) {
-        this.unlockedSkills = Set.copyOf(unlockedSkills);
+        this(unlockedSkills, skillPoints, experience, miningAbilitySelection, magicStance,
+                telekinesisTier, miningWheel, combatWheel, abilityKeybinds,
+                inferSkillLevels(unlockedSkills));
+    }
+
+    /** Full snapshot constructor including consolidated-node levels. */
+    public SyncSkillsS2CPacket(Collection<String> unlockedSkills, int skillPoints,
+                               Map<ExperienceCategory, CategoryExperience> experience,
+                               int miningAbilitySelection, MagicStance magicStance,
+                               int telekinesisTier, List<String> miningWheel, List<String> combatWheel,
+                               Map<String, Integer> abilityKeybinds, Map<String, Integer> skillLevels) {
+        Map<String, Integer> mergedLevels = inferSkillLevels(unlockedSkills);
+        this.unlockedSkills = canonicalSkillIds(unlockedSkills);
+        normalizeSkillLevels(skillLevels).forEach((id, level) ->
+                mergedLevels.merge(id, level, Math::max));
+        this.skillLevels = Collections.unmodifiableMap(mergedLevels);
         this.skillPoints = Math.max(0, skillPoints);
         this.miningAbilitySelection = Math.max(0, Math.min(MAX_MINING_SELECTION, miningAbilitySelection));
         this.magicStance = magicStance == null ? MagicStance.MINING : magicStance;
@@ -82,24 +98,60 @@ public final class SyncSkillsS2CPacket {
         this.miningWheel = normalizeWheel(miningWheel, MagicStance.MINING);
         this.combatWheel = normalizeWheel(combatWheel, MagicStance.COMBAT);
         this.abilityKeybinds = normalizeKeybinds(abilityKeybinds);
+        Map<ExperienceCategory, CategoryExperience> experienceSnapshot =
+                experience == null ? Map.of() : experience;
         EnumMap<ExperienceCategory, CategoryExperience> copy = new EnumMap<>(ExperienceCategory.class);
         for (ExperienceCategory category : ExperienceCategory.values()) {
-            copy.put(category, experience.getOrDefault(category, CategoryExperience.EMPTY));
+            copy.put(category, experienceSnapshot.getOrDefault(category, CategoryExperience.EMPTY));
         }
         this.experience = Collections.unmodifiableMap(copy);
     }
 
+    private static Set<String> canonicalSkillIds(Collection<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> result = new HashSet<>();
+        for (String id : ids) {
+            String canonical = SkillNode.canonicalId(id);
+            if (canonical != null) {
+                result.add(canonical);
+            }
+        }
+        return Set.copyOf(result);
+    }
+
+    private static Map<String, Integer> inferSkillLevels(Collection<String> ids) {
+        Map<String, Integer> result = new HashMap<>();
+        if (ids == null) {
+            return result;
+        }
+        for (String id : ids) {
+            SkillNode node = SkillNode.canonicalNode(id);
+            if (node != null && node.isMultiLevel()) {
+                int level = Math.max(result.getOrDefault(node.getId(), 0), SkillNode.requiredLevel(id));
+                result.put(node.getId(), Math.min(node.getMaxLevel(), level));
+            }
+        }
+        if (hasCanonical(ids, "mining_megalith")) {
+            result.put(SkillNode.TELEKINESIS.getId(), 2);
+        }
+        return result;
+    }
+
     private static int inferTelekinesisTier(Collection<String> ids) {
+        // Megalith was the legacy tier-three marker; keep that compatibility
+        // view while the consolidated node itself only has levels one and two.
         if (hasCanonical(ids, "mining_megalith")) {
             return 3;
         }
-        if (hasCanonical(ids, "mining_arsenal") || hasCanonical(ids, "mining_abilities_4")) {
-            return 2;
-        }
-        return hasCanonical(ids, "mining_quarry") || hasCanonical(ids, "mining_abilities_2") ? 1 : 0;
+        return inferSkillLevels(ids).getOrDefault(SkillNode.TELEKINESIS.getId(), 0);
     }
 
     private static boolean hasCanonical(Collection<String> ids, String id) {
+        if (ids == null) {
+            return false;
+        }
         String canonical = SkillNode.canonicalId(id);
         for (String candidate : ids) {
             if (id.equals(candidate) || (canonical != null && canonical.equals(SkillNode.canonicalId(candidate)))) {
@@ -107,6 +159,29 @@ public final class SyncSkillsS2CPacket {
             }
         }
         return false;
+    }
+
+    private static Map<String, Integer> normalizeSkillLevels(Map<String, Integer> levels) {
+        if (levels == null || levels.isEmpty()) {
+            return Map.of();
+        }
+        if (levels.size() > MAX_SKILLS) {
+            throw new IllegalArgumentException("Too many skill levels");
+        }
+        Map<String, Integer> copy = new HashMap<>();
+        for (Map.Entry<String, Integer> entry : levels.entrySet()) {
+            SkillNode node = SkillNode.canonicalNode(entry.getKey());
+            if (node == null || !node.isMultiLevel() || entry.getValue() == null
+                    || entry.getValue() <= 0 || entry.getValue() > node.getMaxLevel()) {
+                throw new IllegalArgumentException("Invalid skill level");
+            }
+            String canonical = node.getId();
+            Integer previous = copy.put(canonical, entry.getValue());
+            if (previous != null && !previous.equals(entry.getValue())) {
+                throw new IllegalArgumentException("Conflicting skill level");
+            }
+        }
+        return Collections.unmodifiableMap(copy);
     }
 
     private static List<String> normalizeWheel(List<String> wheel, MagicStance stance) {
@@ -153,6 +228,10 @@ public final class SyncSkillsS2CPacket {
         return unlockedSkills;
     }
 
+    public Map<String, Integer> getSkillLevels() {
+        return skillLevels;
+    }
+
     public int getSkillPoints() {
         return skillPoints;
     }
@@ -190,6 +269,13 @@ public final class SyncSkillsS2CPacket {
         for (String id : packet.unlockedSkills) {
             buffer.writeUtf(id);
         }
+        buffer.writeVarInt(packet.skillLevels.size());
+        List<Map.Entry<String, Integer>> levels = new ArrayList<>(packet.skillLevels.entrySet());
+        levels.sort(Map.Entry.comparingByKey());
+        for (Map.Entry<String, Integer> entry : levels) {
+            buffer.writeUtf(entry.getKey(), 128);
+            buffer.writeVarInt(entry.getValue());
+        }
         buffer.writeVarInt(packet.skillPoints);
         for (ExperienceCategory category : ExperienceCategory.values()) {
             CategoryExperience value = packet.getProgress(category);
@@ -224,6 +310,18 @@ public final class SyncSkillsS2CPacket {
         for (int i = 0; i < size; i++) {
             unlocked.add(buffer.readUtf(128));
         }
+        int levelCount = buffer.readVarInt();
+        if (levelCount < 0 || levelCount > MAX_SKILLS) {
+            throw new IllegalArgumentException("Invalid skill level count: " + levelCount);
+        }
+        Map<String, Integer> levels = new HashMap<>();
+        for (int i = 0; i < levelCount; i++) {
+            String id = buffer.readUtf(128);
+            int level = buffer.readVarInt();
+            if (levels.put(id, level) != null) {
+                throw new IllegalArgumentException("Duplicate skill level id");
+            }
+        }
         int points = buffer.readVarInt();
         EnumMap<ExperienceCategory, CategoryExperience> experience =
                 new EnumMap<>(ExperienceCategory.class);
@@ -250,7 +348,7 @@ public final class SyncSkillsS2CPacket {
             }
         }
         return new SyncSkillsS2CPacket(unlocked, points, experience, miningAbilitySelection,
-                magicStance, telekinesisTier, miningWheel, combatWheel, keybinds);
+                magicStance, telekinesisTier, miningWheel, combatWheel, keybinds, levels);
     }
 
     private static List<String> readWheel(FriendlyByteBuf buffer) {

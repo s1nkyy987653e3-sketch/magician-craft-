@@ -36,7 +36,7 @@ public final class ClientSkillNetwork {
                 packet.getExperience(), packet.getMiningAbilitySelection(), packet.getMagicStance(),
                 packet.getTelekinesisTier(), packet.getRadialWheel(magiciancraft.skills.MagicStance.MINING),
                 packet.getRadialWheel(magiciancraft.skills.MagicStance.COMBAT),
-                packet.getAbilityKeybinds());
+                packet.getAbilityKeybinds(), packet.getSkillLevels());
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft != null && minecraft.screen instanceof SkillTreeScreen screen) {
             screen.onSkillDataSync();

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -190,7 +191,12 @@ class SkillTreeTest {
                 SkillNode.MINING_HARDNESS_3, SkillNode.MINING_HARDNESS_4}, new int[][] {
                 {88, 22}, {110, 22}, {132, 22}, {154, 22}}, 0xD7CCC8);
 
-        assertEquals(56, SkillNode.all().size());
+        assertEquals(53, SkillNode.all().size());
+        assertEquals(1, SkillNode.all().stream().filter(node -> node == SkillNode.MANA_SHIELD).count());
+        assertEquals(1, SkillNode.all().stream().filter(node -> node == SkillNode.TELEKINESIS).count());
+        assertTrue(SkillNode.all().stream().noneMatch(node -> node == SkillNode.MANA_SHIELD_1
+                || node == SkillNode.MANA_SHIELD_2 || node == SkillNode.MANA_SHIELD_3
+                || node == SkillNode.MINING_QUARRY || node == SkillNode.MINING_ARSENAL));
         assertTrue(SkillNode.all().stream().noneMatch(node -> node.getX() == 154 && node.getY() == 0));
         assertEquals(1, SkillNode.MANA_MAX_1.getCost());
         assertEquals(2, SkillNode.MANA_MAX_2.getCost());
@@ -419,6 +425,82 @@ class SkillTreeTest {
         assertFalse(data.isUnlocked(SkillNode.MANA_ROOT.getId()));
         assertFalse(data.isUnlocked(SkillNode.MANA_MAX_1.getId()));
         assertEquals(0, data.getTelekinesisTier());
+    }
+
+    @Test
+    void consolidatedNodesPurchaseSequentialLevelsAndRejectMaxedUpgrades() {
+        SkillDataImpl shield = new SkillDataImpl();
+        shield.addPoints(100);
+        shield.unlock("mana_root");
+        assertTrue(SkillManager.purchase(shield, SkillNode.MANA_SHIELD));
+        assertEquals(1, shield.getSkillLevel("mana_shield"));
+        assertEquals(95, shield.getSkillPoints());
+        assertTrue(SkillManager.purchase(shield, SkillNode.MANA_SHIELD));
+        assertEquals(2, shield.getSkillLevel("mana_shield"));
+        assertEquals(85, shield.getSkillPoints());
+        assertTrue(SkillManager.purchase(shield, SkillNode.MANA_SHIELD));
+        assertEquals(3, shield.getSkillLevel("mana_shield"));
+        assertEquals(70, shield.getSkillPoints());
+        assertFalse(SkillManager.purchase(shield, SkillNode.MANA_SHIELD));
+        assertEquals(70, shield.getSkillPoints());
+
+        SkillDataImpl mining = new SkillDataImpl();
+        mining.addPoints(100);
+        mining.unlock("mining_root");
+        assertTrue(SkillManager.purchase(mining, SkillNode.TELEKINESIS));
+        assertEquals(1, mining.getSkillLevel("mining_telekinesis"));
+        assertEquals(98, mining.getSkillPoints());
+        assertFalse(SkillTree.canUnlock(SkillNode.MINING_MEGALITH, mining));
+        assertTrue(SkillManager.purchase(mining, SkillNode.TELEKINESIS));
+        assertEquals(2, mining.getSkillLevel("mining_telekinesis"));
+        assertEquals(88, mining.getSkillPoints());
+        assertTrue(SkillTree.canUnlock(SkillNode.MINING_MEGALITH, mining));
+        assertTrue(SkillManager.purchase(mining, SkillNode.MINING_MEGALITH));
+        assertTrue(mining.isUnlocked("mining_megalith"));
+        assertEquals(78, mining.getSkillPoints());
+    }
+
+    @Test
+    void megalithSetSnapshotRequiresTelekinesisLevelTwo() {
+        Set<String> unlocked = new HashSet<>(Set.of(
+                SkillTree.ROOT_ID, "mining_root", "mining_telekinesis"));
+        assertFalse(SkillTree.canUnlock(SkillNode.MINING_MEGALITH, unlocked, 100,
+                Map.of("mining_telekinesis", 1)));
+        assertTrue(SkillTree.canUnlock(SkillNode.MINING_MEGALITH, unlocked, 100,
+                Map.of("mining_telekinesis", 2)));
+    }
+
+    @Test
+    void consolidatedLevelsSurviveNbtAndLegacyIdsMigrateWithoutDuplicates() {
+        SkillDataImpl original = new SkillDataImpl();
+        original.unlock("mana_shield");
+        original.unlock("mana_shield");
+        original.unlock("mining_telekinesis");
+        original.unlock("mining_telekinesis");
+        SkillDataImpl loaded = new SkillDataImpl();
+        loaded.deserializeNBT(original.serializeNBT());
+        assertEquals(2, loaded.getSkillLevel("mana_shield"));
+        assertEquals(2, loaded.getSkillLevel("mining_telekinesis"));
+        assertTrue(loaded.getUnlockedSkills().contains("mana_shield"));
+        assertTrue(loaded.getUnlockedSkills().contains("mining_telekinesis"));
+        assertFalse(loaded.getUnlockedSkills().contains("mana_shield_1"));
+        assertFalse(loaded.getUnlockedSkills().contains("mining_quarry"));
+
+        CompoundTag legacy = new CompoundTag();
+        ListTag ids = new ListTag();
+        for (String id : new String[] {"mana_shield_1", "mana_shield_2",
+                "mining_quarry", "mining_arsenal"}) {
+            ids.add(StringTag.valueOf(id));
+        }
+        legacy.put("UnlockedSkills", ids);
+        SkillDataImpl migrated = new SkillDataImpl();
+        migrated.deserializeNBT(legacy);
+        assertEquals(2, migrated.getSkillLevel("mana_shield"));
+        assertEquals(2, migrated.getSkillLevel("mining_telekinesis"));
+        assertFalse(migrated.isUnlocked("mana_shield_3"));
+        assertFalse(migrated.isUnlocked("mining_megalith"));
+        assertFalse(migrated.getUnlockedSkills().contains("mana_shield_2"));
+        assertFalse(migrated.getUnlockedSkills().contains("mining_arsenal"));
     }
 
     private static void assertCombatChain(SkillNode first, SkillNode second, SkillNode third,

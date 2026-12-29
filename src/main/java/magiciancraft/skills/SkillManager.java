@@ -11,7 +11,7 @@ public final class SkillManager {
     }
 
     public static boolean unlock(ServerPlayer player, String id) {
-        SkillNode node = SkillNode.byId(id);
+        SkillNode node = SkillNode.canonicalNode(id);
         SkillData data = player == null ? null : SkillCapabilities.get(player).orElse(null);
         if (!purchase(data, node)) {
             return false;
@@ -23,11 +23,20 @@ public final class SkillManager {
 
     /** Validates and performs the point transaction without player side effects. */
     static boolean purchase(SkillData data, SkillNode node) {
-        if (node == null || data == null || !SkillTree.canUnlock(node, data)) {
+        if (node == null || data == null) {
             return false;
         }
-        data.spendPoints(node.getCost());
-        data.unlock(node.getId());
+        node = SkillNode.canonicalNode(node.getId());
+        if (node == null || !SkillTree.canUnlock(node, data)) {
+            return false;
+        }
+        int cost = SkillTree.getCost(node, data);
+        data.spendPoints(cost);
+        if (node.isMultiLevel()) {
+            data.setSkillLevel(node.getId(), SkillTree.getNextLevel(node, data));
+        } else {
+            data.unlock(node.getId());
+        }
         return true;
     }
 

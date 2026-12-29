@@ -37,7 +37,7 @@ public final class SkillNodeButton extends ExtendedButton {
         int branchColor = 0xFF000000 | node.getColor();
         int fillColor;
         int borderColor;
-        if (unlocked) {
+        if (unlocked && !available) {
             fillColor = branchColor;
             borderColor = isHoveredOrFocused() ? 0xFFFFFFFF : branchColor;
         } else if (available) {

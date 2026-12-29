@@ -8,7 +8,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Stable skill identifiers, prerequisites, costs and tree coordinates. */
+/**
+ * Stable skill identifiers, prerequisites, costs and tree coordinates.
+ *
+ * <p>The old explicit Mana Shield and Telekinesis nodes remain as deprecated
+ * enum constants for source compatibility with older integrations. They are
+ * not part of {@link #all()}: the current tree has one widget per consolidated
+ * node and stores its purchased level separately.</p>
+ */
 public enum SkillNode {
     ROOT("root", null, SkillCategory.CORE, 0, 0, 0xFFD700, 0, true, Effect.NONE),
     MANA_ROOT("mana_root", "root", SkillCategory.MANA, 0, -66, 0xFF8C00, 0, false, Effect.NONE),
@@ -22,9 +29,13 @@ public enum SkillNode {
     MANA_REGEN_3("mana_regen_3", "mana_regen_2", SkillCategory.MANA, 22, -132, 0x00838F, 3, false, Effect.MANA_REGEN),
     MANA_REGEN_4("mana_regen_4", "mana_regen_3", SkillCategory.MANA, 22, -154, 0x00838F, 4, false, Effect.MANA_REGEN),
     MANA_REGEN_5("mana_regen_5", "mana_regen_4", SkillCategory.MANA, 22, -176, 0x00838F, 5, false, Effect.MANA_REGEN),
-    MANA_SHIELD_1("mana_shield_1", "mana_root", SkillCategory.MANA, 44, -88, 0x00BCD4, 5, false, Effect.MANA_SHIELD),
-    MANA_SHIELD_2("mana_shield_2", "mana_shield_1", SkillCategory.MANA, 44, -110, 0x00BCD4, 10, false, Effect.MANA_SHIELD),
-    MANA_SHIELD_3("mana_shield_3", "mana_shield_2", SkillCategory.MANA, 44, -132, 0x00BCD4, 15, false, Effect.MANA_SHIELD),
+
+    /** Legacy explicit shield nodes; migrated to MANA_SHIELD's levels. */
+    @Deprecated MANA_SHIELD_1("mana_shield_1", "mana_root", SkillCategory.MANA, 44, -88, 0x00BCD4, 5, false, Effect.MANA_SHIELD),
+    @Deprecated MANA_SHIELD_2("mana_shield_2", "mana_shield_1", SkillCategory.MANA, 44, -110, 0x00BCD4, 10, false, Effect.MANA_SHIELD),
+    @Deprecated MANA_SHIELD_3("mana_shield_3", "mana_shield_2", SkillCategory.MANA, 44, -132, 0x00BCD4, 15, false, Effect.MANA_SHIELD),
+    /** One sequential three-level shield widget: 5 / 10 / 15 points. */
+    MANA_SHIELD("mana_shield", "mana_root", SkillCategory.MANA, 44, -88, 0x00BCD4, 5, false, Effect.MANA_SHIELD, 3, 5, 10, 15),
 
     CHAR_ROOT("char_root", "root", SkillCategory.CHARACTER, 0, 66, 0xFF8C00, 0, false, Effect.NONE),
     CHAR_SPEED_1("char_speed_1", "char_root", SkillCategory.CHARACTER, -22, 88, 0x8E24AA, 1, false, Effect.MOVEMENT_SPEED),
@@ -64,15 +75,18 @@ public enum SkillNode {
     MINING_HARDNESS_3("mining_hardness_3", "mining_hardness_2", SkillCategory.MINING, 132, 22, 0xD7CCC8, 3, false, Effect.BARE_HAND_MINING),
     MINING_HARDNESS_4("mining_hardness_4", "mining_hardness_3", SkillCategory.MINING, 154, 22, 0xD7CCC8, 5, false, Effect.BARE_HAND_MINING),
 
-    /** Brute Force / Slam is independent of the telekinesis chain. */
+    /** Brute Force / Slam is independent of the Telekinesis chain. */
     MINING_BRUTE_FORCE("mining_brute_force", "mining_root", SkillCategory.MINING, 66, 44, 0xEF6C00, 1, false, Effect.NONE),
     MINING_TITAN_SLAM("mining_titan_slam", "mining_brute_force", SkillCategory.MINING, 88, 44, 0xEF6C00, 1, false, Effect.MINING_TITAN_SLAM),
     MINING_RAPID_FISTS("mining_rapid_fists", "mining_brute_force", SkillCategory.MINING, 110, 44, 0xEF6C00, 4, false, Effect.MINING_RAPID_FISTS),
 
-    /** Explicit L1/L2/L3 telekinesis progression. */
-    MINING_QUARRY("mining_quarry", "mining_root", SkillCategory.MINING, 88, 0, 0x00838F, 2, false, Effect.MINING_TELEKINESIS),
-    MINING_ARSENAL("mining_arsenal", "mining_quarry", SkillCategory.MINING, 110, 0, 0x00838F, 10, false, Effect.MINING_TELEKINETIC_ARSENAL),
-    MINING_MEGALITH("mining_megalith", "mining_arsenal", SkillCategory.MINING, 132, 0, 0xFFB300, 10, false, Effect.MINING_MEGALITH);
+    /** Legacy explicit Telekinesis nodes; migrated to TELEKINESIS levels. */
+    @Deprecated MINING_QUARRY("mining_quarry", "mining_root", SkillCategory.MINING, 88, 0, 0x00838F, 2, false, Effect.MINING_TELEKINESIS),
+    @Deprecated MINING_ARSENAL("mining_arsenal", "mining_quarry", SkillCategory.MINING, 110, 0, 0x00838F, 10, false, Effect.MINING_TELEKINETIC_ARSENAL),
+    /** One sequential two-level Telekinesis widget: 2 / 10 points. */
+    TELEKINESIS("mining_telekinesis", "mining_root", SkillCategory.MINING, 88, 0, 0x00838F, 2, false, Effect.MINING_TELEKINESIS, 2, 2, 10),
+    /** Megalith is separate, but its parent must be Telekinesis level two. */
+    MINING_MEGALITH("mining_megalith", "mining_telekinesis", SkillCategory.MINING, 132, 0, 0xFFB300, 10, false, Effect.MINING_MEGALITH);
 
     /* Source-compatible names for callers of the former tree. */
     @Deprecated public static final SkillNode CHAR_SPEED = CHAR_SPEED_1;
@@ -94,6 +108,7 @@ public enum SkillNode {
     @Deprecated public static final SkillNode MINING_ABILITIES_1 = MINING_TITAN_SLAM;
     @Deprecated public static final SkillNode MINING_ABILITIES_2 = MINING_QUARRY;
     @Deprecated public static final SkillNode MINING_ABILITIES_3 = MINING_RAPID_FISTS;
+    @Deprecated public static final SkillNode MINING_ABILITIES_4 = MINING_ARSENAL;
 
     public enum Effect {
         NONE,
@@ -123,6 +138,7 @@ public enum SkillNode {
     }
 
     private static final Map<String, SkillNode> BY_ID;
+    private static final Map<String, SkillNode> CANONICAL_BY_ID;
     private static final List<SkillNode> ALL;
 
     static {
@@ -158,7 +174,25 @@ public enum SkillNode {
         alias(byId, "mining_abilities_3", MINING_RAPID_FISTS);
         alias(byId, "mining_abilities_4", MINING_ARSENAL);
         BY_ID = Collections.unmodifiableMap(byId);
-        ALL = List.of(values());
+
+        Map<String, SkillNode> canonicalById = new HashMap<>(byId);
+        for (SkillNode node : values()) {
+            canonicalById.put(node.id, node);
+        }
+        // These IDs are save/packet aliases, not additional tree widgets.
+        alias(canonicalById, "mining_quarry", TELEKINESIS);
+        alias(canonicalById, "mining_arsenal", TELEKINESIS);
+        alias(canonicalById, "mining_abilities_2", TELEKINESIS);
+        alias(canonicalById, "mining_abilities_4", TELEKINESIS);
+        alias(canonicalById, "mana_shield_1", MANA_SHIELD);
+        alias(canonicalById, "mana_shield_2", MANA_SHIELD);
+        alias(canonicalById, "mana_shield_3", MANA_SHIELD);
+        CANONICAL_BY_ID = Collections.unmodifiableMap(canonicalById);
+        ALL = List.of(values()).stream()
+                .filter(node -> node != MANA_SHIELD_1 && node != MANA_SHIELD_2
+                        && node != MANA_SHIELD_3 && node != MINING_QUARRY
+                        && node != MINING_ARSENAL)
+                .toList();
     }
 
     private static void alias(Map<String, SkillNode> byId, String oldId, SkillNode target) {
@@ -174,9 +208,17 @@ public enum SkillNode {
     private final int cost;
     private final boolean autoUnlocked;
     private final Effect effect;
+    private final int maxLevel;
+    private final int[] levelCosts;
 
     SkillNode(String id, String parentId, SkillCategory category, int gridX, int gridY,
               int color, int cost, boolean autoUnlocked, Effect effect) {
+        this(id, parentId, category, gridX, gridY, color, cost, autoUnlocked, effect, 1, cost);
+    }
+
+    SkillNode(String id, String parentId, SkillCategory category, int gridX, int gridY,
+              int color, int cost, boolean autoUnlocked, Effect effect,
+              int maxLevel, int... levelCosts) {
         this.id = id;
         this.parentId = parentId;
         this.category = category;
@@ -186,6 +228,11 @@ public enum SkillNode {
         this.cost = cost;
         this.autoUnlocked = autoUnlocked;
         this.effect = effect;
+        this.maxLevel = maxLevel;
+        this.levelCosts = levelCosts.clone();
+        if (this.levelCosts.length != maxLevel || this.levelCosts[0] != cost) {
+            throw new IllegalArgumentException("Invalid level costs for " + id);
+        }
     }
 
     public String getId() {
@@ -198,6 +245,11 @@ public enum SkillNode {
 
     public SkillNode getParent() {
         return parentId == null ? null : byId(parentId);
+    }
+
+    /** Number of levels of the parent required by this node. */
+    public int getRequiredParentLevel() {
+        return this == MINING_MEGALITH ? 2 : 1;
     }
 
     public SkillCategory getCategory() {
@@ -224,21 +276,54 @@ public enum SkillNode {
         return color;
     }
 
+    /** Price of the first level (or the fixed price of an ordinary node). */
     public int getCost() {
-        return cost;
+        return levelCosts[0];
     }
 
-    /**
-     * Compatibility overload for callers of the former tier-based API.
-     * Explicit nodes now have fixed costs; the legacy tier argument does not
-     * change the price.
-     */
+    /** Returns the price of one specific purchased level. */
+    public int getLevelCost(int level) {
+        if (level < 1 || level > maxLevel) {
+            throw new IllegalArgumentException("Invalid skill level: " + level);
+        }
+        return levelCosts[level - 1];
+    }
+
+    /** Total points required to reach {@code level} from zero. */
+    public int getTotalCost(int level) {
+        int clamped = Math.max(0, Math.min(maxLevel, level));
+        int total = 0;
+        for (int i = 0; i < clamped; i++) {
+            total += levelCosts[i];
+        }
+        return total;
+    }
+
+    public int getMaxLevel() {
+        return maxLevel;
+    }
+
+    public boolean isMultiLevel() {
+        return maxLevel > 1;
+    }
+
+    /** Compatibility overload; returns the next level's price, or zero when maxed. */
     @Deprecated
-    public int getCost(int currentTier) {
-        return cost;
+    public int getCost(int currentLevel) {
+        if (!isMultiLevel()) {
+            return cost;
+        }
+        if (currentLevel >= maxLevel) {
+            return 0;
+        }
+        return levelCosts[Math.max(0, currentLevel)];
     }
 
+    /** Legacy display tier. Consolidated nodes use their purchased level instead. */
     public int getTier() {
+        if (isMultiLevel()) {
+            return 0;
+        }
         if (this == MINING_QUARRY) {
             return 1;
         }
@@ -306,8 +391,12 @@ public enum SkillNode {
         if (this == CHAR_FLIGHT) {
             return "F";
         }
-        if (this == MANA_SHIELD_1 || this == MANA_SHIELD_2 || this == MANA_SHIELD_3) {
+        if (this == MANA_SHIELD || this == MANA_SHIELD_1
+                || this == MANA_SHIELD_2 || this == MANA_SHIELD_3) {
             return "S";
+        }
+        if (this == TELEKINESIS) {
+            return "T";
         }
         if (this == MINING_MEGALITH) {
             return "M";
@@ -347,15 +436,48 @@ public enum SkillNode {
         return parts.length > 1 ? parts[1].substring(0, 1).toUpperCase(Locale.ROOT) : "?";
     }
 
+    /** Raw lookup retained for callers of the former explicit node constants. */
     public static SkillNode byId(String id) {
         return id == null ? null : BY_ID.get(id);
     }
 
+    /** Resolves any old or new identifier to the node used by the current tree. */
+    public static SkillNode canonicalNode(String id) {
+        String canonical = canonicalId(id);
+        return canonical == null ? null : BY_ID.get(canonical);
+    }
+
     public static String canonicalId(String id) {
-        SkillNode node = byId(id);
+        SkillNode node = id == null ? null : CANONICAL_BY_ID.get(id);
         return node == null ? null : node.getId();
     }
 
+    /** Minimum level represented by a legacy level-specific identifier. */
+    public static int requiredLevel(String id) {
+        if (id == null) {
+            return 1;
+        }
+        return switch (id) {
+            case "mining_arsenal", "mining_abilities_4", "mana_shield_2" -> 2;
+            case "mana_shield_3" -> 3;
+            default -> 1;
+        };
+    }
+
+    /** Whether an identifier names one particular level of a consolidated node. */
+    public static boolean isLegacyLevelId(String id) {
+        if (id == null) {
+            return false;
+        }
+        return switch (id) {
+            case "mining_quarry", "mining_arsenal", "mining_abilities_2",
+                    "mining_abilities_4", "mana_shield_1", "mana_shield_2",
+                    "mana_shield_3" -> true;
+            default -> false;
+        };
+    }
+
+    /** Canonical nodes shown by the skill tree, excluding legacy aliases. */
     public static List<SkillNode> all() {
         return ALL;
     }

@@ -3,17 +3,18 @@ package magiciancraft.skills;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Shared, stable ability identifiers used by both radial wheels and keybinds. */
 public enum RadialAbility {
     TITAN_SLAM("titan_slam", MagicStance.MINING, "mining_titan_slam", 0),
-    TELEKINETIC_QUARRY("telekinetic_quarry", MagicStance.MINING, "mining_quarry", 1),
+    TELEKINETIC_QUARRY("telekinetic_quarry", MagicStance.MINING, "mining_telekinesis", 1),
     RAPID_FISTS("rapid_fists", MagicStance.MINING, "mining_rapid_fists", 0),
     LEVITATION("levitation", MagicStance.COMBAT, "combat_levitation_1", 0),
     SLAM("slam", MagicStance.COMBAT, "combat_slam_1", 0),
     INCINERATION("incineration", MagicStance.COMBAT, "combat_incineration_1", 0),
-    TELEKINETIC_ARSENAL("telekinetic_arsenal", MagicStance.COMBAT, "mining_arsenal", 2),
+    TELEKINETIC_ARSENAL("telekinetic_arsenal", MagicStance.COMBAT, "mining_telekinesis", 2),
     DASH("dash", MagicStance.COMBAT, "char_dash", 0),
     DOUBLE_JUMP("double_jump", MagicStance.COMBAT, "char_double_jump", 0),
     FLIGHT("flight", MagicStance.COMBAT, "char_flight", 0),
@@ -59,23 +60,36 @@ public enum RadialAbility {
 
     /** Checks unlocks using the server capability snapshot. */
     public boolean isUnlocked(SkillData data) {
-        return data != null && isUnlocked(data.getUnlockedSkills(), data.getTelekinesisTier());
+        return data != null && isUnlocked(data.getUnlockedSkills(), data.getTelekinesisTier(),
+                data.getSkillLevels());
     }
 
     /** Client snapshot variant; the server still checks again before casting. */
     public boolean isUnlocked(Set<String> unlocked, int telekinesisTier) {
+        Map<String, Integer> levels = new java.util.HashMap<>();
+        if (telekinesisTier > 0) {
+            levels.put(SkillNode.TELEKINESIS.getId(), telekinesisTier);
+        }
+        return isUnlocked(unlocked, telekinesisTier, levels);
+    }
+
+    /** Client snapshot variant with consolidated-node levels. */
+    public boolean isUnlocked(Set<String> unlocked, int telekinesisTier,
+                              Map<String, Integer> levels) {
         if (unlocked == null) {
             return false;
         }
-        // Accept legacy aliases in set-based snapshots too. The explicit node
-        // and its parent chain, rather than a duplicated tier value, decide
-        // whether this ability is available.
-        for (String id : unlocked) {
-            if (nodeId.equals(SkillNode.canonicalId(id))) {
-                return true;
-            }
+        if (this == MEGALITH) {
+            return SkillTree.isUnlocked(SkillNode.MINING_MEGALITH, unlocked, levels)
+                    && SkillTree.getLevel(SkillNode.TELEKINESIS, unlocked, levels)
+                    >= requiredTelekinesisTier;
         }
-        return false;
+        if ("mining_telekinesis".equals(nodeId)) {
+            return SkillTree.getLevel(SkillNode.TELEKINESIS, unlocked, levels)
+                    >= requiredTelekinesisTier;
+        }
+        SkillNode node = SkillNode.canonicalNode(nodeId);
+        return node != null && SkillTree.isUnlocked(node, unlocked, levels);
     }
 
     public boolean isValidForStance(MagicStance stance) {

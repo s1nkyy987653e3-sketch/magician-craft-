@@ -16,9 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Default capability implementation with defensive NBT loading. */
+/** Default capability implementation with defensive NBT loading and level migration. */
 public final class SkillDataImpl implements SkillData {
     private static final String UNLOCKED_KEY = "UnlockedSkills";
+    private static final String SKILL_LEVELS_KEY = "SkillLevels";
     private static final String POINTS_KEY = "SkillPoints";
     private static final String EXPERIENCE_KEY = "CategoryExperience";
     private static final String CURRENT_MANA_KEY = "CurrentMana";
@@ -36,8 +37,10 @@ public final class SkillDataImpl implements SkillData {
     private static final float DEFAULT_MANA = 50.0F;
     private static final float DEFAULT_MANA_REGEN = 2.0F;
     private static final int MAX_MINING_SELECTION = 4;
+    private static final int MAX_TELEKINESIS_LEVEL = 2;
 
     private final Set<String> unlockedSkills = new HashSet<>();
+    private final Map<String, Integer> skillLevels = new HashMap<>();
     private final EnumMap<ExperienceCategory, CategoryExperience> progress =
             new EnumMap<>(ExperienceCategory.class);
     private final EnumMap<MagicStance, List<String>> radialWheels =
@@ -65,7 +68,15 @@ public final class SkillDataImpl implements SkillData {
 
     @Override
     public Set<String> getUnlockedSkills() {
-        return Collections.unmodifiableSet(new HashSet<>(unlockedSkills));
+        Set<String> result = new HashSet<>();
+        for (String id : unlockedSkills) {
+            String canonical = SkillNode.canonicalId(id);
+            if (canonical != null) {
+                result.add(canonical);
+            }
+        }
+        result.add(SkillTree.ROOT_ID);
+        return Collections.unmodifiableSet(result);
     }
 
     @Override
@@ -76,16 +87,111 @@ public final class SkillDataImpl implements SkillData {
     @Override
     public boolean isUnlocked(String id) {
         String canonical = SkillNode.canonicalId(id);
-        return SkillTree.ROOT_ID.equals(canonical) || (canonical != null && unlockedSkills.contains(canonical));
+        if (SkillTree.ROOT_ID.equals(canonical)) {
+            return true;
+        }
+        if (canonical == null) {
+            return false;
+        }
+        return getCanonicalLevel(canonical) >= SkillNode.requiredLevel(id);
+    }
+
+    @Override
+    public int getSkillLevel(String id) {
+        String canonical = SkillNode.canonicalId(id);
+        return canonical == null ? 0 : getCanonicalLevel(canonical);
+    }
+
+    private int getCanonicalLevel(String canonical) {
+        if (canonical == null) {
+            return 0;
+        }
+        SkillNode node = SkillNode.byId(canonical);
+        if (node == null) {
+            return 0;
+        }
+        if (node.isAutoUnlocked()) {
+            return node.getMaxLevel();
+        }
+        boolean present = false;
+        int inferred = 0;
+        for (String id : unlockedSkills) {
+            if (canonical.equals(SkillNode.canonicalId(id))) {
+                present = true;
+                inferred = Math.max(inferred, SkillNode.requiredLevel(id));
+            }
+        }
+        if (!present) {
+            return 0;
+        }
+        if (!node.isMultiLevel()) {
+            return 1;
+        }
+        int stored = skillLevels.getOrDefault(canonical, inferred);
+        return Math.max(1, Math.min(node.getMaxLevel(), Math.max(inferred, stored)));
+    }
+
+    @Override
+    public Map<String, Integer> getSkillLevels() {
+        Map<String, Integer> result = new HashMap<>();
+        for (SkillNode node : SkillNode.all()) {
+            if (node.isMultiLevel()) {
+                int level = getCanonicalLevel(node.getId());
+                if (level > 0) {
+                    result.put(node.getId(), level);
+                }
+            }
+        }
+        return Collections.unmodifiableMap(result);
     }
 
     @Override
     public void unlock(String id) {
-        SkillNode node = SkillNode.byId(id);
+        SkillNode node = SkillNode.canonicalNode(id);
         if (node == null) {
             return;
         }
-        addMigratedWithParents(node.getId());
+        if (node == SkillNode.MINING_MEGALITH
+                && getCanonicalLevel(SkillNode.TELEKINESIS.getId()) < 2) {
+            return;
+        }
+        if (node.isMultiLevel() && !SkillNode.isLegacyLevelId(id)) {
+            // Repeated unlocks of one widget buy the next sequential level.
+            int next = Math.min(node.getMaxLevel(), getCanonicalLevel(node.getId()) + 1);
+            setSkillLevel(node.getId(), next);
+        } else {
+            addMigratedWithParents(id, SkillNode.requiredLevel(id));
+        }
+        recomputeTelekinesisTier();
+    }
+
+    @Override
+    public void setSkillLevel(String id, int level) {
+        SkillNode node = SkillNode.canonicalNode(id);
+        if (node == null) {
+            return;
+        }
+        String canonical = node.getId();
+        int requested = Math.max(0, Math.min(node.getMaxLevel(), level));
+        if (node == SkillNode.MINING_MEGALITH && requested > 0
+                && getCanonicalLevel(SkillNode.TELEKINESIS.getId()) < 2) {
+            return;
+        }
+        if (node.isMultiLevel()) {
+            if (requested == 0) {
+                setMultiLevelInternal(node, 0);
+            } else {
+                SkillNode parent = node.getParent();
+                if (parent != null) {
+                    addMigratedWithParents(parent.getId(), 1);
+                }
+                setMultiLevelInternal(node, requested);
+            }
+        } else if (requested > 0) {
+            addMigratedWithParents(canonical, 1);
+        } else {
+            removeCanonicalUnlocks(canonical);
+        }
         recomputeTelekinesisTier();
     }
 
@@ -93,7 +199,11 @@ public final class SkillDataImpl implements SkillData {
     public void unlockAll() {
         for (SkillNode node : SkillNode.all()) {
             unlockedSkills.add(node.getId());
+            if (node.isMultiLevel()) {
+                skillLevels.put(node.getId(), node.getMaxLevel());
+            }
         }
+        unlockedSkills.add(SkillTree.ROOT_ID);
         recomputeTelekinesisTier();
     }
 
@@ -101,13 +211,11 @@ public final class SkillDataImpl implements SkillData {
     public int resetSkills() {
         long refund = 0;
         for (SkillNode node : SkillNode.all()) {
-            if (node != SkillNode.ROOT && SkillTree.isUnlocked(node, unlockedSkills)) {
-                refund += node.getCost();
-            }
+            refund += node.getTotalCost(getCanonicalLevel(node.getId()));
         }
-
         unlockedSkills.clear();
         unlockedSkills.add(SkillTree.ROOT_ID);
+        skillLevels.clear();
         int before = skillPoints;
         skillPoints = (int) Math.min(Integer.MAX_VALUE, (long) skillPoints + refund);
         recomputeTelekinesisTier();
@@ -218,27 +326,26 @@ public final class SkillDataImpl implements SkillData {
         this.miningAbilitySelection = Math.max(0, Math.min(MAX_MINING_SELECTION, selection));
     }
 
+    /**
+     * Legacy compatibility view: zero locked, one Telekinesis I, two
+     * Telekinesis II, and three when the separate Megalith node is also owned.
+     * Gameplay code uses {@link #getSkillLevel(String)} for actual levels.
+     */
     @Override
     public int getTelekinesisTier() {
-        return telekinesisTier;
+        return deriveTelekinesisTier();
     }
 
-    /**
-     * Legacy migration entry point. New unlocks use {@link #unlock(String)}
-     * and never call this method: explicit nodes are the source of truth.
-     * Unlocked nodes are not revoked when an older caller supplies a lower tier.
-     */
+    /** Legacy migration entry point; explicit node levels are never downgraded. */
     @Override
     public void setTelekinesisTier(int tier) {
         int requested = Math.max(0, Math.min(3, tier));
-        if (requested >= 1) {
-            addMigratedWithParents(SkillNode.MINING_QUARRY.getId());
-        }
-        if (requested >= 2) {
-            addMigratedWithParents(SkillNode.MINING_ARSENAL.getId());
+        int level = Math.min(MAX_TELEKINESIS_LEVEL, requested);
+        if (level > getCanonicalLevel(SkillNode.TELEKINESIS.getId())) {
+            setSkillLevel(SkillNode.TELEKINESIS.getId(), level);
         }
         if (requested >= 3) {
-            addMigratedWithParents(SkillNode.MINING_MEGALITH.getId());
+            addMigratedWithParents(SkillNode.MINING_MEGALITH.getId(), 1);
         }
         recomputeTelekinesisTier();
     }
@@ -278,7 +385,6 @@ public final class SkillDataImpl implements SkillData {
             abilityKeybinds.remove(ability.getId());
             return;
         }
-        // A physical key has one unambiguous owner.
         abilityKeybinds.entrySet().removeIf(entry -> entry.getValue() == keyCode);
         abilityKeybinds.put(ability.getId(), keyCode);
     }
@@ -315,9 +421,20 @@ public final class SkillDataImpl implements SkillData {
 
     @Override
     public void copyFrom(SkillData other) {
+        if (other == null) {
+            return;
+        }
         unlockedSkills.clear();
+        skillLevels.clear();
+        Map<String, Integer> otherLevels = other.getSkillLevels();
         for (String id : other.getUnlockedSkills()) {
-            addMigratedWithParents(id);
+            SkillNode node = SkillNode.canonicalNode(id);
+            if (node == null) {
+                continue;
+            }
+            int level = otherLevels.getOrDefault(node.getId(),
+                    Math.max(other.getSkillLevel(id), SkillNode.requiredLevel(id)));
+            addMigratedWithParents(node.getId(), Math.max(1, level));
         }
         unlockedSkills.add(SkillTree.ROOT_ID);
         skillPoints = Math.max(0, other.getSkillPoints());
@@ -339,13 +456,11 @@ public final class SkillDataImpl implements SkillData {
     }
 
     private int deriveTelekinesisTier() {
-        if (!unlockedSkills.contains(SkillNode.MINING_QUARRY.getId())) {
-            return 0;
+        int level = getCanonicalLevel(SkillNode.TELEKINESIS.getId());
+        if (level >= MAX_TELEKINESIS_LEVEL && isUnlocked(SkillNode.MINING_MEGALITH.getId())) {
+            return 3;
         }
-        if (!unlockedSkills.contains(SkillNode.MINING_ARSENAL.getId())) {
-            return 1;
-        }
-        return unlockedSkills.contains(SkillNode.MINING_MEGALITH.getId()) ? 3 : 2;
+        return level;
     }
 
     private void recomputeTelekinesisTier() {
@@ -353,32 +468,61 @@ public final class SkillDataImpl implements SkillData {
     }
 
     private void addMigratedWithParents(String id) {
-        String canonical = SkillNode.canonicalId(id);
-        if (canonical == null) {
+        addMigratedWithParents(id, SkillNode.requiredLevel(id));
+    }
+
+    /** Adds a canonical node and its parents without granting unrelated new tiers. */
+    private void addMigratedWithParents(String id, int minimumLevel) {
+        SkillNode node = SkillNode.canonicalNode(id);
+        if (node == null) {
             return;
         }
-        SkillNode node = SkillNode.byId(canonical);
-        // Flight existed before Double Jump II. Keep old saves' flight unlock
-        // without silently granting and refunding the newly inserted node.
-        boolean legacyFlight = SkillNode.CHAR_FLIGHT.getId().equals(canonical)
-                && !unlockedSkills.contains(SkillNode.CHAR_DOUBLE_JUMP_2.getId());
-        while (node != null) {
-            if (legacyFlight && node == SkillNode.CHAR_DOUBLE_JUMP_2) {
-                node = node.getParent();
-                continue;
-            }
+        int required = Math.max(minimumLevel, SkillNode.requiredLevel(id));
+        if (node.isMultiLevel()) {
+            int target = Math.max(getCanonicalLevel(node.getId()), required);
+            setMultiLevelInternal(node, target);
+        } else {
             unlockedSkills.add(node.getId());
-            node = node.getParent();
+        }
+
+        SkillNode parent = node.getParent();
+        // Flight predates Double Jump II. Keep old Flight-only saves without
+        // silently granting the newly inserted prerequisite node.
+        if (node == SkillNode.CHAR_FLIGHT && parent == SkillNode.CHAR_DOUBLE_JUMP_2
+                && !unlockedSkills.contains(SkillNode.CHAR_DOUBLE_JUMP_2.getId())) {
+            parent = parent.getParent();
+        }
+        if (parent != null) {
+            int parentMinimum = node.getRequiredParentLevel();
+            addMigratedWithParents(parent.getId(), parentMinimum);
         }
         unlockedSkills.add(SkillTree.ROOT_ID);
+    }
+
+    private void setMultiLevelInternal(SkillNode node, int level) {
+        int clamped = Math.max(0, Math.min(node.getMaxLevel(), level));
+        removeCanonicalUnlocks(node.getId());
+        if (clamped > 0) {
+            unlockedSkills.add(node.getId());
+            skillLevels.put(node.getId(), clamped);
+        }
+    }
+
+    private void removeCanonicalUnlocks(String canonical) {
+        unlockedSkills.removeIf(id -> canonical.equals(SkillNode.canonicalId(id)));
+        skillLevels.remove(canonical);
     }
 
     @Override
     public CompoundTag serializeNBT() {
         CompoundTag tag = new CompoundTag();
         ListTag unlocked = new ListTag();
-        unlockedSkills.stream().sorted().forEach(id -> unlocked.add(StringTag.valueOf(id)));
+        getUnlockedSkills().stream().sorted().forEach(id -> unlocked.add(StringTag.valueOf(id)));
         tag.put(UNLOCKED_KEY, unlocked);
+        CompoundTag levelsTag = new CompoundTag();
+        getSkillLevels().entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> levelsTag.putInt(entry.getKey(), entry.getValue()));
+        tag.put(SKILL_LEVELS_KEY, levelsTag);
         tag.putInt(POINTS_KEY, skillPoints);
 
         CompoundTag experienceTag = new CompoundTag();
@@ -423,16 +567,40 @@ public final class SkillDataImpl implements SkillData {
     @Override
     public void deserializeNBT(CompoundTag tag) {
         unlockedSkills.clear();
+        skillLevels.clear();
         unlockedSkills.add(SkillTree.ROOT_ID);
-        boolean legacyTelekinesis = false;
+        Map<String, Integer> savedLevels = readSkillLevels(tag);
+        boolean explicitTelekinesis = savedLevels.containsKey(SkillNode.TELEKINESIS.getId());
+        boolean unifiedTelekinesis = false;
         ListTag unlocked = tag.getList(UNLOCKED_KEY, Tag.TAG_STRING);
         for (int i = 0; i < unlocked.size(); i++) {
             String id = unlocked.getString(i);
-            legacyTelekinesis |= LEGACY_QUARRY_NODE.equals(id) || LEGACY_ARSENAL_NODE.equals(id);
-            addMigratedWithParents(id);
+            explicitTelekinesis |= isExplicitTelekinesisId(id);
+            unifiedTelekinesis |= LEGACY_QUARRY_NODE.equals(id) || LEGACY_ARSENAL_NODE.equals(id);
+            addMigratedWithParents(id, SkillNode.requiredLevel(id));
+        }
+        // The new level compound is authoritative when present; old explicit
+        // IDs above have already supplied compatible fallback levels.
+        for (Map.Entry<String, Integer> entry : savedLevels.entrySet()) {
+            if (entry.getValue() > 0) {
+                addMigratedWithParents(entry.getKey(), entry.getValue());
+            }
         }
         unlockedSkills.add(SkillTree.ROOT_ID);
         skillPoints = Math.max(0, tag.getInt(POINTS_KEY));
+        int savedTier = tag.contains(TELEKINESIS_TIER_KEY) ? tag.getInt(TELEKINESIS_TIER_KEY) : 0;
+        // Explicit old node IDs describe the purchased levels themselves. A
+        // derived tier must not silently grant a later node. Only the former
+        // unified-node save shape may use its saved tier for migration.
+        if (savedTier > 0 && unifiedTelekinesis && !explicitTelekinesis) {
+            int migratedLevel = Math.min(MAX_TELEKINESIS_LEVEL, savedTier);
+            if (migratedLevel > getCanonicalLevel(SkillNode.TELEKINESIS.getId())) {
+                setSkillLevel(SkillNode.TELEKINESIS.getId(), migratedLevel);
+            }
+            if (savedTier >= 3) {
+                addMigratedWithParents(SkillNode.MINING_MEGALITH.getId(), 1);
+            }
+        }
 
         progress.clear();
         CompoundTag experienceTag = tag.getCompound(EXPERIENCE_KEY);
@@ -451,15 +619,8 @@ public final class SkillDataImpl implements SkillData {
         setCritCycle(tag.getInt(CRIT_CYCLE_KEY));
         setMiningAbilitySelection(tag.getInt(MINING_ABILITY_SELECTION_KEY));
 
-        int savedTier = tag.contains(TELEKINESIS_TIER_KEY) ? tag.getInt(TELEKINESIS_TIER_KEY) : 0;
-        int derivedTier = deriveTelekinesisTier();
-        if (legacyTelekinesis && savedTier > derivedTier) {
-            // Migrate only the former unified-node shape. An arbitrary tier
-            // value in an explicit-node save must not grant new skills.
-            setTelekinesisTier(savedTier);
-        } else {
-            telekinesisTier = derivedTier;
-        }
+        telekinesisTier = deriveTelekinesisTier();
+
         List<String> miningWheel = new ArrayList<>(
                 readWheel(tag, wheelKey(MagicStance.MINING), MagicStance.MINING));
         List<String> combatWheel = new ArrayList<>(
@@ -476,6 +637,28 @@ public final class SkillDataImpl implements SkillData {
             }
         }
         setAbilityKeybinds(keybinds);
+    }
+
+    private static boolean isExplicitTelekinesisId(String id) {
+        return "mining_quarry".equals(id) || "mining_arsenal".equals(id)
+                || SkillNode.TELEKINESIS.getId().equals(id);
+    }
+
+    private static Map<String, Integer> readSkillLevels(CompoundTag tag) {
+        Map<String, Integer> result = new HashMap<>();
+        CompoundTag levels = tag.getCompound(SKILL_LEVELS_KEY);
+        for (String id : levels.getAllKeys()) {
+            String canonical = SkillNode.canonicalId(id);
+            SkillNode node = canonical == null ? null : SkillNode.byId(canonical);
+            if (node != null && node.isMultiLevel()) {
+                int saved = Math.max(0, Math.min(node.getMaxLevel(), levels.getInt(id)));
+                if (saved > 0) {
+                    int required = SkillNode.requiredLevel(id);
+                    result.merge(canonical, Math.max(saved, required), Math::max);
+                }
+            }
+        }
+        return result;
     }
 
     /** Moves the pre-1.0 Megalith wheel entry to the COMBAT wheel once. */

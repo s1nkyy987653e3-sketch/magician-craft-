@@ -11,7 +11,6 @@ import magiciancraft.network.SyncManaShieldS2CPacket;
 import magiciancraft.skills.MagicStance;
 import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
-import magiciancraft.skills.SkillTiers;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -55,7 +54,7 @@ public final class ManaShieldManager {
     }
 
     public static int getTier(SkillData data) {
-        return data == null ? 0 : SkillTiers.highestTier(data, "mana_shield", MAX_TIER);
+        return data == null ? 0 : data.getSkillLevel("mana_shield");
     }
 
     public static int getHitCharges(int tier) {
@@ -278,6 +277,10 @@ public final class ManaShieldManager {
             deactivate(player, false);
             return;
         }
+        // A blocked attack and its hurt hook share one game tick. Expire the
+        // marker on the next tick so a later legitimate hit is never suppressed.
+        long tick = player.level().getGameTime();
+        BLOCKED_HITS.entrySet().removeIf(entry -> entry.getValue().tick != tick);
         repelMobs(player);
     }
 

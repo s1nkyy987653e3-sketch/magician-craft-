@@ -66,12 +66,12 @@ public final class MiningSkills {
     private MiningSkills() {
     }
 
-    /** Active abilities, each tied to its own explicit progression node. */
+    /** Active abilities; Telekinesis I and II share one consolidated node. */
     public enum Ability {
         TITAN_SLAM("mining_titan_slam", 10.0F, 0),
-        TELEKINETIC_QUARRY("mining_quarry", 15.0F, 1),
+        TELEKINETIC_QUARRY("mining_telekinesis", 15.0F, 1),
         RAPID_FISTS("mining_rapid_fists", 20.0F, 0),
-        TELEKINETIC_ARSENAL("mining_arsenal", 35.0F, 2),
+        TELEKINETIC_ARSENAL("mining_telekinesis", 35.0F, 2),
         MEGALITH("mining_megalith", 40.0F, 2);
 
         private final String nodeId;
@@ -97,16 +97,43 @@ public final class MiningSkills {
         }
 
         public boolean isUnlocked(SkillData data) {
-            // The explicit node is authoritative. TelekinesisTier is retained
-            // only for legacy callers and save migration, not a second gate.
-            return data != null && data.isUnlocked(nodeId);
+            if (data == null) {
+                return false;
+            }
+            if (this == MEGALITH) {
+                return magiciancraft.skills.SkillTree.isUnlocked(
+                        magiciancraft.skills.SkillNode.MINING_MEGALITH,
+                        data.getUnlockedSkills(), data.getSkillLevels())
+                        && magiciancraft.skills.SkillTree.getLevel(
+                        magiciancraft.skills.SkillNode.TELEKINESIS,
+                        data.getUnlockedSkills(), data.getSkillLevels()) >= 2;
+            }
+            if ("mining_telekinesis".equals(nodeId)) {
+                return magiciancraft.skills.SkillTree.getLevel(
+                        magiciancraft.skills.SkillNode.TELEKINESIS,
+                        data.getUnlockedSkills(), data.getSkillLevels()) >= requiredTelekinesisTier;
+            }
+            return data.isUnlocked(nodeId);
         }
 
         public static Ability bySelection(int selection) {
             return selection >= 0 && selection < values().length ? values()[selection] : null;
         }
 
+        /**
+         * Resolves an unambiguous node id. The consolidated Telekinesis id is
+         * deliberately not guessed here because it names both Quarry and Arsenal.
+         */
         public static Ability byNodeId(String id) {
+            if ("mining_quarry".equals(id) || "mining_abilities_2".equals(id)) {
+                return TELEKINETIC_QUARRY;
+            }
+            if ("mining_arsenal".equals(id) || "mining_abilities_4".equals(id)) {
+                return TELEKINETIC_ARSENAL;
+            }
+            if ("mining_telekinesis".equals(id)) {
+                return null;
+            }
             String canonical = magiciancraft.skills.SkillNode.canonicalId(id);
             for (Ability ability : values()) {
                 if (ability.nodeId.equals(canonical) || ability.nodeId.equals(id)) {
@@ -114,6 +141,23 @@ public final class MiningSkills {
                 }
             }
             return null;
+        }
+
+        /** Resolves the shared Telekinesis node using its purchased level. */
+        public static Ability byNodeId(String id, SkillData data) {
+            return data == null ? byNodeId(id)
+                    : byNodeId(id, data.getSkillLevel("mining_telekinesis"));
+        }
+
+        /** Level-aware variant for client snapshots and legacy callers. */
+        public static Ability byNodeId(String id, int telekinesisLevel) {
+            if ("mining_telekinesis".equals(id)) {
+                if (telekinesisLevel >= 2) {
+                    return TELEKINETIC_ARSENAL;
+                }
+                return telekinesisLevel >= 1 ? TELEKINETIC_QUARRY : null;
+            }
+            return byNodeId(id);
         }
     }
 

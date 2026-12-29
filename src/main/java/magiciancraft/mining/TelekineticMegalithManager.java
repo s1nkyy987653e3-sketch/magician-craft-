@@ -512,6 +512,8 @@ public final class TelekineticMegalithManager {
                         3, 0.25D, 0.18D, 0.25D, 0.025D);
             }
         }
+        level.sendParticles(ParticleTypes.LARGE_SMOKE, x, y, z,
+                32, 1.4D, 0.7D, 1.4D, 0.06D);
         level.sendParticles(ParticleTypes.CLOUD, x, y + 0.2D, z,
                 18, 1.1D, 0.5D, 1.1D, 0.035D);
         level.playSound(null, center, SoundEvents.GENERIC_EXPLODE,
@@ -579,14 +581,12 @@ public final class TelekineticMegalithManager {
                     mob.getZ() + Math.sin(orbit) * radius,
                     1, 0.035D, 0.035D, 0.035D, 0.012D);
         }
-        // Falling dust fills the silhouette while cosy smoke gives the stun a
-        // visible, non-damaging cloud around both the body and the head.
+        // Falling dust fills the silhouette without adding the former stun-only
+        // cosy-smoke cloud around both the body and the head.
         level.sendParticles(new BlockParticleOption(ParticleTypes.FALLING_DUST, stone),
                 mob.getX(), bodyY, mob.getZ(), 10, radius, mob.getBbHeight() * 0.35D, radius, 0.018D);
         level.sendParticles(new BlockParticleOption(ParticleTypes.FALLING_DUST, dirt),
                 mob.getX(), headY, mob.getZ(), 6, radius * 0.65D, 0.16D, radius * 0.65D, 0.014D);
-        level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE,
-                mob.getX(), bodyY + 0.12D, mob.getZ(), 5, radius * 0.7D, 0.24D, radius * 0.7D, 0.012D);
         level.sendParticles(ParticleTypes.CRIT, mob.getX(), bodyY, mob.getZ(),
                 4, 0.30D, 0.38D, 0.30D, 0.012D);
     }
