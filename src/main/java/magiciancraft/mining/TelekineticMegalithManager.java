@@ -583,9 +583,9 @@ public final class TelekineticMegalithManager {
         }
         // Falling dust fills the silhouette while cosy smoke gives the stun a
         // visible, non-damaging cloud around both the body and the head.
-        level.sendParticles(ParticleTypes.FALLING_DUST,
+        level.sendParticles(new BlockParticleOption(ParticleTypes.FALLING_DUST, stone),
                 mob.getX(), bodyY, mob.getZ(), 10, radius, mob.getBbHeight() * 0.35D, radius, 0.018D);
-        level.sendParticles(ParticleTypes.FALLING_DUST,
+        level.sendParticles(new BlockParticleOption(ParticleTypes.FALLING_DUST, dirt),
                 mob.getX(), headY, mob.getZ(), 6, radius * 0.65D, 0.16D, radius * 0.65D, 0.014D);
         level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE,
                 mob.getX(), bodyY + 0.12D, mob.getZ(), 5, radius * 0.7D, 0.24D, radius * 0.7D, 0.012D);

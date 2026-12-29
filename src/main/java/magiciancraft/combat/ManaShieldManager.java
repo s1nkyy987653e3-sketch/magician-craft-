@@ -1,6 +1,6 @@
 package magiciancraft.combat;
 
-import com.mojang.math.Vector3f;
+import org.joml.Vector3f;
 import magiciancraft.MagicianCraft;
 import magiciancraft.PureMagicianEvents;
 import magiciancraft.experience.ExperienceCategory;
