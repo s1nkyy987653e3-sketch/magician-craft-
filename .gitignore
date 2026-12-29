@@ -1,0 +1,12 @@
+# Сборка / запуск Forge
+build/
+run/
+.gradle/
+src/generated/resources/
+mcmodsrepo/
+*.class
+.idea/
+*.iml
+logs/
+*.log
+run-data/

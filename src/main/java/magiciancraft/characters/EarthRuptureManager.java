@@ -1,0 +1,197 @@
+package magiciancraft.characters;
+
+import magiciancraft.MagicianCraft;
+import magiciancraft.PureMagicianEvents;
+import magiciancraft.experience.ExperienceCategory;
+import magiciancraft.experience.ExperienceManager;
+import magiciancraft.mana.ManaManager;
+import magiciancraft.network.SkillNetwork;
+import magiciancraft.skills.AbilityMath;
+import magiciancraft.skills.MagicStance;
+import magiciancraft.skills.SkillData;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.EvokerFangs;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.heightmap.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Server-authoritative Earth Rupture stomp and sequential Evoker Fangs. */
+@Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
+public final class EarthRuptureManager {
+    public static final float MANA_COST = 25.0F;
+    /** Damage applied once by the marked fang's vanilla server tick. */
+    public static final float FANG_DAMAGE = 8.0F;
+    public static final int FANG_COUNT = 6;
+    public static final int COOLDOWN_TICKS = 100;
+    private static final int FANG_DELAY_TICKS = 3;
+
+    private static final Map<UUID, Long> CAST_TIMES = new ConcurrentHashMap<>();
+
+    private EarthRuptureManager() {
+    }
+
+    public static boolean activate(ServerPlayer player, SkillData data) {
+        if (!validPlayer(player) || data == null || data.getMagicStance() != MagicStance.COMBAT
+                || !data.isManaActive() || !data.isUnlocked("char_earth_rupture")
+                || isOnCooldown(player) || PureMagicianEvents.isBannedTool(player.getMainHandItem())
+                || !(player.level() instanceof ServerLevel level)) {
+            return false;
+        }
+        if (data.getCurrentMana() < MANA_COST) {
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.mining_mana_required"), true);
+            return false;
+        }
+        float before = data.getCurrentMana();
+        boolean wasActive = data.isManaActive();
+        if (!ManaManager.tryConsume(player, data, MANA_COST, false)) {
+            return false;
+        }
+
+        Vec3 forward = horizontalLook(player);
+        Vec3 movement = player.getDeltaMovement();
+        player.setDeltaMovement(movement.x + forward.x * 0.18D, 0.38D,
+                movement.z + forward.z * 0.18D);
+        player.hurtMarked = true;
+        int spawned = 0;
+        for (int step = 1; step <= FANG_COUNT; step++) {
+            BlockPos pos = fangPosition(level, player, forward, step);
+            if (spawnFang(level, player, pos, (step - 1) * FANG_DELAY_TICKS)) {
+                spawned++;
+            }
+            emitDebris(level, pos);
+        }
+        emitStomp(level, player);
+        if (spawned == 0) {
+            data.setCurrentMana(before);
+            data.setManaActive(wasActive);
+            ManaManager.refreshModifiers(player, data);
+            SkillNetwork.syncMana(player, data, true);
+            return false;
+        }
+        CAST_TIMES.put(player.getUUID(), level.getGameTime());
+        ExperienceManager.addXp(player, ExperienceCategory.MANA, MANA_COST);
+        SkillNetwork.syncMana(player, data, true);
+        player.displayClientMessage(Component.translatable(
+                "message.magiciancraft.earth_rupture_cast"), true);
+        return true;
+    }
+
+    private static Vec3 horizontalLook(ServerPlayer player) {
+        Vec3 look = player.getLookAngle();
+        Vec3 forward = new Vec3(look.x, 0.0D, look.z);
+        if (forward.lengthSqr() < 1.0E-6D) {
+            double yaw = Math.toRadians(player.getYRot());
+            forward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
+        }
+        return forward.normalize();
+    }
+
+    private static BlockPos fangPosition(ServerLevel level, ServerPlayer player,
+                                         Vec3 forward, int step) {
+        Vec3 point = player.position().add(forward.scale(step));
+        BlockPos column = BlockPos.containing(point);
+        BlockPos surface = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING,
+                new BlockPos(column.getX(), player.getBlockY() + 4, column.getZ()));
+        if (surface.getY() < player.getBlockY() - 4 || surface.getY() > player.getBlockY() + 4) {
+            surface = new BlockPos(column.getX(), player.getBlockY(), column.getZ());
+        }
+        return surface.above();
+    }
+
+    private static boolean spawnFang(ServerLevel level, ServerPlayer player,
+                                     BlockPos pos, int delay) {
+        // The vanilla server tick owns the warmup and the single 8-damage hit.
+        // Supplying the delay here makes the six eruptions sequential without
+        // adding a second, duplicate damage pass in this manager.
+        EvokerFangs fangs = new RuptureFangs(level, pos.getX() + 0.5D, pos.getY(),
+                pos.getZ() + 0.5D, player.getYRot(), delay, player);
+        return level.addFreshEntity(fangs);
+    }
+
+    /** Keeps vanilla's single hit while enforcing this ability's damage value. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    public static void adjustFangDamage(LivingHurtEvent event) {
+        if (event.isCanceled()) {
+            return;
+        }
+        if (event.getSource().getDirectEntity() instanceof RuptureFangs
+                || event.getSource().getEntity() instanceof RuptureFangs) {
+            event.setAmount(FANG_DAMAGE);
+        }
+    }
+
+    private static void emitStomp(ServerLevel level, ServerPlayer player) {
+        BlockPos pos = player.blockPosition();
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK,
+                Blocks.STONE.defaultBlockState()), pos.getX() + 0.5D, pos.getY() + 0.1D,
+                pos.getZ() + 0.5D, 24, 0.8D, 0.25D, 0.8D, 0.08D);
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK,
+                Blocks.DIRT.defaultBlockState()), pos.getX() + 0.5D, pos.getY() + 0.1D,
+                pos.getZ() + 0.5D, 18, 0.7D, 0.2D, 0.7D, 0.06D);
+        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE,
+                SoundSource.PLAYERS, 1.1F, 0.65F);
+    }
+
+    private static void emitDebris(ServerLevel level, BlockPos pos) {
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK,
+                Blocks.STONE.defaultBlockState()), pos.getX() + 0.5D, pos.getY() + 0.2D,
+                pos.getZ() + 0.5D, 10, 0.35D, 0.35D, 0.35D, 0.05D);
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK,
+                Blocks.DIRT.defaultBlockState()), pos.getX() + 0.5D, pos.getY() + 0.2D,
+                pos.getZ() + 0.5D, 6, 0.3D, 0.25D, 0.3D, 0.04D);
+        level.playSound(null, pos, SoundEvents.STONE_BREAK,
+                SoundSource.BLOCKS, 0.8F, 0.75F);
+    }
+
+    public static boolean isOnCooldown(ServerPlayer player) {
+        return getCooldownRemainingTicks(player) > 0;
+    }
+
+    public static int getCooldownRemainingTicks(ServerPlayer player) {
+        if (player == null) {
+            return 0;
+        }
+        Long activated = CAST_TIMES.get(player.getUUID());
+        return activated == null ? 0 : AbilityMath.remainingCooldown(
+                activated, player.level().getGameTime(), COOLDOWN_TICKS);
+    }
+
+    public static int getCooldownRemainingSeconds(ServerPlayer player) {
+        return (getCooldownRemainingTicks(player) + 19) / 20;
+    }
+
+    private static boolean validPlayer(ServerPlayer player) {
+        return player != null && player.level() instanceof ServerLevel
+                && player.isAlive() && !player.isRemoved() && !player.isSpectator();
+    }
+
+    @SubscribeEvent
+    public static void serverStopping(ServerStoppingEvent event) {
+        CAST_TIMES.clear();
+    }
+
+    /** Marker keeps the damage adjustment scoped to Earth Rupture fangs. */
+    private static final class RuptureFangs extends EvokerFangs {
+        private RuptureFangs(ServerLevel level, double x, double y, double z,
+                             float yaw, int warmup, ServerPlayer owner) {
+            super(level, x, y, z, yaw, warmup, owner);
+        }
+    }
+}
