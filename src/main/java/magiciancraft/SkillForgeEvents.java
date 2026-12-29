@@ -32,6 +32,7 @@ import net.minecraftforge.fml.common.Mod;
 public final class SkillForgeEvents {
     private static final ResourceLocation SKILLS_CAPABILITY_ID =
             new ResourceLocation(MagicianCraft.MODID, "skills");
+    private static final int QA_PERMISSION_LEVEL = 2;
 
     private SkillForgeEvents() {
     }
@@ -130,7 +131,7 @@ public final class SkillForgeEvents {
     }
 
     private static boolean canUseQaCommands(CommandSourceStack source) {
-        return source.hasPermission(Commands.LEVEL_2)
+        return source.hasPermission(QA_PERMISSION_LEVEL)
                 || (source.getEntity() instanceof ServerPlayer player
                         && player.getAbilities().instabuild);
     }
