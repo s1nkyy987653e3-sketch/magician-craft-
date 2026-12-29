@@ -1,0 +1,199 @@
+package magiciancraft.client;
+
+import magiciancraft.MagicianCraft;
+import magiciancraft.client.gui.RadialMenuEditorScreen;
+import magiciancraft.client.gui.RadialWheelScreen;
+import magiciancraft.client.gui.SkillTreeScreen;
+import magiciancraft.network.CastAbilityKeyC2SPacket;
+import magiciancraft.network.DoubleJumpC2SPacket;
+import magiciancraft.network.FireArsenalC2SPacket;
+import magiciancraft.network.SkillNetwork;
+import magiciancraft.network.ToggleManaModeC2SPacket;
+import magiciancraft.network.ToggleMagicStanceC2SPacket;
+import magiciancraft.skills.RadialAbility;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.client.gui.widget.ExtendedButton;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/** Client-only screen injection and snapshot cleanup. */
+@Mod.EventBusSubscriber(modid = MagicianCraft.MODID, value = Dist.CLIENT)
+public final class ClientEventHandlers {
+    private static boolean radialKeyDown;
+    private static boolean jumpKeyDown;
+    private static final Map<Integer, Boolean> ABILITY_KEYS_DOWN = new HashMap<>();
+    private static RadialWheelScreen activeWheel;
+
+    private ClientEventHandlers() {
+    }
+
+    @SubscribeEvent
+    public static void inventoryInit(ScreenEvent.Init.Post event) {
+        if (!(event.getScreen() instanceof InventoryScreen inventory)) {
+            return;
+        }
+        // Vanilla inventory is 176 x 166. Put a vanilla-style button in its free top-right corner.
+        int inventoryX = (event.getScreen().width - 176) / 2;
+        int inventoryY = (event.getScreen().height - 166) / 2;
+        ExtendedButton button = new ExtendedButton(
+                inventoryX + 176 - 24, inventoryY + 4, 20, 20,
+                Component.literal("S"),
+                pressed -> Minecraft.getInstance().setScreen(new SkillTreeScreen(inventory)));
+        event.addListener(button);
+    }
+
+    @SubscribeEvent
+    public static void leftClickEmpty(PlayerInteractEvent.LeftClickEmpty event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen == null && minecraft.player != null && minecraft.getConnection() != null) {
+            // This Forge event is client-only. Block and entity attacks use
+            // their server events; empty air needs this explicit intent.
+            SkillNetwork.channel().sendToServer(new FireArsenalC2SPacket());
+        }
+    }
+
+    @SubscribeEvent
+    public static void clientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        while (ClientKeyBindings.TOGGLE_MANA.consumeClick()) {
+            if (minecraft.screen == null && minecraft.player != null && minecraft.getConnection() != null) {
+                if (minecraft.player.isShiftKeyDown()) {
+                    SkillNetwork.channel().sendToServer(new ToggleMagicStanceC2SPacket());
+                } else {
+                    SkillNetwork.channel().sendToServer(new ToggleManaModeC2SPacket());
+                }
+            }
+        }
+        updateRadialInput(minecraft);
+        updateCharacterInput(minecraft);
+        updateMegalithOutline(minecraft);
+    }
+
+    private static void updateMegalithOutline(Minecraft minecraft) {
+        if (minecraft.level == null || !ClientMegalithData.isActive()
+                || ClientMegalithData.getPhase() != magiciancraft.network.MegalithTargetS2CPacket.Phase.HOLDING) {
+            return;
+        }
+        BlockPos center = ClientMegalithData.getLandingPos();
+        if (center == null) {
+            return;
+        }
+        double y = center.getY() + 1.05D;
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                if (Math.abs(x) != 1 && Math.abs(z) != 1) {
+                    continue;
+                }
+                minecraft.level.addParticle(ParticleTypes.END_ROD,
+                        center.getX() + x + 0.5D, y, center.getZ() + z + 0.5D,
+                        0.0D, 0.0D, 0.0D);
+            }
+        }
+    }
+
+    private static void updateCharacterInput(Minecraft minecraft) {
+        Map<String, Integer> keybinds = ClientSkillData.getAbilityKeybinds();
+        boolean spaceBoundToCombat = keybinds.entrySet().stream().anyMatch(entry ->
+                entry.getValue() == GLFW.GLFW_KEY_SPACE
+                        && RadialAbility.byId(entry.getKey()) != null
+                        && RadialAbility.byId(entry.getKey()).getStance()
+                        == magiciancraft.skills.MagicStance.COMBAT);
+        boolean jumpDown = InputConstants.isKeyDown(minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_SPACE);
+        if (jumpDown != jumpKeyDown) {
+            jumpKeyDown = jumpDown;
+            boolean doubleJumpAvailable = minecraft.player != null && !minecraft.player.onGround()
+                    && ClientSkillData.getMagicStance() == magiciancraft.skills.MagicStance.COMBAT
+                    && ClientSkillData.isAbilityUnlocked(RadialAbility.DOUBLE_JUMP);
+            // A Combat-stance binding owns Space and sends exactly one intent.
+            // A Mining-only binding does not disable the airborne Double Jump
+            // shortcut, and the first ground jump never sends a double-jump intent.
+            if (jumpDown && !spaceBoundToCombat && doubleJumpAvailable && canSendGameplayInput(minecraft)) {
+                SkillNetwork.channel().sendToServer(new DoubleJumpC2SPacket());
+            }
+        }
+        Set<Integer> boundKeys = new HashSet<>();
+        for (Map.Entry<String, Integer> entry : keybinds.entrySet()) {
+            int keyCode = entry.getValue();
+            if (keyCode <= 0 || RadialAbility.byId(entry.getKey()) == null) {
+                continue;
+            }
+            boundKeys.add(keyCode);
+            boolean down = InputConstants.isKeyDown(minecraft.getWindow().getWindow(), keyCode);
+            boolean wasDown = ABILITY_KEYS_DOWN.getOrDefault(keyCode, false);
+            ABILITY_KEYS_DOWN.put(keyCode, down);
+            if (down && !wasDown && canSendGameplayInput(minecraft)) {
+                SkillNetwork.channel().sendToServer(new CastAbilityKeyC2SPacket(keyCode));
+            }
+        }
+        // A removed or reassigned binding must not leave a stuck pressed-key
+        // entry which suppresses the next genuine key press.
+        ABILITY_KEYS_DOWN.keySet().removeIf(key -> !boundKeys.contains(key));
+    }
+
+    private static boolean canSendGameplayInput(Minecraft minecraft) {
+        return minecraft.screen == null && minecraft.player != null && minecraft.getConnection() != null;
+    }
+
+    private static void updateRadialInput(Minecraft minecraft) {
+        boolean down = ClientKeyBindings.MINING_ABILITY.isDown()
+                || InputConstants.isKeyDown(minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_V);
+        if (down == radialKeyDown) {
+            return;
+        }
+        radialKeyDown = down;
+        if (down) {
+            if (minecraft.screen != null || minecraft.player == null
+                    || minecraft.getConnection() == null) {
+                return;
+            }
+            if (minecraft.player.isShiftKeyDown() || Screen.hasShiftDown()) {
+                activeWheel = null;
+                minecraft.setScreen(new RadialMenuEditorScreen());
+            } else {
+                RadialWheelScreen wheel = new RadialWheelScreen(
+                        magiciancraft.client.ClientSkillData.getMagicStance());
+                activeWheel = wheel;
+                minecraft.setScreen(wheel);
+            }
+        } else if (activeWheel != null) {
+            RadialWheelScreen wheel = activeWheel;
+            activeWheel = null;
+            if (minecraft.screen == wheel) {
+                wheel.releaseAndClose();
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void loggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        radialKeyDown = false;
+        jumpKeyDown = false;
+        ABILITY_KEYS_DOWN.clear();
+        activeWheel = null;
+        ClientSkillData.clear();
+        ClientManaData.clear();
+        ClientArsenalData.clear();
+        ClientMegalithData.clear();
+        ClientCameraEffects.clear();
+    }
+}
