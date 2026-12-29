@@ -9,7 +9,6 @@ import magiciancraft.skills.RadialAbility;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import com.mojang.blaze3d.platform.InputConstants;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -147,7 +146,7 @@ public final class RadialMenuEditorScreen extends Screen {
         graphics.drawString(font, Component.literal(fittedHeader), fittedHeaderX, 8, 0xFFFFFFFF);
         graphics.drawString(font, "[ > ]", nextButton.x, nextButton.y + 3, 0xFFFFD54A);
         RadialWheelDrawer.draw(graphics, font, editingStance, centerX, centerY,
-                designMouseX, designMouseY, selectedSlot);
+                designMouseX, designMouseY, selectedSlot, true);
 
         Component selection = selectedAbility == null
                 ? Component.translatable("screen.magiciancraft.radial_editor.select")
@@ -268,7 +267,7 @@ public final class RadialMenuEditorScreen extends Screen {
         if (keyCode <= 0) {
             return "";
         }
-        return " [" + InputConstants.Type.KEYSYM.getOrCreate(keyCode).getDisplayName() + "]";
+        return " " + KeyLabel.format(keyCode);
     }
 
     private void switchStance(int direction) {

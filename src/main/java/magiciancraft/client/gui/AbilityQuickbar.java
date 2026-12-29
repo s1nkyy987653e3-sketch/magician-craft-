@@ -1,6 +1,5 @@
 package magiciancraft.client.gui;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import magiciancraft.client.ClientAbilityCooldownData;
 import magiciancraft.client.ClientSkillData;
 import magiciancraft.skills.RadialAbility;
@@ -14,11 +13,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Compact bottom-right quickbar for abilities assigned to physical keys. */
+/** Compact vertical bottom-right quickbar for physical-key abilities. */
 public final class AbilityQuickbar {
     private static final int SLOT = 24;
-    private static final int GAP = 2;
-    private static final int COLUMNS = 4;
+    private static final int RIGHT_MARGIN = 28;
+    private static final int BOTTOM_MARGIN = 28;
+    private static final int BOTTOM_PADDING = 10;
 
     private AbilityQuickbar() {
     }
@@ -43,28 +43,43 @@ public final class AbilityQuickbar {
             int byKey = Integer.compare(left.getValue(), right.getValue());
             return byKey != 0 ? byKey : left.getKey().compareTo(right.getKey());
         });
-        int rows = (bound.size() + COLUMNS - 1) / COLUMNS;
-        int columns = Math.min(COLUMNS, bound.size());
-        int totalWidth = columns * SLOT + (columns - 1) * GAP;
-        int startX = Math.max(2, screenWidth - totalWidth - 4);
-        int startY = Math.max(2, screenHeight - 54 - rows * SLOT - (rows - 1) * GAP);
 
-        for (int i = 0; i < bound.size(); i++) {
-            int column = i % COLUMNS;
-            int row = i / COLUMNS;
-            int x = startX + column * (SLOT + GAP);
-            int y = startY + row * (SLOT + GAP);
-            Map.Entry<String, Integer> entry = bound.get(i);
+        // A radial wheel has eight slots. Do not hide entries behind a smaller
+        // arbitrary limit; the vertical stack simply grows upward.
+        int count = Math.min(bound.size(), RadialAbility.WHEEL_SLOTS);
+        int x = slotX(screenWidth);
+        for (int index = 0; index < count; index++) {
+            int y = slotY(screenHeight, index);
+            Map.Entry<String, Integer> entry = bound.get(index);
             RadialAbility ability = RadialAbility.byId(entry.getKey());
             drawSlot(graphics, minecraft, ability, entry.getValue(), x, y);
         }
     }
 
+    static int slotX(int screenWidth) {
+        return screenWidth - RIGHT_MARGIN;
+    }
+
+    static int slotY(int screenHeight, int index) {
+        return screenHeight - BOTTOM_MARGIN - index * SLOT;
+    }
+
+    /** The requested anchors are centers; this inset leaves a 10 px bottom margin. */
+    static int slotLeft(int anchorX) {
+        return anchorX - SLOT / 2;
+    }
+
+    static int slotTop(int anchorY) {
+        return anchorY + BOTTOM_MARGIN - BOTTOM_PADDING - SLOT;
+    }
+
     private static void drawSlot(GuiGraphics graphics, Minecraft minecraft,
-                                 RadialAbility ability, int keyCode, int x, int y) {
+                                 RadialAbility ability, int keyCode, int anchorX, int anchorY) {
+        int x = slotLeft(anchorX);
+        int y = slotTop(anchorY);
         graphics.fill(x - 1, y - 1, x + SLOT + 1, y + SLOT + 1, 0xAA101820);
         graphics.fill(x, y, x + SLOT, y + SLOT, 0xFF26364A);
-        graphics.renderItem(icon(ability), x + 4, y + 3);
+        graphics.renderItem(icon(ability), x + 4, y + 6);
 
         int remaining = ClientAbilityCooldownData.getRemainingTicks(ability.getId());
         int duration = ClientAbilityCooldownData.getDurationTicks(ability.getId());
@@ -75,13 +90,22 @@ public final class AbilityQuickbar {
             graphics.fill(x, y + sweep - 1, x + SLOT, y + sweep, 0x66B9C7D8);
         }
 
-        String keyName = InputConstants.Type.KEYSYM.getOrCreate(keyCode).getDisplayName().getString();
-        String label = "[" + keyName + "]";
+        drawKeyBadge(graphics, minecraft, keyCode, x, y);
+    }
+
+    /** Draw last, with a raised pose and a dark pill so icons cannot wash out text. */
+    private static void drawKeyBadge(GuiGraphics graphics, Minecraft minecraft,
+                                     int keyCode, int x, int y) {
+        String label = KeyLabel.format(keyCode);
         int labelWidth = minecraft.font.width(label);
-        int labelX = Math.max(x + 1, x + SLOT - labelWidth - 2);
-        int labelY = y + SLOT - 10;
-        graphics.fill(labelX - 1, labelY - 1, x + SLOT - 1, y + SLOT - 1, 0xC0101820);
+        int labelX = x + SLOT - labelWidth - 2;
+        int labelY = y + 2;
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0D, 0.0D, 100.0D);
+        graphics.fill(labelX - 2, labelY - 1, labelX + labelWidth + 2,
+                labelY + minecraft.font.lineHeight + 2, 0xE0101820);
         graphics.drawString(minecraft.font, label, labelX, labelY, 0xFFFFFFFF);
+        graphics.pose().popPose();
     }
 
     private static ItemStack icon(RadialAbility ability) {

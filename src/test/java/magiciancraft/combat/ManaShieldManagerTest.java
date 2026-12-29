@@ -21,6 +21,7 @@ class ManaShieldManagerTest {
     void shieldRadiusStaysInsideMeleeRange() {
         assertTrue(ManaShieldManager.SHIELD_RADIUS >= 1.8D);
         assertTrue(ManaShieldManager.SHIELD_RADIUS <= 2.0D);
+        assertEquals(3.0D, ManaShieldManager.CREEPER_PARRY_RANGE);
     }
 
     @Test

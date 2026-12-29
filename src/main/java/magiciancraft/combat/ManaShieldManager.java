@@ -21,7 +21,10 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
@@ -29,6 +32,7 @@ import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -49,6 +53,9 @@ public final class ManaShieldManager {
     private static final int[] HIT_CHARGES = {0, 5, 10, 15};
     private static final float[] ACTIVATION_COSTS = {0.0F, 50.0F, 40.0F, 30.0F};
     private static final double ATTACKER_KNOCKBACK = 0.42D;
+    private static final double PARRY_KNOCKBACK = 0.65D;
+    static final double CREEPER_PARRY_RANGE = 3.0D;
+    static final float CREEPER_MAX_FUSE_THRESHOLD = 0.95F;
     private static final int PERFECT_PARRY_WINDOW_TICKS = 8;
     private static final int PARRY_STUN_TICKS = 30;
 
@@ -56,6 +63,9 @@ public final class ManaShieldManager {
     /* LivingAttackEvent and LivingHurtEvent can both describe one hit. */
     private static final Map<UUID, BlockedHit> BLOCKED_HITS = new ConcurrentHashMap<>();
     private static final Map<UUID, ParryStun> PARRY_STUNS = new ConcurrentHashMap<>();
+    /* Current-tick guards make Start/Detonate and damage hooks idempotent. */
+    private static final Map<UUID, Long> DEFLECTED_CREEPERS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> PARRY_EXPLOSION_HITS = new ConcurrentHashMap<>();
 
     private ManaShieldManager() {
     }
@@ -144,6 +154,7 @@ public final class ManaShieldManager {
                     SoundSource.PLAYERS, 0.75F, 1.35F);
             emitActivationParticles(level, player);
         }
+        parryNearbyCreepers(player, state);
         return true;
     }
 
@@ -217,9 +228,40 @@ public final class ManaShieldManager {
         }
     }
 
+    /** Remove only parrying players from the blast, leaving other entities affected. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void explosionDetonate(ExplosionEvent.Detonate event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        Creeper creeper = creeperFromExplosion(event.getExplosion());
+        List<Entity> affected = event.getAffectedEntities();
+        if (creeper == null || affected == null) {
+            return;
+        }
+        long tick = level.getGameTime();
+        affected.removeIf(entity -> {
+            if (!(entity instanceof ServerPlayer player) || player.level() != level) {
+                return false;
+            }
+            ShieldState state = ACTIVE.get(player.getUUID());
+            if (state == null || state.charges <= 0 || !isPerfectParryWindow(state, tick)) {
+                return false;
+            }
+            // A detonation is itself a valid parry. The source is deflected
+            // once, while every parrying player is exempted from this blast.
+            deflectCreeper(player, creeper, tick);
+            PARRY_EXPLOSION_HITS.put(player.getUUID(), tick);
+            if (event.getExplosion().getDamageSource() != null) {
+                BLOCKED_HITS.put(player.getUUID(),
+                        new BlockedHit(tick, event.getExplosion().getDamageSource()));
+            }
+            return true;
+        });
+    }
+
     private static boolean tryBlock(ServerPlayer player, DamageSource source, float amount) {
-        if (source == null || !Float.isFinite(amount) || amount <= 0.0F
-                || !(source.getEntity() instanceof Mob)) {
+        if (source == null || !Float.isFinite(amount) || amount <= 0.0F) {
             return false;
         }
         ShieldState state = ACTIVE.get(player.getUUID());
@@ -227,6 +269,9 @@ public final class ManaShieldManager {
             return false;
         }
         long tick = player.level().getGameTime();
+        if (isExplosion(source) && isParriedExplosion(player, tick)) {
+            return true;
+        }
         BlockedHit previous = BLOCKED_HITS.get(player.getUUID());
         if (previous != null && previous.matches(tick, source)) {
             // The attack event normally cancels before hurt is fired. This
@@ -234,10 +279,21 @@ public final class ManaShieldManager {
             return true;
         }
 
-        if (source.getEntity() instanceof Mob attacker && isMobMelee(source, attacker)
-                && tick >= state.activatedTick
-                && tick - state.activatedTick <= PERFECT_PARRY_WINDOW_TICKS) {
+        boolean perfect = isPerfectParryWindow(state, tick);
+        if (perfect && source.getEntity() instanceof Mob attacker && isMobMelee(source, attacker)) {
             return perfectParry(player, state, attacker, source, amount, tick);
+        }
+        if (perfect && isExplosion(source)) {
+            Creeper creeper = findCreeper(source);
+            if (creeper != null) {
+                deflectCreeper(player, creeper, tick);
+                PARRY_EXPLOSION_HITS.put(player.getUUID(), tick);
+                BLOCKED_HITS.put(player.getUUID(), new BlockedHit(tick, source));
+                return true;
+            }
+        }
+        if (!(source.getEntity() instanceof Mob)) {
+            return false;
         }
 
         BLOCKED_HITS.put(player.getUUID(), new BlockedHit(tick, source));
@@ -261,6 +317,116 @@ public final class ManaShieldManager {
         return source.getDirectEntity() == attacker && source.is(DamageTypes.MOB_ATTACK);
     }
 
+    private static boolean isPerfectParryWindow(ShieldState state, long tick) {
+        return state != null && tick >= state.activatedTick
+                && tick - state.activatedTick <= PERFECT_PARRY_WINDOW_TICKS;
+    }
+
+    private static boolean isExplosion(DamageSource source) {
+        return source.is(DamageTypes.EXPLOSION) || source.is(DamageTypes.PLAYER_EXPLOSION);
+    }
+
+    private static boolean isParriedExplosion(ServerPlayer player, long tick) {
+        Long marked = PARRY_EXPLOSION_HITS.get(player.getUUID());
+        return marked != null && marked.longValue() == tick;
+    }
+
+    private static Creeper creeperFromExplosion(Explosion explosion) {
+        if (explosion == null) {
+            return null;
+        }
+        Entity direct = explosion.getDirectSourceEntity();
+        if (direct instanceof Creeper creeper) {
+            return creeper;
+        }
+        Entity indirect = explosion.getIndirectSourceEntity();
+        return indirect instanceof Creeper creeper ? creeper : null;
+    }
+
+    private static Creeper findCreeper(DamageSource source) {
+        if (source.getDirectEntity() instanceof Creeper creeper) {
+            return creeper;
+        }
+        return source.getEntity() instanceof Creeper creeper ? creeper : null;
+    }
+
+    private static Creeper findNearestMaxFuseCreeper(ServerPlayer player, double range) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        double rangeSqr = range * range;
+        Creeper nearest = null;
+        double nearestDistance = rangeSqr;
+        for (Creeper creeper : level.getEntitiesOfClass(Creeper.class,
+                player.getBoundingBox().inflate(range), ManaShieldManager::isMaxFuse)) {
+            double distance = player.distanceToSqr(creeper);
+            if (distance <= rangeSqr && distance <= nearestDistance) {
+                nearest = creeper;
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
+    }
+
+    private static boolean isMaxFuse(Creeper creeper) {
+        return creeper.isAlive() && !creeper.isRemoved() && creeper.isIgnited()
+                && creeper.getSwellDir() > 0
+                && creeper.getSwelling(1.0F) >= CREEPER_MAX_FUSE_THRESHOLD;
+    }
+
+    private static void parryNearbyCreepers(ServerPlayer player, ShieldState state) {
+        if (!(player.level() instanceof ServerLevel level)
+                || !isPerfectParryWindow(state, level.getGameTime())) {
+            return;
+        }
+        Creeper creeper = findNearestMaxFuseCreeper(player, CREEPER_PARRY_RANGE);
+        if (creeper != null) {
+            deflectCreeper(player, creeper, level.getGameTime());
+        }
+    }
+
+    /** Stops the fuse, applies authoritative recoil, and kills the source Creeper. */
+    private static boolean deflectCreeper(ServerPlayer player, Creeper creeper, long tick) {
+        if (player == null || creeper == null || !(player.level() instanceof ServerLevel level)
+                || creeper.level() != player.level() || !creeper.isAlive() || creeper.isRemoved()) {
+            return false;
+        }
+        ShieldState state = ACTIVE.get(player.getUUID());
+        if (!isPerfectParryWindow(state, tick)) {
+            return false;
+        }
+        Long previous = DEFLECTED_CREEPERS.get(creeper.getUUID());
+        if (previous != null && previous.longValue() == tick) {
+            return false;
+        }
+        DEFLECTED_CREEPERS.put(creeper.getUUID(), tick);
+        PARRY_EXPLOSION_HITS.put(player.getUUID(), tick);
+
+        Vec3 outward = outwardDirection(player, creeper);
+        creeper.setSwellDir(0);
+        creeper.setDeltaMovement(outward.x * 0.8D, 0.25D, outward.z * 0.8D);
+        creeper.hurtMarked = true;
+        emitBlock(level, player);
+        level.playSound(null, creeper.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                SoundSource.HOSTILE, 0.9F, 1.1F);
+        // Indirect magic attributes the reflected hit to the player while
+        // runWithoutProcs prevents the normal melee-proc pipeline recursing.
+        CombatAbilityEvents.runWithoutProcs(player, () -> creeper.hurt(
+                level.damageSources().indirectMagic(creeper, player), Float.MAX_VALUE));
+        if (creeper.isAlive() && !creeper.isRemoved()) {
+            // Creeper has no public ignited=false setter. Normally the lethal
+            // hit above discards it; this failsafe prevents a later explosion
+            // if another mod made the Creeper damage-immune.
+            creeper.setSwellDir(0);
+            creeper.discard();
+        }
+        creeper.hurtMarked = true;
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                "message.magiciancraft.perfect_parry"), true);
+        syncState(player);
+        return true;
+    }
+
     /** A parry is a zero-charge block with a stun and full incoming-damage reflection. */
     private static boolean perfectParry(ServerPlayer player, ShieldState state, Mob attacker,
                                         DamageSource source, float amount, long tick) {
@@ -272,10 +438,16 @@ public final class ManaShieldManager {
                     SoundSource.PLAYERS, 0.9F, 1.2F);
             level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
                     SoundSource.PLAYERS, 0.85F, 1.1F);
-            // Magic damage has no player attacker, so it cannot recursively
-            // trigger the shield or the normal player-melee proc pipeline.
-            attacker.hurt(level.damageSources().magic(), amount);
+            // Attribute the reflection to the player for vanilla hurt feedback,
+            // while suppressing the recursive melee-proc pipeline for this mod.
+            CombatAbilityEvents.runWithoutProcs(player, () -> attacker.hurt(
+                    level.damageSources().indirectMagic(attacker, player), amount));
         }
+        if (attacker.isAlive() && !attacker.isRemoved()) {
+            applyParryKnockback(player, attacker);
+        }
+        // Reassert both velocity and hurt state after the vanilla damage hooks.
+        attacker.hurtMarked = true;
         player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
                 "message.magiciancraft.perfect_parry"), true);
         // In particular, do not call consumeCharge here: a perfect parry is free.
@@ -289,9 +461,9 @@ public final class ManaShieldManager {
             stun = new ParryStun(attacker);
             PARRY_STUNS.put(attacker.getUUID(), stun);
             attacker.setNoAi(true);
-            attacker.setDeltaMovement(Vec3.ZERO);
-            attacker.hurtMarked = true;
         }
+        attacker.setDeltaMovement(Vec3.ZERO);
+        attacker.hurtMarked = true;
         stun.remainingTicks = PARRY_STUN_TICKS;
     }
 
@@ -325,29 +497,54 @@ public final class ManaShieldManager {
     }
 
     /** Gives the attacker a short recoil instead of holding it against the barrier. */
-    private static void knockbackAttacker(ServerPlayer player,
-                                          net.minecraft.world.entity.Entity attacker) {
+    private static void knockbackAttacker(ServerPlayer player, Entity attacker) {
         if (!(attacker instanceof Mob mob) || !mob.isAlive() || mob.isRemoved()) {
             return;
         }
-        Vec3 offset = new Vec3(mob.getX(), mob.getY() + mob.getBbHeight() * 0.5D, mob.getZ())
-                .subtract(center(player));
-        if (offset.lengthSqr() < 1.0E-5D) {
-            double yaw = Math.toRadians(player.getYRot());
-            offset = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
-        }
-        Vec3 outward = offset.normalize();
+        Vec3 outward = outwardDirection(player, mob);
         Vec3 movement = mob.getDeltaMovement();
         mob.setDeltaMovement(movement.x + outward.x * ATTACKER_KNOCKBACK,
                 movement.y + 0.12D, movement.z + outward.z * ATTACKER_KNOCKBACK);
         mob.hurtMarked = true;
     }
 
+    /** Sets, rather than increments, parry velocity to avoid delayed client correction. */
+    private static void applyParryKnockback(ServerPlayer player, Mob mob) {
+        Vec3 outward = outwardDirection(player, mob);
+        mob.setDeltaMovement(outward.x * PARRY_KNOCKBACK, 0.22D,
+                outward.z * PARRY_KNOCKBACK);
+        mob.hurtMarked = true;
+    }
+
+    private static Vec3 outwardDirection(ServerPlayer player, Entity target) {
+        Vec3 offset = new Vec3(target.getX(), target.getY() + target.getBbHeight() * 0.5D,
+                target.getZ()).subtract(center(player)).multiply(1.0D, 0.0D, 1.0D);
+        if (offset.lengthSqr() < 1.0E-5D) {
+            double yaw = Math.toRadians(player.getYRot());
+            return new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
+        }
+        return offset.normalize();
+    }
+
     @SubscribeEvent
     public static void serverTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) {
+            // Check before entity ticks so a max-fuse Creeper can be defused
+            // before its own tick reaches the explosion threshold.
+            for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
+                ShieldState state = ACTIVE.get(player.getUUID());
+                if (state != null) {
+                    parryNearbyCreepers(player, state);
+                }
+            }
+            return;
+        }
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        long tick = event.getServer().overworld().getGameTime();
+        DEFLECTED_CREEPERS.entrySet().removeIf(entry -> entry.getValue() != tick);
+        PARRY_EXPLOSION_HITS.entrySet().removeIf(entry -> entry.getValue() != tick);
         for (ParryStun stun : List.copyOf(PARRY_STUNS.values())) {
             Mob mob = stun.mob;
             if (mob.isRemoved() || !mob.isAlive()) {
@@ -576,6 +773,8 @@ public final class ManaShieldManager {
         ACTIVE.clear();
         BLOCKED_HITS.clear();
         PARRY_STUNS.clear();
+        DEFLECTED_CREEPERS.clear();
+        PARRY_EXPLOSION_HITS.clear();
     }
 
     private static final class ParryStun {

@@ -65,7 +65,8 @@ public final class TelekineticMegalithManager {
     private static final int HOLD_TIMEOUT_TICKS = 60 * 20;
     private static final int FALL_TIMEOUT_TICKS = 160;
     private static final int STUN_PARTICLE_INTERVAL_TICKS = 2;
-    public static final int IMPACT_MEMORY_TICKS = 100;
+    /** Six seconds of post-impact combo memory (20 ticks per second). */
+    public static final int IMPACT_MEMORY_TICKS = 120;
 
     private static final Map<UUID, MegalithState> BY_OWNER = new ConcurrentHashMap<>();
     private static final Map<UUID, MegalithState> BY_ENTITY = new ConcurrentHashMap<>();
@@ -188,7 +189,7 @@ public final class TelekineticMegalithManager {
         return (getCooldownRemainingTicks(player) + 19) / 20;
     }
 
-    /** Returns the owner's recent crater only in the same dimension and five-second window. */
+    /** Returns the owner's recent crater only in the same dimension and six-second window. */
     public static BlockPos getRecentImpactCenter(ServerPlayer player) {
         if (player == null) {
             return null;
@@ -199,6 +200,24 @@ public final class TelekineticMegalithManager {
         }
         long elapsed = player.level().getGameTime() - record.tick;
         return elapsed >= 0L && elapsed <= IMPACT_MEMORY_TICKS ? record.center : null;
+    }
+
+    /**
+     * Returns the combo anchor while the owned Megalith is falling, or the most
+     * recent crater after impact. The active fall takes precedence over an
+     * older crater so the star is centered on the zone the player is aiming at.
+     */
+    public static BlockPos getSeismicCenter(ServerPlayer player) {
+        if (player == null) {
+            return null;
+        }
+        MegalithState active = BY_OWNER.get(player.getUUID());
+        if (active != null && active.level == player.level()
+                && active.phase == MegalithTargetS2CPacket.Phase.FALLING
+                && active.landingPos != null && !active.entity.isRemoved()) {
+            return active.landingPos.immutable();
+        }
+        return getRecentImpactCenter(player);
     }
 
     /** Crosshair target using the same solid-terrain and tier authorization as Quarry. */

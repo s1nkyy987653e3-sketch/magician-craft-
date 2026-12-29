@@ -44,12 +44,12 @@ public final class EarthRuptureManager {
     public static final float FANG_DAMAGE = 8.0F;
     public static final int FANG_COUNT = 6;
     public static final int COOLDOWN_TICKS = 100;
-    public static final int SEISMIC_WINDOW_TICKS = 100;
+    public static final int SEISMIC_WINDOW_TICKS = TelekineticMegalithManager.IMPACT_MEMORY_TICKS;
     public static final double SEISMIC_AIM_RANGE = 5.0D;
     public static final float SEISMIC_BLAST_DAMAGE = 12.0F;
     private static final int FANG_DELAY_TICKS = 3;
-    private static final int SEISMIC_DIRECTIONS = 8;
-    private static final int SEISMIC_RINGS = 3;
+    static final int SEISMIC_DIRECTIONS = 8;
+    static final int SEISMIC_RINGS = 3;
 
     private static final Map<UUID, Long> CAST_TIMES = new ConcurrentHashMap<>();
 
@@ -102,9 +102,9 @@ public final class EarthRuptureManager {
         return true;
     }
 
-    /** The combo requires a recent crater and an aimed point within five blocks of it. */
+    /** The combo accepts an active falling target or a crater from the last six seconds. */
     private static BlockPos findSeismicCenter(ServerPlayer player) {
-        BlockPos center = TelekineticMegalithManager.getRecentImpactCenter(player);
+        BlockPos center = TelekineticMegalithManager.getSeismicCenter(player);
         if (center == null) {
             return null;
         }
@@ -138,7 +138,7 @@ public final class EarthRuptureManager {
     private static int spawnSeismic(ServerLevel level, ServerPlayer player, BlockPos center) {
         int spawned = 0;
         for (int ring = 0; ring < SEISMIC_RINGS; ring++) {
-            double radius = 1.5D + ring * 1.5D;
+            double radius = seismicRadius(ring);
             for (int direction = 0; direction < SEISMIC_DIRECTIONS; direction++) {
                 double angle = direction * Math.PI * 2.0D / SEISMIC_DIRECTIONS;
                 Vec3 requested = new Vec3(
@@ -149,7 +149,6 @@ public final class EarthRuptureManager {
                 if (spawnFang(level, player, pos, ring * 2 + direction % 2)) {
                     spawned++;
                 }
-                emitDebrisParticles(level, BlockPos.containing(pos));
             }
         }
         return spawned;
@@ -234,31 +233,25 @@ public final class EarthRuptureManager {
         double x = center.getX() + 0.5D;
         double y = center.getY() + 0.15D;
         double z = center.getZ() + 0.5D;
-        for (int ring = 0; ring < 4; ring++) {
-            double radius = 0.8D + ring * 1.35D;
-            for (int i = 0; i < 24; i++) {
-                double angle = i * Math.PI / 12.0D;
-                if (i % 3 == 0) {
-                    level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK,
-                            Blocks.STONE.defaultBlockState()),
-                            x + Math.cos(angle) * radius, y, z + Math.sin(angle) * radius,
-                            2, 0.18D, 0.12D, 0.18D, 0.06D);
-                } else {
-                    level.sendParticles(ParticleTypes.CRIT,
-                            x + Math.cos(angle) * radius, y + 0.1D,
-                            z + Math.sin(angle) * radius,
-                            2, 0.15D, 0.12D, 0.15D, 0.04D);
-                }
+        BlockParticleOption stone = new BlockParticleOption(ParticleTypes.BLOCK,
+                Blocks.STONE.defaultBlockState());
+        // Three crisp, ground-level rings mirror the three fang radii. Keep
+        // the spread tiny so the ring reads as geometry rather than a cloud.
+        for (int ring = 0; ring < SEISMIC_RINGS; ring++) {
+            double radius = seismicRadius(ring);
+            for (int i = 0; i < 32; i++) {
+                double angle = i * Math.PI * 2.0D / 32.0D;
+                level.sendParticles(stone,
+                        x + Math.cos(angle) * radius, y, z + Math.sin(angle) * radius,
+                        1, 0.02D, 0.01D, 0.02D, 0.0D);
             }
         }
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, x, y + 0.2D, z,
-                40, 3.5D, 0.5D, 3.5D, 0.05D);
-        level.sendParticles(ParticleTypes.CLOUD, x, y + 0.3D, z,
-                24, 3.0D, 0.4D, 3.0D, 0.035D);
-        level.playSound(null, center, SoundEvents.GENERIC_EXPLODE,
-                SoundSource.BLOCKS, 1.5F, 0.55F);
         level.playSound(null, center, SoundEvents.STONE_BREAK,
-                SoundSource.BLOCKS, 1.3F, 0.65F);
+                SoundSource.BLOCKS, 1.0F, 0.7F);
+    }
+
+    static double seismicRadius(int ring) {
+        return 1.5D + ring * 1.5D;
     }
 
     private static void emitStomp(ServerLevel level, ServerPlayer player) {

@@ -17,6 +17,13 @@ public final class RadialWheelDrawer {
     public static void draw(GuiGraphics graphics, Font font, MagicStance stance,
                             int centerX, int centerY, double cursorX, double cursorY,
                             int selectedSlot) {
+        draw(graphics, font, stance, centerX, centerY, cursorX, cursorY, selectedSlot, false);
+    }
+
+    /** The editor optionally adds physical-key badges to each occupied slot. */
+    public static void draw(GuiGraphics graphics, Font font, MagicStance stance,
+                            int centerX, int centerY, double cursorX, double cursorY,
+                            int selectedSlot, boolean showKeybinds) {
         int hovered = RadialWheelGeometry.slotAt(cursorX, cursorY, centerX, centerY);
         drawCircle(graphics, centerX, centerY, RadialWheelGeometry.OUTER_RADIUS, 0xAA101820);
         drawCircle(graphics, centerX, centerY, RadialWheelGeometry.INNER_RADIUS - 3, 0xAA252B38);
@@ -40,8 +47,24 @@ public final class RadialWheelDrawer {
                     : Integer.toString(slot + 1);
             label = fitLabel(font, label, (int) RadialWheelGeometry.SLOT_RADIUS * 2 - 6);
             graphics.drawCenteredString(font, label, x, y - 4, 0xFFFFFFFF);
+            if (showKeybinds && ability != null) {
+                int keyCode = ClientSkillData.getAbilityKeybind(ability.getId());
+                if (keyCode > 0) {
+                    drawKeybindBadge(graphics, font, keyCode, x, y + 8);
+                }
+            }
         }
         graphics.drawCenteredString(font, "V", centerX, centerY - 4, 0xFFB9C7D8);
+    }
+
+    private static void drawKeybindBadge(GuiGraphics graphics, Font font,
+                                         int keyCode, int centerX, int centerY) {
+        String label = KeyLabel.format(keyCode);
+        int width = font.width(label) + 4;
+        int left = centerX - width / 2;
+        int top = centerY - 1;
+        graphics.fill(left, top, left + width, top + font.lineHeight + 2, 0xE0101820);
+        graphics.drawCenteredString(font, label, centerX, top + 1, 0xFFFFFFFF);
     }
 
     private static String fitLabel(Font font, String label, int maxWidth) {
