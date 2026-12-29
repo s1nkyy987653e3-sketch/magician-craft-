@@ -7,12 +7,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -26,7 +28,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Mana Mode-gated collection of recently broken-block loot and XP. */
+/** Mana Mode-gated, server-authoritative collection of recently broken-block loot and XP. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class ItemMagnetManager {
     public static final double RANGE = 16.0D;
@@ -34,6 +36,9 @@ public final class ItemMagnetManager {
     private static final double SAFE_DROP_DISTANCE_SQR = 36.0D;
 
     private static final Map<UUID, BreakRecord> RECENT_BREAKS = new ConcurrentHashMap<>();
+    /* addFreshEntity fires EntityJoinLevelEvent synchronously on this thread. */
+    private static final ThreadLocal<Boolean> DROPPING_REMAINDER =
+            ThreadLocal.withInitial(() -> false);
 
     private ItemMagnetManager() {
     }
@@ -57,6 +62,11 @@ public final class ItemMagnetManager {
     @SubscribeEvent
     public static void entityJoined(EntityJoinLevelEvent event) {
         Entity entity = event.getEntity();
+        if (Boolean.TRUE.equals(DROPPING_REMAINDER.get())) {
+            // A full-inventory remainder is a physical drop, not another
+            // magnet input. Otherwise a full inventory could recurse forever.
+            return;
+        }
         if (!(entity instanceof ItemEntity) && !(entity instanceof ExperienceOrb)
                 || !(event.getLevel() instanceof ServerLevel level)) {
             return;
@@ -74,12 +84,34 @@ public final class ItemMagnetManager {
         if (!withinRange && !unsafe) {
             return;
         }
-        if (unsafe) {
-            relocateToSafety(level, entity, player);
+        if (entity instanceof ItemEntity item) {
+            collectItem(item, player, level);
+        } else if (entity instanceof ExperienceOrb orb) {
+            // Keep XP collection server-side, but never teleport the orb or
+            // run a client motion/teleport loop.
+            orb.playerTouch(player);
         }
-        if (withinRange || unsafe) {
-            pullIntoPlayer(entity, player);
+    }
+
+    /** Inserts directly into the inventory and leaves only the true remainder at the feet. */
+    private static void collectItem(ItemEntity entity, ServerPlayer player, ServerLevel level) {
+        ItemStack stack = entity.getItem().copy();
+        // Inventory.add mutates stack to the uninserted count, including a
+        // partial insert into existing stacks and empty slots.
+        player.getInventory().add(stack);
+        if (!stack.isEmpty() && stack.getCount() > 0) {
+            ItemEntity remainder = new ItemEntity(level, player.getX(), player.getY(), player.getZ(),
+                    stack, 0.0D, 0.0D, 0.0D);
+            remainder.setDefaultPickUpDelay();
+            DROPPING_REMAINDER.set(true);
+            try {
+                level.addFreshEntity(remainder);
+            } finally {
+                DROPPING_REMAINDER.remove();
+            }
         }
+        player.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.2F, 1.0F);
+        entity.discard();
     }
 
     private static ServerPlayer findMagnetPlayer(ServerLevel level, Entity entity) {
@@ -121,46 +153,6 @@ public final class ItemMagnetManager {
         return true;
     }
 
-    private static void relocateToSafety(ServerLevel level, Entity entity, ServerPlayer player) {
-        BlockPos feet = player.blockPosition();
-        for (int radius = 0; radius <= 2; radius++) {
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
-                        continue;
-                    }
-                    BlockPos candidate = feet.offset(dx, 0, dz);
-                    BlockState below = level.getBlockState(candidate.below());
-                    if (level.getBlockState(candidate).isAir()
-                            && level.getFluidState(candidate).isEmpty()
-                            && below.isFaceSturdy(level, candidate.below(), Direction.UP)) {
-                        entity.setPos(candidate.getX() + 0.5D, candidate.getY() + 0.2D,
-                                candidate.getZ() + 0.5D);
-                        entity.setDeltaMovement(Vec3.ZERO);
-                        entity.hurtMarked = true;
-                        return;
-                    }
-                }
-            }
-        }
-        // The subsequent direct pull is safer than leaving loot in the chasm.
-        entity.setPos(player.getX(), player.getY() + 0.5D, player.getZ());
-        entity.setDeltaMovement(Vec3.ZERO);
-        entity.hurtMarked = true;
-    }
-
-    private static void pullIntoPlayer(Entity entity, ServerPlayer player) {
-        entity.setPos(player.getX(), player.getY() + 0.5D, player.getZ());
-        entity.setDeltaMovement(Vec3.ZERO);
-        entity.hurtMarked = true;
-        if (entity instanceof ItemEntity item) {
-            item.setPickUpDelay(0);
-            item.playerTouch(player);
-        } else if (entity instanceof ExperienceOrb orb) {
-            orb.playerTouch(player);
-        }
-    }
-
     @SubscribeEvent
     public static void serverTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
@@ -180,6 +172,7 @@ public final class ItemMagnetManager {
     @SubscribeEvent
     public static void serverStopping(ServerStoppingEvent event) {
         RECENT_BREAKS.clear();
+        DROPPING_REMAINDER.remove();
     }
 
     private static final class BreakRecord {

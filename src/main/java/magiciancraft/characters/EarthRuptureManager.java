@@ -65,17 +65,17 @@ public final class EarthRuptureManager {
         }
 
         Vec3 forward = horizontalLook(player);
-        Vec3 movement = player.getDeltaMovement();
-        player.setDeltaMovement(movement.x + forward.x * 0.18D, 0.38D,
-                movement.z + forward.z * 0.18D);
-        player.hurtMarked = true;
+        Vec3 startPos = player.position().add(forward.scale(1.5D));
         int spawned = 0;
-        for (int step = 1; step <= FANG_COUNT; step++) {
-            BlockPos pos = fangPosition(level, player, forward, step);
-            if (spawnFang(level, player, pos, (step - 1) * FANG_DELAY_TICKS)) {
+        for (int step = 0; step < FANG_COUNT; step++) {
+            // The first fang starts 1.5 blocks ahead; the last is six blocks
+            // ahead. No upward or forward impulse is applied to the caster.
+            Vec3 requested = startPos.add(forward.scale(step * 0.9D));
+            Vec3 pos = fangPosition(level, player, requested);
+            if (spawnFang(level, player, pos, step * FANG_DELAY_TICKS)) {
                 spawned++;
             }
-            emitDebris(level, pos);
+            emitDebris(level, BlockPos.containing(pos));
         }
         emitStomp(level, player);
         if (spawned == 0) {
@@ -94,34 +94,34 @@ public final class EarthRuptureManager {
     }
 
     private static Vec3 horizontalLook(ServerPlayer player) {
-        Vec3 look = player.getLookAngle();
-        Vec3 forward = new Vec3(look.x, 0.0D, look.z);
+        Vec3 forward = player.getLookAngle().multiply(1.0D, 0.0D, 1.0D);
         if (forward.lengthSqr() < 1.0E-6D) {
+            // Looking straight up/down has no horizontal look direction.
             double yaw = Math.toRadians(player.getYRot());
             forward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
         }
         return forward.normalize();
     }
 
-    private static BlockPos fangPosition(ServerLevel level, ServerPlayer player,
-                                         Vec3 forward, int step) {
-        Vec3 point = player.position().add(forward.scale(step));
+    private static Vec3 fangPosition(ServerLevel level, ServerPlayer player, Vec3 point) {
         BlockPos column = BlockPos.containing(point);
         BlockPos surface = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING,
                 new BlockPos(column.getX(), player.getBlockY() + 4, column.getZ()));
         if (surface.getY() < player.getBlockY() - 4 || surface.getY() > player.getBlockY() + 4) {
             surface = new BlockPos(column.getX(), player.getBlockY(), column.getZ());
         }
-        return surface.above();
+        // Keep the requested horizontal offset instead of snapping the fang
+        // back to a block centre which could put it too close to the caster.
+        return new Vec3(point.x, surface.above().getY(), point.z);
     }
 
     private static boolean spawnFang(ServerLevel level, ServerPlayer player,
-                                     BlockPos pos, int delay) {
+                                     Vec3 pos, int delay) {
         // The vanilla server tick owns the warmup and the single 8-damage hit.
         // Supplying the delay here makes the six eruptions sequential without
         // adding a second, duplicate damage pass in this manager.
-        EvokerFangs fangs = new RuptureFangs(level, pos.getX() + 0.5D, pos.getY(),
-                pos.getZ() + 0.5D, player.getYRot(), delay, player);
+        EvokerFangs fangs = new RuptureFangs(level, pos.x, pos.y, pos.z,
+                player.getYRot(), delay, player);
         return level.addFreshEntity(fangs);
     }
 

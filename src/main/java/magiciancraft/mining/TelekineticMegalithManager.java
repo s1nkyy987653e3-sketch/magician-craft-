@@ -55,7 +55,7 @@ public final class TelekineticMegalithManager {
     /** Four seconds, shared by both footprint tiers. */
     public static final int STUN_DURATION_TICKS = 80;
     public static final int SCALE_TICKS = 8; // approximately 0.4 seconds
-    public static final double PLAYER_HOVER_HEIGHT = 2.5D;
+    public static final double PLAYER_HOVER_HEIGHT = 2.8D;
     public static final int AUTO_EXTRACT_RANGE = 6;
     @Deprecated
     public static final float VISUAL_SCALE = TelekineticBlockEntity.MEGALITH_SCALE;
@@ -464,9 +464,17 @@ public final class TelekineticMegalithManager {
             cancelState(state);
             return;
         }
-        // HOLDING is deliberately stationary; the player can move without
-        // dragging the colossal block through terrain or scaling it in flight.
-        moveHolding(state.entity, state.scalePosition);
+        // HOLDING is also the aiming phase: no separate AIMING packet exists.
+        // Track the owner every server tick until LMB enters GLIDING, using a
+        // short interpolation so fast movement does not teleport the block.
+        Vec3 target = holdPosition(owner);
+        state.scalePosition = target;
+        Vec3 current = state.entity.position();
+        Vec3 next = current.add(target.subtract(current).scale(0.35D));
+        if (current.distanceToSqr(target) < 1.0E-4D) {
+            next = target;
+        }
+        moveHolding(state.entity, next);
         state.entity.setMegalithGrowth(1.0F);
         BlockPos zone = findLandingZone(owner, state.tier);
         if (!zoneEquals(state.landingPos, zone)) {

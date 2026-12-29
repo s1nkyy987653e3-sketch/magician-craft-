@@ -36,6 +36,7 @@ public final class MeditationManager {
     public static final int COOLDOWN_TICKS = 100;
     public static final double LEVITATION_BLOCKS = 0.5D;
     private static final double LIFT_PER_TICK = LEVITATION_BLOCKS / 20.0D;
+    private static final double MAX_HORIZONTAL_VELOCITY_SQR = 0.005D;
 
     private static final Map<UUID, MeditationState> ACTIVE = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_CAST = new ConcurrentHashMap<>();
@@ -68,7 +69,7 @@ public final class MeditationManager {
             return false;
         }
         Vec3 movement = player.getDeltaMovement();
-        if (!player.onGround() || movement.x * movement.x + movement.z * movement.z > 0.0025D
+        if (!player.onGround() || movement.horizontalDistanceSqr() > MAX_HORIZONTAL_VELOCITY_SQR
                 || !(player.level() instanceof ServerLevel level)) {
             player.displayClientMessage(Component.translatable(
                     "message.magiciancraft.meditation_stationary"), true);
@@ -83,12 +84,13 @@ public final class MeditationManager {
         }
         LAST_CAST.put(player.getUUID(), level.getGameTime());
         state.previousPose = player.getForcedPose();
+        state.previousEntityPose = player.getPose();
         state.previousNoGravity = player.isNoGravity();
         player.setForcedPose(Pose.CROUCHING);
+        player.setPose(Pose.CROUCHING);
         player.setNoGravity(true);
         player.setDeltaMovement(Vec3.ZERO);
         player.hurtMarked = true;
-        state.lastPosition = player.position();
         updateEffect(state);
         player.playNotifySound(SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.6F, 1.25F);
         player.displayClientMessage(Component.translatable(
@@ -160,13 +162,14 @@ public final class MeditationManager {
             cancel(player, false);
             return;
         }
-        Vec3 current = player.position();
-        if (AbilityMath.horizontalMovementExceeded(state.lastPosition.x, state.lastPosition.z,
-                current.x, current.z, 0.0001D)) {
+        // Mouse look and tiny physics/breathing corrections are not movement
+        // intent. Only meaningful horizontal velocity cancels the channel.
+        if (player.getDeltaMovement().horizontalDistanceSqr() > MAX_HORIZONTAL_VELOCITY_SQR) {
             cancel(player, false);
             return;
         }
-        state.lastPosition = current;
+        player.setForcedPose(Pose.CROUCHING);
+        player.setPose(Pose.CROUCHING);
         state.age++;
 
         float restored = ManaManager.restoreDuringMeditation(player, data,
@@ -198,6 +201,7 @@ public final class MeditationManager {
 
     private static void restorePlayer(ServerPlayer player, MeditationState state) {
         player.setForcedPose(state.previousPose);
+        player.setPose(state.previousEntityPose);
         player.setNoGravity(state.previousNoGravity);
         player.setDeltaMovement(Vec3.ZERO);
         player.hurtMarked = true;
@@ -284,8 +288,8 @@ public final class MeditationManager {
         private final ServerLevel level;
         private final int tier;
         private MeditationEffectEntity effect;
-        private Vec3 lastPosition = Vec3.ZERO;
         private Pose previousPose;
+        private Pose previousEntityPose;
         private boolean previousNoGravity;
         private int age;
         private float pendingXp;

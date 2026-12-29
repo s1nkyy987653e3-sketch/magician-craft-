@@ -8,7 +8,6 @@ import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.skills.AbilityMath;
-import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,11 +28,10 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Server-owned Light Wisp summons, capacity, light blocks, and despawn lifetime. */
+/** Server-owned following Light Wisps, moving light blocks, and tier caps. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class LightOrbManager {
     public static final float MANA_COST = 10.0F;
@@ -42,9 +40,15 @@ public final class LightOrbManager {
     public static final int LIGHT_LEVEL = 15;
     public static final int COOLDOWN_TICKS = 40;
 
+    private static final double FOLLOW_HEIGHT = 1.5D;
+    private static final double FOLLOW_BEHIND = 0.65D;
+    private static final double FOLLOW_SPREAD = 0.22D;
+    private static final double FOLLOW_LERP = 0.18D;
+    private static final int FORMATION_SLOTS = 5;
+
     private static final Map<UUID, LightWispState> BY_ENTITY = new ConcurrentHashMap<>();
-    private static final Map<UUID, Set<UUID>> OWNER_WISPS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_CAST = new ConcurrentHashMap<>();
+    private static long nextWispSequence;
 
     private LightOrbManager() {
     }
@@ -57,12 +61,22 @@ public final class LightOrbManager {
         return AbilityMath.lightOrbCount(tier);
     }
 
+    /** The active cap is one, three, or five wisps for tiers one, two, or three. */
+    public static int getMaxActiveWisps(int tier) {
+        return Math.min(MAX_ACTIVE_PER_PLAYER, getOrbCount(tier));
+    }
+
     public static int getActiveCount(ServerPlayer player) {
         if (player == null) {
             return 0;
         }
-        Set<UUID> entities = OWNER_WISPS.get(player.getUUID());
-        return entities == null ? 0 : entities.size();
+        int count = 0;
+        for (LightWispState state : BY_ENTITY.values()) {
+            if (state.ownerId.equals(player.getUUID()) && !state.entity.isRemoved()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public static boolean activate(ServerPlayer player, SkillData data) {
@@ -72,14 +86,12 @@ public final class LightOrbManager {
                 || !(player.level() instanceof ServerLevel level)) {
             return false;
         }
-        int existing = getActiveCount(player);
-        int available = MAX_ACTIVE_PER_PLAYER - existing;
-        if (available <= 0) {
-            player.displayClientMessage(Component.translatable(
-                    "message.magiciancraft.light_orb_capacity"), true);
+        int tier = getTier(data);
+        int capacity = getMaxActiveWisps(tier);
+        int count = getOrbCount(tier);
+        if (capacity <= 0 || count <= 0) {
             return false;
         }
-        int count = Math.min(getOrbCount(getTier(data)), available);
         if (data.getCurrentMana() < MANA_COST) {
             player.displayClientMessage(Component.translatable(
                     "message.magiciancraft.mining_mana_required"), true);
@@ -105,6 +117,8 @@ public final class LightOrbManager {
                 ? new Vec3(1.0D, 0.0D, 0.0D) : look.cross(new Vec3(0.0D, 1.0D, 0.0D)).normalize();
         Vec3 bitangent = look.cross(tangent).normalize();
         int spawned = 0;
+        // Keep the documented 1/3/5 batch. Before each new wisp, make room at
+        // the cast-time tier cap by despawning the oldest active wisp.
         for (int i = 0; i < count; i++) {
             double angle = i * Math.PI * 2.0D / Math.max(1, count);
             Vec3 desired = anchor.add(tangent.scale(Math.cos(angle) * 0.35D))
@@ -113,7 +127,18 @@ public final class LightOrbManager {
                     ? BlockPos.containing(desired)
                     : attachment.getBlockPos().relative(attachment.getDirection());
             BlockPos air = findAirNear(level, preferred, 2);
-            if (air != null && spawnWisp(player, level, air, data)) {
+            if (air == null) {
+                continue;
+            }
+            while (getActiveCount(player) >= capacity) {
+                if (!despawnOldest(player)) {
+                    break;
+                }
+            }
+            if (getActiveCount(player) >= capacity) {
+                continue;
+            }
+            if (spawnWisp(player, level, air)) {
                 spawned++;
             }
         }
@@ -171,14 +196,8 @@ public final class LightOrbManager {
         return state.isAir() && state.getFluidState().isEmpty() && level.getBlockEntity(pos) == null;
     }
 
-    private static boolean spawnWisp(ServerPlayer player, ServerLevel level, BlockPos lightPos,
-                                     SkillData data) {
-        if (!isAir(level, lightPos)) {
-            return false;
-        }
-        BlockState light = Blocks.LIGHT.defaultBlockState().setValue(BlockStateProperties.LEVEL,
-                LIGHT_LEVEL);
-        if (!level.setBlock(lightPos, light, 3)) {
+    private static boolean spawnWisp(ServerPlayer player, ServerLevel level, BlockPos lightPos) {
+        if (!isAir(level, lightPos) || !placeLight(level, lightPos)) {
             return false;
         }
         LightWispEntity entity = new LightWispEntity(MagicianEffectEntities.LIGHT_WISP.get(), level);
@@ -188,14 +207,20 @@ public final class LightOrbManager {
         entity.setDeltaMovement(Vec3.ZERO);
         entity.hurtMarked = true;
         if (!level.addFreshEntity(entity)) {
-            level.removeBlock(lightPos, false);
+            removeLight(level, lightPos, null);
             return false;
         }
-        LightWispState state = new LightWispState(player.getUUID(), level, entity, lightPos);
+        long sequence = ++nextWispSequence;
+        LightWispState state = new LightWispState(player.getUUID(), level, entity,
+                lightPos, sequence);
         BY_ENTITY.put(entity.getUUID(), state);
-        OWNER_WISPS.computeIfAbsent(player.getUUID(), ignored -> ConcurrentHashMap.newKeySet())
-                .add(entity.getUUID());
         return true;
+    }
+
+    private static boolean placeLight(ServerLevel level, BlockPos pos) {
+        BlockState light = Blocks.LIGHT.defaultBlockState().setValue(BlockStateProperties.LEVEL,
+                LIGHT_LEVEL);
+        return level.setBlock(pos, light, 3);
     }
 
     @SubscribeEvent
@@ -211,11 +236,88 @@ public final class LightOrbManager {
                 cleanup(state, false);
                 continue;
             }
+            ServerPlayer owner = state.level.getPlayerByUUID(state.ownerId)
+                    instanceof ServerPlayer player ? player : null;
+            if (owner == null || !validPlayer(owner) || owner.level() != state.level) {
+                cleanup(state, true);
+                continue;
+            }
             state.age++;
             if (state.age >= WISP_LIFETIME_TICKS) {
                 cleanup(state, true);
+                continue;
+            }
+            followPlayer(state, owner);
+        }
+    }
+
+    /** Smoothly follows a shoulder-height formation slot and moves its light. */
+    private static void followPlayer(LightWispState state, ServerPlayer owner) {
+        Vec3 desired = followPosition(state, owner);
+        Vec3 current = state.entity.position();
+        Vec3 next = current.add(desired.subtract(current).scale(FOLLOW_LERP));
+        if (current.distanceToSqr(desired) < 1.0E-4D) {
+            next = desired;
+        }
+        state.entity.setPos(next.x, next.y, next.z);
+        state.entity.setDeltaMovement(Vec3.ZERO);
+        state.entity.hurtMarked = true;
+        updateLight(state);
+    }
+
+    private static Vec3 followPosition(LightWispState state, ServerPlayer owner) {
+        Vec3 look = owner.getLookAngle();
+        Vec3 forward = new Vec3(look.x, 0.0D, look.z);
+        if (forward.lengthSqr() < 1.0E-6D) {
+            double yaw = Math.toRadians(owner.getYRot());
+            forward = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
+        }
+        forward = forward.normalize();
+        Vec3 behind = forward.scale(-1.0D);
+        Vec3 right = new Vec3(-behind.z, 0.0D, behind.x);
+        int slot = (int) ((state.sequence - 1L) % FORMATION_SLOTS);
+        double side = (slot - 2) * FOLLOW_SPREAD;
+        double bob = Math.sin((state.age + slot * 7) * 0.12D) * 0.06D;
+        return owner.position().add(0.0D, FOLLOW_HEIGHT + bob, 0.0D)
+                .add(behind.scale(FOLLOW_BEHIND)).add(right.scale(side));
+    }
+
+    private static void updateLight(LightWispState state) {
+        BlockPos preferred = BlockPos.containing(state.entity.position());
+        if (preferred.equals(state.lightPos)) {
+            return;
+        }
+        BlockPos air = isAir(state.level, preferred) ? preferred : findAirNear(state.level, preferred, 1);
+        if (air == null || air.equals(state.lightPos)) {
+            return;
+        }
+        BlockPos previous = state.lightPos;
+        if (placeLight(state.level, air)) {
+            state.lightPos = air.immutable();
+            removeLight(state.level, previous, state);
+        }
+    }
+
+    /** Removes the oldest wisp belonging to this player, with stable spawn order. */
+    private static boolean despawnOldest(ServerPlayer player) {
+        LightWispState oldest = null;
+        for (LightWispState state : List.copyOf(BY_ENTITY.values())) {
+            if (!state.ownerId.equals(player.getUUID())) {
+                continue;
+            }
+            if (state.entity.isRemoved()) {
+                cleanup(state, false);
+                continue;
+            }
+            if (oldest == null || state.sequence < oldest.sequence) {
+                oldest = state;
             }
         }
+        if (oldest == null) {
+            return false;
+        }
+        cleanup(oldest, true);
+        return true;
     }
 
     @SubscribeEvent
@@ -233,24 +335,26 @@ public final class LightOrbManager {
         if (!BY_ENTITY.remove(entityId, state)) {
             return;
         }
-        Set<UUID> ownerEntities = OWNER_WISPS.get(state.ownerId);
-        if (ownerEntities != null) {
-            ownerEntities.remove(entityId);
-            if (ownerEntities.isEmpty()) {
-                OWNER_WISPS.remove(state.ownerId, ownerEntities);
-            }
-        }
         if (discard && !state.entity.isRemoved()) {
             state.entity.discard();
         }
-        removeLight(state);
+        removeLight(state.level, state.lightPos, state);
     }
 
-    private static void removeLight(LightWispState state) {
-        BlockState current = state.level.getBlockState(state.lightPos);
+    private static void removeLight(ServerLevel level, BlockPos pos, LightWispState owner) {
+        if (pos == null) {
+            return;
+        }
+        // Do not remove a light block still used by another active wisp.
+        for (LightWispState other : BY_ENTITY.values()) {
+            if (other != owner && pos.equals(other.lightPos)) {
+                return;
+            }
+        }
+        BlockState current = level.getBlockState(pos);
         if (current.is(Blocks.LIGHT) && current.hasProperty(BlockStateProperties.LEVEL)
                 && current.getValue(BlockStateProperties.LEVEL) == LIGHT_LEVEL) {
-            state.level.removeBlock(state.lightPos, false);
+            level.removeBlock(pos, false);
         }
     }
 
@@ -282,23 +386,25 @@ public final class LightOrbManager {
             cleanup(state, true);
         }
         BY_ENTITY.clear();
-        OWNER_WISPS.clear();
         LAST_CAST.clear();
+        nextWispSequence = 0L;
     }
 
     private static final class LightWispState {
         private final UUID ownerId;
         private final ServerLevel level;
         private final LightWispEntity entity;
-        private final BlockPos lightPos;
+        private final long sequence;
+        private BlockPos lightPos;
         private int age;
 
         private LightWispState(UUID ownerId, ServerLevel level, LightWispEntity entity,
-                               BlockPos lightPos) {
+                               BlockPos lightPos, long sequence) {
             this.ownerId = ownerId;
             this.level = level;
             this.entity = entity;
             this.lightPos = lightPos.immutable();
+            this.sequence = sequence;
         }
     }
 }

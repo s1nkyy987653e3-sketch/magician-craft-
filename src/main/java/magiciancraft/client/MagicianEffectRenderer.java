@@ -39,10 +39,10 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
     private static final RenderType EFFECT_RENDER_TYPE = RenderType.entityTranslucent(EFFECT_TEXTURE);
     private static final int FULL_BRIGHT = LightTexture.pack(15, 15);
     private static final List<MeshVertex> SPHERE = buildSphere(20, 10);
-    private static final List<MeshVertex> HORIZONTAL_RING = buildRing(40, 0.72F, 0.82F, false);
-    private static final List<MeshVertex> OUTER_HORIZONTAL_RING = buildRing(48, 1.08F, 1.16F, false);
-    private static final List<MeshVertex> VERTICAL_RING = buildRing(40, 0.72F, 0.82F, true);
-    private static final List<MeshVertex> OUTER_VERTICAL_RING = buildRing(48, 1.08F, 1.16F, true);
+    private static final List<MeshVertex> HORIZONTAL_RING = buildRing(40, 1.10F, 1.22F, false);
+    private static final List<MeshVertex> OUTER_HORIZONTAL_RING = buildRing(48, 1.22F, 1.30F, false);
+    private static final List<MeshVertex> VERTICAL_RING = buildRing(40, 1.10F, 1.22F, true);
+    private static final List<MeshVertex> OUTER_VERTICAL_RING = buildRing(48, 1.22F, 1.30F, true);
 
     public MagicianEffectRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -57,7 +57,7 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
     public void render(T entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
         if (entity instanceof ManaShieldAuraEntity) {
-            // The hand event owns the first-person copy. Rendering both would
+            // The HUD overlay owns the first-person copy. Rendering both would
             // double the alpha and make the shield appear opaque.
             if (!Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
                 renderShield(poseStack, buffers);
@@ -78,7 +78,7 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
                 poseStack.translate(0.0D, hover, 0.0D);
                 // Unit sphere scaled to 0.2 gives a 0.4-block diameter.
                 poseStack.scale(0.2F, 0.2F, 0.2F);
-                draw(poseStack, buffers, SPHERE, 255, 190, 55, 235);
+                draw(poseStack, buffers, SPHERE, 255, 210, 80, 170);
             } else if (entity instanceof MeditationEffectEntity) {
                 renderMeditation(entity, partialTick, poseStack, buffers);
             }
@@ -129,9 +129,9 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
     }
 
     /**
-     * First-person shield pass for Forge's AFTER_LEVEL stage. The stage still
-     * has the world depth buffer; RenderHandEvent runs after vanilla clears it.
-     * Vertices are camera-relative because the stage matrix supplies the view.
+     * Legacy world-space shield helper for callers that explicitly need a
+     * stage pass. Normal first-person visibility uses the HUD vignette instead;
+     * vertices are camera-relative because the stage matrix supplies the view.
      */
     public static void renderShieldStage(PoseStack poseStack, Matrix4f projection,
                                          Vec3 camera, Vec3 center) {
@@ -189,14 +189,14 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
         float time = (entity.tickCount + partialTick) * 0.065F;
         poseStack.translate(0.0D, 0.55D, 0.0D);
         poseStack.mulPose(Axis.YP.rotation(time));
-        draw(poseStack, buffers, HORIZONTAL_RING, 45, 235, 255, 155);
-        draw(poseStack, buffers, OUTER_HORIZONTAL_RING, 175, 85, 255, 145);
+        draw(poseStack, buffers, HORIZONTAL_RING, 45, 220, 255, 155);
+        draw(poseStack, buffers, OUTER_HORIZONTAL_RING, 82, 229, 255, 145);
         poseStack.mulPose(Axis.XP.rotation(time * 0.73F));
-        draw(poseStack, buffers, VERTICAL_RING, 45, 235, 255, 145);
+        draw(poseStack, buffers, VERTICAL_RING, 45, 220, 255, 145);
         poseStack.mulPose(Axis.YP.rotation(-time * 1.4F));
-        draw(poseStack, buffers, OUTER_VERTICAL_RING, 175, 85, 255, 135);
+        draw(poseStack, buffers, OUTER_VERTICAL_RING, 82, 229, 255, 135);
         poseStack.mulPose(Axis.ZP.rotation(time * 0.51F));
-        draw(poseStack, buffers, VERTICAL_RING, 115, 120, 255, 120);
+        draw(poseStack, buffers, VERTICAL_RING, 115, 240, 255, 120);
     }
 
     private static void draw(PoseStack poseStack, MultiBufferSource buffers,
