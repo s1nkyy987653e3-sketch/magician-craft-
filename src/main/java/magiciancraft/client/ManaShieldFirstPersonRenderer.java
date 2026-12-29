@@ -4,27 +4,29 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import magiciancraft.MagicianCraft;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /** First-person Mana Shield visibility as a soft screen-edge energy vignette. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID, value = Dist.CLIENT)
 public final class ManaShieldFirstPersonRenderer {
-    private static final int BAND_COUNT = 8;
-    private static final int BAND_WIDTH = 3;
+    private static final int BAND_COUNT = 24;
+    private static final int BAND_WIDTH = 1;
+    private static final ResourceLocation MANA_BAR_OVERLAY =
+            new ResourceLocation(MagicianCraft.MODID, "mana_bar");
 
     private ManaShieldFirstPersonRenderer() {
     }
 
     @SubscribeEvent
     public static void renderOverlay(RenderGuiOverlayEvent.Post event) {
-        // ForgeGui emits one Post event per registered overlay. Drawing after
-        // the health row keeps this effect in the normal HUD pass without
-        // drawing it once for every overlay.
-        if (!VanillaGuiOverlay.PLAYER_HEALTH.id().equals(event.getOverlay().id())) {
+        // ForgeGui emits one Post event per registered overlay. The mod's
+        // mana-bar overlay is registered unconditionally, so this remains a
+        // single guaranteed HUD pass even when its survival elements are hidden.
+        if (!MANA_BAR_OVERLAY.equals(event.getOverlay().id())) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
