@@ -24,6 +24,17 @@ class MiningSkillsTest {
     }
 
     @Test
+    void miningSpeedPassiveRequiresManaMode() {
+        SkillDataImpl data = new SkillDataImpl();
+        data.unlock("mining_speed_4");
+        assertEquals(1.0F, MiningSkills.speedMultiplier(data));
+        data.setManaActive(true);
+        assertEquals(1.20F, MiningSkills.speedMultiplier(data));
+        data.setCurrentMana(0.0F);
+        assertEquals(1.0F, MiningSkills.speedMultiplier(data));
+    }
+
+    @Test
     void bareHandTiersCoverRequestedBlockFamilies() {
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:stone"));
         assertEquals(1, MiningSkills.requiredHarvestTier("minecraft:cobblestone"));

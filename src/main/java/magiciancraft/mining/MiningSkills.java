@@ -127,6 +127,11 @@ public final class MiningSkills {
         return data == null ? 0 : SkillTiers.highestTier(data, "mining_speed", MAX_SPEED_TIER);
     }
 
+    /** Resolves the effective passive multiplier; unlocked nodes are inert outside Mana Mode. */
+    public static float speedMultiplier(SkillData data) {
+        return data == null || !data.isManaActive() ? 1.0F : speedMultiplier(speedTier(data));
+    }
+
     /** Tier one is +5%, tier two +10%, tier three +15%, and tier four caps at +20%. */
     public static float speedMultiplier(int tier) {
         int clamped = Math.max(0, Math.min(MAX_SPEED_TIER, tier));

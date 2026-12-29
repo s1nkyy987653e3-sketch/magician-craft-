@@ -32,7 +32,7 @@ public final class SkillModifiers {
         clearModModifiers(player, SkillAttributes.MANA_REGEN.get());
         clearModModifiers(player, Attributes.MOVEMENT_SPEED);
         clearModModifiers(player, Attributes.ATTACK_DAMAGE);
-        boolean manaPassivesActive = data != null && data.isManaActive();
+        boolean manaPassivesActive = areManaPassivesActive(data);
         for (SkillNode node : SkillNode.all()) {
             // Use the same alias-aware check as combat and mining lookups.
             boolean enabled = data != null && data.isUnlocked(node.getId());
@@ -57,6 +57,11 @@ public final class SkillModifiers {
                 }
             }
         }
+    }
+
+    /** Movement and mining passives are unlocked skills, but work only in Mana Mode. */
+    static boolean areManaPassivesActive(SkillData data) {
+        return data != null && data.isManaActive();
     }
 
     private static void clearModModifiers(Player player, Attribute attribute) {
