@@ -46,9 +46,12 @@ jobs:
               grep -E -A8 -B2 'FAILED|AssertionError|expected:|Test.*>' build-output.log || true
             } > /tmp/err.txt
             if [ ! -s /tmp/err.txt ]; then tail -n 40 build-output.log > /tmp/err.txt; fi
-            tr '\n' ' ' < /tmp/err.txt | sed 's/%/%25/g; s/  */ /g' | fold -w 350 | while IFS= read -r chunk; do
-              echo "::error::[build] $chunk"
-            done
+            # Keep each compiler diagnostic intact. Folding several diagnostics
+            # into one annotation previously hid the file and symbol details.
+            while IFS= read -r diagnostic; do
+              diagnostic=$(printf '%s' "$diagnostic" | sed 's/%/%25/g; s/\r//g')
+              echo "::error::[build] $diagnostic"
+            done < <(grep -E 'error:|\.java:[0-9]+:|FAILED|AssertionError|expected:|Test.*>' /tmp/err.txt || true)
             exit "$code"
           fi
 

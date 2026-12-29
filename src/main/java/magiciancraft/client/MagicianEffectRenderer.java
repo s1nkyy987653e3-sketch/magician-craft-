@@ -133,8 +133,9 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
      * has the world depth buffer; RenderHandEvent runs after vanilla clears it.
      * Vertices are camera-relative because the stage matrix supplies the view.
      */
-    public static void renderShieldStage(Matrix4f view, Matrix4f projection,
+    public static void renderShieldStage(PoseStack poseStack, Matrix4f projection,
                                          Vec3 camera, Vec3 center) {
+        Matrix4f view = poseStack.last().pose();
         boolean oldDepthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         boolean oldDepthTest = GL11.glGetBoolean(GL11.GL_DEPTH_TEST);
         boolean oldBlend = GL11.glGetBoolean(GL11.GL_BLEND);
