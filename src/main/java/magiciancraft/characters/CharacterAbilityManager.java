@@ -36,6 +36,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class CharacterAbilityManager {
     public static final float DASH_MANA_COST = 10.0F;
     public static final int DASH_COOLDOWN_TICKS = 20;
+    /** Legacy balance metadata; movement now uses the synchronized impulse below. */
+    @Deprecated
+    public static final double DASH_DISTANCE = 3.0D;
     public static final double DASH_IMPULSE = 1.4D;
     public static final float SOFT_LANDING_MANA_COST = 5.0F;
     public static final float DOUBLE_JUMP_MANA_COST = 12.0F;
