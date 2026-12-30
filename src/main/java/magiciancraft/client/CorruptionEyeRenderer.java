@@ -2,6 +2,7 @@ package magiciancraft.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import magiciancraft.MagicianCraft;
 import magiciancraft.invasion.NightInvasionManager;
 import net.minecraft.client.renderer.LightTexture;
@@ -31,7 +32,7 @@ public final class CorruptionEyeRenderer {
     @SubscribeEvent
     @SuppressWarnings("rawtypes")
     public static void renderEyes(RenderLivingEvent.Post event) {
-        if (!(event.getEntity() instanceof Mob mob) || !NightInvasionManager.isCorrupted(mob)
+        if (!(event.getEntity() instanceof Mob mob) || !NightInvasionManager.isCorruptedVisual(mob)
                 || mob.isInvisible()) {
             return;
         }
@@ -40,6 +41,9 @@ public final class CorruptionEyeRenderer {
         VertexConsumer consumer = buffers.getBuffer(EYE_RENDER_TYPE);
         poseStack.pushPose();
         try {
+            // Post fires after the model pose is popped, leaving entity space.
+            // Rotate the front-facing quads to follow the synced head yaw.
+            poseStack.mulPose(Axis.YP.rotationDegrees(-mob.getYHeadRot()));
             Matrix4f matrix = poseStack.last().pose();
             Matrix3f normals = poseStack.last().normal();
             float eyeY = mob.getEyeHeight() - 0.12F;

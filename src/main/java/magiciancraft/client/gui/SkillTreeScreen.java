@@ -232,7 +232,8 @@ public final class SkillTreeScreen extends Screen {
     private boolean drawExperienceBars(GuiGraphics graphics, int mouseX, int mouseY) {
         int barWidth = Math.min(150, Math.max(90, width / 4));
         int x = 8;
-        int y = height - 88;
+        int categoryCount = ExperienceCategory.values().length;
+        int y = height - 28 - (categoryCount - 1) * 20;
         boolean tooltipVisible = false;
         for (ExperienceCategory category : ExperienceCategory.values()) {
             CategoryExperience progress = ClientSkillData.getProgress(category);

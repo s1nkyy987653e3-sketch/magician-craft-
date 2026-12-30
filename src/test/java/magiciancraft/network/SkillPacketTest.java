@@ -128,7 +128,8 @@ class SkillPacketTest {
                             ExperienceCategory.COMBAT, new CategoryExperience(75.5F, 2),
                             ExperienceCategory.MANA, new CategoryExperience(20.0F, 1),
                             ExperienceCategory.CHARACTER, new CategoryExperience(5.0F, 0),
-                            ExperienceCategory.MINING, new CategoryExperience(12.0F, 1)), 2,
+                            ExperienceCategory.MINING, new CategoryExperience(12.0F, 1),
+                            ExperienceCategory.MAGIC, new CategoryExperience(33.0F, 2)), 2,
                     MagicStance.COMBAT), buffer);
             SyncSkillsS2CPacket decoded = SyncSkillsS2CPacket.decode(buffer);
             assertEquals(Set.of("root", "mana_root"), decoded.getUnlockedSkills());
@@ -142,11 +143,11 @@ class SkillPacketTest {
                             case MANA -> 20.0F;
                             case CHARACTER -> 5.0F;
                             case MINING -> 12.0F;
-                            case MAGIC -> 0.0F;
+                            case MAGIC -> 33.0F;
                         }, switch (category) {
-                            case COMBAT -> 2;
+                            case COMBAT, MAGIC -> 2;
                             case MANA, MINING -> 1;
-                            case CHARACTER, MAGIC -> 0;
+                            case CHARACTER -> 0;
                         }), decoded.getProgress(category));
             }
         } finally {

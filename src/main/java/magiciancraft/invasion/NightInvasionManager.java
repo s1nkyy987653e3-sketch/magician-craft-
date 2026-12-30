@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,7 +30,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -53,6 +54,8 @@ public final class NightInvasionManager {
     private static final String STATS_KEY = "MagicianCraftStatsApplied";
     private static final String DROP_KEY = "MagicianCraftRewardClaimed";
     private static final String XP_KEY = "MagicianCraftBonusXp";
+    private static final String ZOMBIE_NAME_KEY = "entity.magiciancraft.corrupted_zombie";
+    private static final String SKELETON_NAME_KEY = "entity.magiciancraft.corrupted_skeleton";
     private static final UUID SPEED_MODIFIER_ID = UUID.fromString("4e7b3e1f-7b3f-4b2f-9f4f-000000000001");
     private static final UUID KNOCKBACK_MODIFIER_ID = UUID.fromString("4e7b3e1f-7b3f-4b2f-9f4f-000000000002");
 
@@ -87,7 +90,7 @@ public final class NightInvasionManager {
     public static void levelTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END
                 || !(event.level instanceof ServerLevel level)
-                || level.dimension() != Level.OVERWORLD) {
+                || !Level.OVERWORLD.equals(level.dimension())) {
             return;
         }
         long dayTime = level.getDayTime();
@@ -101,10 +104,8 @@ public final class NightInvasionManager {
                 recipients.add(player);
             }
         }
-        // Do not consume the once-per-night trigger when nobody eligible is
-        // online. A player who joins later still gets the normal midnight wave
-        // on the next exact-midnight tick only if the world clock is replayed;
-        // this guard primarily avoids saving a completely empty invasion.
+        // Do not consume the once-per-night trigger for a completely empty
+        // world. Recipients are captured together at the exact midnight tick.
         if (recipients.isEmpty()) {
             return;
         }
@@ -186,8 +187,7 @@ public final class NightInvasionManager {
         mob.setPersistenceRequired();
         mob.setGlowingTag(true);
         mob.setCustomName(Component.translatable(mob instanceof Zombie
-                        ? "entity.magiciancraft.corrupted_zombie"
-                        : "entity.magiciancraft.corrupted_skeleton")
+                        ? ZOMBIE_NAME_KEY : SKELETON_NAME_KEY)
                 .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
         ensureStats(mob);
         ensureGoal(mob);
@@ -265,8 +265,34 @@ public final class NightInvasionManager {
         return mob != null && mob.getPersistentData().getBoolean(CORRUPTION_KEY);
     }
 
+    /**
+     * Client-safe corruption check. ForgeData is saved server-side but is not
+     * automatically synced, so the synced translatable name is the visual
+     * fallback for newly tracked and reloaded entities.
+     */
+    public static boolean isCorruptedVisual(Mob mob) {
+        if (mob == null) {
+            return false;
+        }
+        if (isCorrupted(mob)) {
+            return true;
+        }
+        Component name = mob.getCustomName();
+        if (name == null || !mob.isGlowing()) {
+            return false;
+        }
+        if (name instanceof TranslatableComponent translatable) {
+            String key = translatable.getKey();
+            if (ZOMBIE_NAME_KEY.equals(key) || SKELETON_NAME_KEY.equals(key)) {
+                return true;
+            }
+        }
+        return name.getString().equals(Component.translatable(ZOMBIE_NAME_KEY).getString())
+                || name.getString().equals(Component.translatable(SKELETON_NAME_KEY).getString());
+    }
+
     @SubscribeEvent
-    public static void livingDeath(LivingDeathEvent event) {
+    public static void livingDrops(LivingDropsEvent event) {
         if (!(event.getEntity() instanceof Mob mob) || !isCorrupted(mob)
                 || !(mob.level() instanceof ServerLevel level)) {
             return;
@@ -277,9 +303,7 @@ public final class NightInvasionManager {
         }
         ItemEntity shard = new ItemEntity(level, mob.getX(), mob.getY() + 0.5D, mob.getZ(),
                 new ItemStack(MagicianItems.CORRUPTION_SHARD.get()));
-        if (!level.addFreshEntity(shard)) {
-            return;
-        }
+        event.getDrops().add(shard);
         data.putBoolean(DROP_KEY, true);
 
         ServerPlayer recipient = event.getSource().getEntity() instanceof ServerPlayer player
