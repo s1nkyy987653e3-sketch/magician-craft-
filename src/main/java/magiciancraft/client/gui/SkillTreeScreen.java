@@ -310,16 +310,16 @@ public final class SkillTreeScreen extends Screen {
                 lines.add(Component.translatable("skill.magiciancraft.status.locked")
                         .withStyle(ChatFormatting.GRAY));
             }
-            if (!node.isMultiLevel() || currentLevel < node.getMaxLevel()) {
+            boolean hasNextPurchase = node.isMultiLevel()
+                    ? currentLevel < node.getMaxLevel() : currentLevel <= 0;
+            if (hasNextPurchase) {
                 int pointCost = SkillTree.getCost(node, ClientSkillData.getUnlockedSkills(),
                         ClientSkillData.getSkillLevels());
                 int diamondCost = SkillTree.getDiamondCost(node,
                         ClientSkillData.getUnlockedSkills(), ClientSkillData.getSkillLevels());
                 MutableComponent diamondText = Component.literal(Integer.toString(diamondCost));
-                if (ClientSkillData.getSkillPoints() >= pointCost
-                        && getAvailableDiamonds() < diamondCost) {
-                    // Points alone are not enough to click this node; make the
-                    // missing catalyst explicit without hiding the point price.
+                if (getAvailableDiamonds() < diamondCost) {
+                    // A missing catalyst is red regardless of the point balance.
                     diamondText.withStyle(ChatFormatting.RED);
                 }
                 lines.add(Component.translatable("skill.magiciancraft.cost",
