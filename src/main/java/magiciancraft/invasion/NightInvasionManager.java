@@ -9,13 +9,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TranslatableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Skeleton;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -277,11 +279,14 @@ public final class NightInvasionManager {
         if (isCorrupted(mob)) {
             return true;
         }
-        Component name = mob.getCustomName();
-        if (name == null || !mob.isGlowing()) {
+        if (!(mob instanceof Zombie) && !(mob instanceof Skeleton)) {
             return false;
         }
-        if (name instanceof TranslatableComponent translatable) {
+        Component name = mob.getCustomName();
+        if (name == null) {
+            return false;
+        }
+        if (name.getContents() instanceof TranslatableContents translatable) {
             String key = translatable.getKey();
             if (ZOMBIE_NAME_KEY.equals(key) || SKELETON_NAME_KEY.equals(key)) {
                 return true;
