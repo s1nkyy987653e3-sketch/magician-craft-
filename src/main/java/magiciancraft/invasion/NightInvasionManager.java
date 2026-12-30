@@ -30,10 +30,12 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingTickEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /** Server-owned Night Invasion waves, persistence, and corrupted-mob rewards. */
@@ -93,14 +95,25 @@ public final class NightInvasionManager {
             return;
         }
         long night = nightForDayTime(dayTime);
+        List<ServerPlayer> recipients = new ArrayList<>();
+        for (Player candidate : level.players()) {
+            if (candidate instanceof ServerPlayer player && isActive(player, level)) {
+                recipients.add(player);
+            }
+        }
+        // Do not consume the once-per-night trigger when nobody eligible is
+        // online. A player who joins later still gets the normal midnight wave
+        // on the next exact-midnight tick only if the world clock is replayed;
+        // this guard primarily avoids saving a completely empty invasion.
+        if (recipients.isEmpty()) {
+            return;
+        }
         InvasionSavedData saved = getSavedData(level);
         if (!saved.tryStartNight(night, dayTime)) {
             return;
         }
-        for (Player candidate : level.players()) {
-            if (candidate instanceof ServerPlayer player && isActive(player, level)) {
-                triggerInvation(level, player, night);
-            }
+        for (ServerPlayer player : recipients) {
+            triggerInvasion(level, player, night);
         }
     }
 
@@ -114,8 +127,8 @@ public final class NightInvasionManager {
                 && !player.isRemoved() && !player.isSpectator();
     }
 
-    private static void triggerInvation(ServerLevel level, ServerPlayer player, long night) {
-        level.playSound(null, player.blockPosition(), SoundEvents.RAID_HORN,
+    private static void triggerInvasion(ServerLevel level, ServerPlayer player, long night) {
+        level.playSound(null, player.blockPosition(), SoundEvents.RAID_HORN.value(),
                 SoundSource.HOSTILE, 1.0F, 0.8F);
         Component title = Component.translatable("message.magiciancraft.night_invasion.title", night)
                 .withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
@@ -228,7 +241,7 @@ public final class NightInvasionManager {
     }
 
     @SubscribeEvent
-    public static void livingTick(LivingTickEvent event) {
+    public static void livingTick(LivingEvent.LivingTickEvent event) {
         if (!(event.getEntity() instanceof Mob mob)
                 || !(mob.level() instanceof ServerLevel level) || !isCorrupted(mob)) {
             return;
@@ -276,7 +289,7 @@ public final class NightInvasionManager {
             if (bonus <= 0.0F) {
                 bonus = bonusXpForNight(data.getLong(NIGHT_KEY));
             }
-            ExperienceManager.addXp(recipient, ExperienceCategory.MANA, bonus);
+            ExperienceManager.addXp(recipient, ExperienceCategory.MAGIC, bonus);
             recipient.displayClientMessage(Component.translatable(
                     "message.magiciancraft.corruption_xp", bonus), true);
         }

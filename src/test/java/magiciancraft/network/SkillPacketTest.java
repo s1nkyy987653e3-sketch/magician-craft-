@@ -142,10 +142,11 @@ class SkillPacketTest {
                             case MANA -> 20.0F;
                             case CHARACTER -> 5.0F;
                             case MINING -> 12.0F;
+                            case MAGIC -> 0.0F;
                         }, switch (category) {
                             case COMBAT -> 2;
                             case MANA, MINING -> 1;
-                            case CHARACTER -> 0;
+                            case CHARACTER, MAGIC -> 0;
                         }), decoded.getProgress(category));
             }
         } finally {

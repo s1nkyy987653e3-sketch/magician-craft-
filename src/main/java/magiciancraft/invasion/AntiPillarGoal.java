@@ -4,31 +4,37 @@ import magiciancraft.MagicianCraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Anti-pillaring tether used by corrupted ground mobs.
  *
- * <p>The column test is deliberately a local shape test: a support with a
- * narrow footprint and a short vertical column is treated as a constructed
- * pillar, rather than trying to infer block placement metadata which vanilla
- * does not store. The target must also be more than three blocks above the mob.</p>
+ * <p>Forge placement/break events identify player-built blocks during the
+ * current session. The narrow-column geometry and natural-material fallback
+ * also cover older worlds, where vanilla stores no placement metadata. The
+ * target must be more than three blocks above the mob.</p>
  */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class AntiPillarGoal extends Goal {
@@ -38,8 +44,13 @@ public final class AntiPillarGoal extends Goal {
     private static final int MAX_COLUMN_FOOTPRINT = 4;
     private static final int MIN_COLUMN_HEIGHT = 3;
     private static final long RETARGET_DELAY_TICKS = 100L;
+    private static final long CANCEL_DELAY_TICKS = 40L;
+    private static final int MAX_TRACKED_PLACEMENTS = 4096;
 
     private static final Map<UUID, AntiPillarGoal> WINDUPS = new ConcurrentHashMap<>();
+    /** Player-placed blocks are the only placement metadata available to Forge. */
+    private static final Map<ResourceKey<Level>, Set<BlockPos>> NON_TERRAIN_BLOCKS =
+            new ConcurrentHashMap<>();
 
     private final Mob mob;
     private ServerPlayer target;
@@ -59,7 +70,7 @@ public final class AntiPillarGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        return !cancelled && target != null && windupTicks > 0
+        return validMob() && !cancelled && target != null && windupTicks > 0
                 && isPillaring(target, mob);
     }
 
@@ -74,7 +85,7 @@ public final class AntiPillarGoal extends Goal {
         windupTicks = WINDUP_TICKS;
         AntiPillarGoal previous = WINDUPS.put(target.getUUID(), this);
         if (previous != null && previous != this) {
-            previous.cancelled = true;
+            previous.cancel();
         }
     }
 
@@ -116,6 +127,7 @@ public final class AntiPillarGoal extends Goal {
         goal.cancelled = true;
         goal.target = null;
         goal.windupTicks = 0;
+        goal.nextAllowedTick = player.level().getGameTime() + CANCEL_DELAY_TICKS;
         return true;
     }
 
@@ -130,6 +142,7 @@ public final class AntiPillarGoal extends Goal {
         cancelled = true;
         target = null;
         windupTicks = 0;
+        nextAllowedTick = mob.level().getGameTime() + CANCEL_DELAY_TICKS;
     }
 
     private boolean validMob() {
@@ -187,7 +200,7 @@ public final class AntiPillarGoal extends Goal {
     }
 
     private static boolean isNarrowElevatedColumn(ServerLevel level, BlockPos support, Mob mob) {
-        if (support.getY() <= mob.getY() + ELEVATION_REQUIRED - 1.0D) {
+        if (support.getY() <= mob.getY()) {
             return false;
         }
         int footprint = 0;
@@ -201,14 +214,66 @@ public final class AntiPillarGoal extends Goal {
         if (!isNarrowFootprint(footprint)) {
             return false;
         }
+
+        boolean trackedPlacement = isTrackedPlacement(level, support);
+        boolean nonNaturalMaterial = !isNaturalTerrain(level.getBlockState(support));
         int height = 0;
         for (int i = 0; i < 12; i++) {
-            if (!isSolid(level, support.below(i))) {
+            BlockPos columnBlock = support.below(i);
+            if (!isSolid(level, columnBlock)) {
                 break;
             }
             height++;
+            trackedPlacement |= isTrackedPlacement(level, columnBlock);
+            nonNaturalMaterial |= !isNaturalTerrain(level.getBlockState(columnBlock));
         }
-        return hasMinimumColumnHeight(height);
+        if (!hasMinimumColumnHeight(height)) {
+            return false;
+        }
+        // New placements have explicit Forge metadata. For older worlds, use
+        // the narrow isolated shape plus non-natural material as a fallback;
+        // common natural terrain spires are not anti-pillaring targets.
+        return trackedPlacement || nonNaturalMaterial;
+    }
+
+    private static boolean isTrackedPlacement(ServerLevel level, BlockPos pos) {
+        Set<BlockPos> placements = NON_TERRAIN_BLOCKS.get(level.dimension());
+        return placements != null && placements.contains(pos);
+    }
+
+    private static boolean isNaturalTerrain(BlockState state) {
+        return state.is(BlockTags.DIRT) || state.is(BlockTags.SAND)
+                || state.is(BlockTags.BASE_STONE_OVERWORLD)
+                || state.is(BlockTags.BASE_STONE_NETHER)
+                || state.is(Blocks.GRAVEL) || state.is(Blocks.SNOW_BLOCK)
+                || state.is(Blocks.ICE) || state.is(Blocks.END_STONE);
+    }
+
+    @SubscribeEvent
+    public static void blockPlaced(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer)
+                || !(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        Set<BlockPos> placements = NON_TERRAIN_BLOCKS.computeIfAbsent(level.dimension(),
+                ignored -> ConcurrentHashMap.newKeySet());
+        if (placements.size() >= MAX_TRACKED_PLACEMENTS) {
+            // The geometric fallback remains available if an old, large build
+            // exceeds the bounded placement cache.
+            placements.clear();
+        }
+        placements.add(event.getPos().immutable());
+    }
+
+    @SubscribeEvent
+    public static void blockBroken(BlockEvent.BreakEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        Set<BlockPos> placements = NON_TERRAIN_BLOCKS.get(level.dimension());
+        if (placements != null) {
+            placements.remove(event.getPos());
+        }
     }
 
     public static boolean isNarrowFootprint(int solidBlocks) {
@@ -315,5 +380,6 @@ public final class AntiPillarGoal extends Goal {
     @SubscribeEvent
     public static void serverStopping(ServerStoppingEvent event) {
         WINDUPS.clear();
+        NON_TERRAIN_BLOCKS.clear();
     }
 }

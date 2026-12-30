@@ -2,12 +2,13 @@ package magiciancraft.experience;
 
 import net.minecraft.network.chat.Component;
 
-/** The four independent progression tracks. */
+/** The independent progression tracks, including invasion bonus Magic XP. */
 public enum ExperienceCategory {
     COMBAT("combat", 0xD95555),
     MANA("mana", 0xE3C34A),
     CHARACTER("character", 0x62B5E5),
-    MINING("mining", 0x9BC53D);
+    MINING("mining", 0x9BC53D),
+    MAGIC("magic", 0xA855F7);
 
     private final String id;
     private final int color;

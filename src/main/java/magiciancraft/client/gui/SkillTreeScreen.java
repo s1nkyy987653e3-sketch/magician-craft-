@@ -228,7 +228,7 @@ public final class SkillTreeScreen extends Screen {
         graphics.drawString(font, text, x, 8, 0xFFFFD54A);
     }
 
-    /** Draws four unscaled XP bars along the bottom edge and returns whether one is hovered. */
+    /** Draws the XP bars along the bottom edge and returns whether one is hovered. */
     private boolean drawExperienceBars(GuiGraphics graphics, int mouseX, int mouseY) {
         int barWidth = Math.min(150, Math.max(90, width / 4));
         int x = 8;
