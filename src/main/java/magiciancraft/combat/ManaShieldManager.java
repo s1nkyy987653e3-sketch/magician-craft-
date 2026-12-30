@@ -7,6 +7,7 @@ import magiciancraft.entity.MagicianEffectEntities;
 import magiciancraft.entity.ManaShieldAuraEntity;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
+import magiciancraft.invasion.AntiPillarGoal;
 import magiciancraft.mana.ManaManager;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.network.SyncManaShieldS2CPacket;
@@ -389,6 +390,7 @@ public final class ManaShieldManager {
             return false;
         }
         DEFLECTED_CREEPERS.put(creeper.getUUID(), tick);
+        AntiPillarGoal.cancelForPlayer(player);
 
         Vec3 outward = outwardDirection(player, creeper);
         Vec3 recoil = new Vec3(outward.x * 0.8D, 0.25D, outward.z * 0.8D);
@@ -423,6 +425,7 @@ public final class ManaShieldManager {
     private static boolean perfectParry(ServerPlayer player, ShieldState state, Mob attacker,
                                         DamageSource source, float amount, long tick) {
         BLOCKED_HITS.put(player.getUUID(), new BlockedHit(tick, source));
+        AntiPillarGoal.cancelForPlayer(player);
         stunAttacker(attacker);
         if (player.level() instanceof ServerLevel level) {
             emitBlock(level, player);

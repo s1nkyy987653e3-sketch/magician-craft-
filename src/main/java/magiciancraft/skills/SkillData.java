@@ -77,6 +77,11 @@ public interface SkillData {
 
     void setMagicStance(MagicStance stance);
 
+    /** Whether this airborne period has already used its single Air Dash. */
+    boolean hasAirDashed();
+
+    void setHasAirDashed(boolean hasAirDashed);
+
     int getCritCycle();
 
     void setCritCycle(int critCycle);

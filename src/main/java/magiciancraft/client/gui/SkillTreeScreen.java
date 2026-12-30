@@ -8,9 +8,12 @@ import magiciancraft.experience.ExperienceManager;
 import magiciancraft.skills.SkillNode;
 import magiciancraft.skills.SkillTree;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -95,7 +98,15 @@ public final class SkillTreeScreen extends Screen {
 
     public boolean isAvailable(SkillNode node) {
         return SkillTree.canUnlock(node, ClientSkillData.getUnlockedSkills(),
-                ClientSkillData.getSkillPoints(), ClientSkillData.getSkillLevels());
+                ClientSkillData.getSkillPoints(), ClientSkillData.getSkillLevels(),
+                getAvailableDiamonds());
+    }
+
+    /** Vanilla inventory synchronization is sufficient for this non-authoritative display. */
+    public int getAvailableDiamonds() {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.player == null ? 0
+                : minecraft.player.getInventory().countItem(Items.DIAMOND);
     }
 
     /** Shows the purchased level of a consolidated node, or its legacy tier. */
@@ -299,9 +310,20 @@ public final class SkillTreeScreen extends Screen {
                         .withStyle(ChatFormatting.GRAY));
             }
             if (!node.isMultiLevel() || currentLevel < node.getMaxLevel()) {
+                int pointCost = SkillTree.getCost(node, ClientSkillData.getUnlockedSkills(),
+                        ClientSkillData.getSkillLevels());
+                int diamondCost = SkillTree.getDiamondCost(node,
+                        ClientSkillData.getUnlockedSkills(), ClientSkillData.getSkillLevels());
+                MutableComponent diamondText = Component.literal(Integer.toString(diamondCost));
+                if (ClientSkillData.getSkillPoints() >= pointCost
+                        && getAvailableDiamonds() < diamondCost) {
+                    // Points alone are not enough to click this node; make the
+                    // missing catalyst explicit without hiding the point price.
+                    diamondText.withStyle(ChatFormatting.RED);
+                }
                 lines.add(Component.translatable("skill.magiciancraft.cost",
-                        SkillTree.getCost(node, ClientSkillData.getUnlockedSkills(),
-                                ClientSkillData.getSkillLevels())));
+                        pointCost, diamondText).withStyle(available
+                        ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
             }
             graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;

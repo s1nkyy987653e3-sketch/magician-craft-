@@ -1,0 +1,331 @@
+package magiciancraft.invasion;
+
+import magiciancraft.MagicianCraft;
+import magiciancraft.entity.MagicianItems;
+import magiciancraft.experience.ExperienceCategory;
+import magiciancraft.experience.ExperienceManager;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Skeleton;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingTickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import java.util.UUID;
+
+/** Server-owned Night Invasion waves, persistence, and corrupted-mob rewards. */
+@Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
+public final class NightInvasionManager {
+    public static final long DAY_LENGTH = 24000L;
+    public static final long MIDNIGHT = 18000L;
+    public static final int FIRST_INVASION_NIGHT = 2;
+    public static final double MIN_SPAWN_RADIUS = 16.0D;
+    public static final double MAX_SPAWN_RADIUS = 24.0D;
+
+    private static final String DATA_KEY = MagicianCraft.MODID + "_night_invasion";
+    private static final String CORRUPTION_KEY = "MagicianCraftCorruption";
+    private static final String NIGHT_KEY = "MagicianCraftNight";
+    private static final String STATS_KEY = "MagicianCraftStatsApplied";
+    private static final String DROP_KEY = "MagicianCraftRewardClaimed";
+    private static final String XP_KEY = "MagicianCraftBonusXp";
+    private static final UUID SPEED_MODIFIER_ID = UUID.fromString("4e7b3e1f-7b3f-4b2f-9f4f-000000000001");
+    private static final UUID KNOCKBACK_MODIFIER_ID = UUID.fromString("4e7b3e1f-7b3f-4b2f-9f4f-000000000002");
+
+    private NightInvasionManager() {
+    }
+
+    /** Day one is peaceful; only the exact midnight of Night 2 onward starts a wave. */
+    public static boolean shouldTrigger(long dayTime) {
+        return dayTime % DAY_LENGTH == MIDNIGHT
+                && nightForDayTime(dayTime) >= FIRST_INVASION_NIGHT;
+    }
+
+    public static long nightForDayTime(long dayTime) {
+        return Math.floorDiv(dayTime, DAY_LENGTH) + 1L;
+    }
+
+    /** Progressive but bounded wave size for each active player. */
+    public static int mobCountForNight(long night) {
+        long safeNight = Math.max(FIRST_INVASION_NIGHT, night);
+        return (int) Math.min(24L, 2L + safeNight * 2L);
+    }
+
+    public static float healthScaleForNight(long night) {
+        return 1.0F + 0.08F * Math.max(0L, night - FIRST_INVASION_NIGHT);
+    }
+
+    public static float bonusXpForNight(long night) {
+        return 10.0F + 2.0F * Math.max(0L, night - FIRST_INVASION_NIGHT);
+    }
+
+    @SubscribeEvent
+    public static void levelTick(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END
+                || !(event.level instanceof ServerLevel level)
+                || level.dimension() != Level.OVERWORLD) {
+            return;
+        }
+        long dayTime = level.getDayTime();
+        if (!shouldTrigger(dayTime)) {
+            return;
+        }
+        long night = nightForDayTime(dayTime);
+        InvasionSavedData saved = getSavedData(level);
+        if (!saved.tryStartNight(night, dayTime)) {
+            return;
+        }
+        for (Player candidate : level.players()) {
+            if (candidate instanceof ServerPlayer player && isActive(player, level)) {
+                triggerInvation(level, player, night);
+            }
+        }
+    }
+
+    private static InvasionSavedData getSavedData(ServerLevel level) {
+        return level.getServer().overworld().getDataStorage().computeIfAbsent(
+                InvasionSavedData::new, InvasionSavedData::new, DATA_KEY);
+    }
+
+    private static boolean isActive(ServerPlayer player, ServerLevel level) {
+        return player != null && player.level() == level && player.isAlive()
+                && !player.isRemoved() && !player.isSpectator();
+    }
+
+    private static void triggerInvation(ServerLevel level, ServerPlayer player, long night) {
+        level.playSound(null, player.blockPosition(), SoundEvents.RAID_HORN,
+                SoundSource.HOSTILE, 1.0F, 0.8F);
+        Component title = Component.translatable("message.magiciancraft.night_invasion.title", night)
+                .withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
+        player.connection.send(new ClientboundSetTitleTextPacket(title));
+        player.displayClientMessage(Component.translatable(
+                "message.magiciancraft.night_invasion.announcement", night), false);
+
+        int count = mobCountForNight(night);
+        for (int i = 0; i < count; i++) {
+            boolean skeleton = (i & 1) == 1;
+            Mob mob = skeleton ? new Skeleton(EntityType.SKELETON, level)
+                    : new Zombie(EntityType.ZOMBIE, level);
+            BlockPos spawn = findSpawnPosition(level, player);
+            if (spawn == null) {
+                continue;
+            }
+            mob.moveTo(spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
+                    level.getRandom().nextFloat() * 360.0F, 0.0F);
+            corrupt(mob, player, night);
+            level.addFreshEntity(mob);
+        }
+    }
+
+    private static BlockPos findSpawnPosition(ServerLevel level, ServerPlayer player) {
+        for (int attempt = 0; attempt < 12; attempt++) {
+            double angle = level.getRandom().nextDouble() * Math.PI * 2.0D;
+            double radius = MIN_SPAWN_RADIUS + level.getRandom().nextDouble()
+                    * (MAX_SPAWN_RADIUS - MIN_SPAWN_RADIUS);
+            int x = (int) Math.floor(player.getX() + Math.cos(angle) * radius);
+            int z = (int) Math.floor(player.getZ() + Math.sin(angle) * radius);
+            int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+            BlockPos surface = new BlockPos(x, y, z);
+            if (isSpawnable(level, surface)) {
+                return surface;
+            }
+            if (isSpawnable(level, surface.above())) {
+                return surface.above();
+            }
+        }
+        return null;
+    }
+
+    private static boolean isSpawnable(ServerLevel level, BlockPos pos) {
+        return level.getBlockState(pos).isAir()
+                && level.getBlockState(pos.above()).isAir()
+                && level.getBlockState(pos.below()).isSolidRender(level, pos.below());
+    }
+
+    private static void corrupt(Mob mob, ServerPlayer player, long night) {
+        CompoundTag data = mob.getPersistentData();
+        data.putBoolean(CORRUPTION_KEY, true);
+        data.putLong(NIGHT_KEY, night);
+        data.putFloat(XP_KEY, bonusXpForNight(night));
+        data.putBoolean(STATS_KEY, false);
+        mob.setPersistenceRequired();
+        mob.setGlowingTag(true);
+        mob.setCustomName(Component.translatable(mob instanceof Zombie
+                        ? "entity.magiciancraft.corrupted_zombie"
+                        : "entity.magiciancraft.corrupted_skeleton")
+                .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
+        ensureStats(mob);
+        ensureGoal(mob);
+        mob.setTarget(player);
+    }
+
+    /** Reapplies runtime goals after chunk/entity reloads without duplicating them. */
+    private static void ensureGoal(Mob mob) {
+        boolean attached = mob.goalSelector.getAvailableGoals().stream()
+                .anyMatch(wrapped -> wrapped.getGoal() instanceof AntiPillarGoal);
+        if (!attached) {
+            mob.goalSelector.addGoal(2, new AntiPillarGoal(mob));
+        }
+    }
+
+    private static void ensureStats(Mob mob) {
+        CompoundTag data = mob.getPersistentData();
+        if (data.getBoolean(STATS_KEY)) {
+            return;
+        }
+        long night = Math.max(FIRST_INVASION_NIGHT, data.getLong(NIGHT_KEY));
+        float scale = healthScaleForNight(night);
+        AttributeInstance health = mob.getAttribute(Attributes.MAX_HEALTH);
+        if (health != null) {
+            health.setBaseValue(health.getBaseValue() * scale);
+            mob.setHealth((float) health.getBaseValue());
+        }
+        AttributeInstance damage = mob.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (damage != null) {
+            damage.setBaseValue(damage.getBaseValue() * (1.0D + 0.04D * (night - FIRST_INVASION_NIGHT)));
+        }
+        addModifier(mob, Attributes.MOVEMENT_SPEED, SPEED_MODIFIER_ID,
+                "MagicianCraft Corruption Speed", 0.25D, AttributeModifier.Operation.MULTIPLY_TOTAL);
+        addModifier(mob, Attributes.KNOCKBACK_RESISTANCE, KNOCKBACK_MODIFIER_ID,
+                "MagicianCraft Corruption Resistance", 0.50D, AttributeModifier.Operation.ADDITION);
+        data.putBoolean(STATS_KEY, true);
+    }
+
+    private static void addModifier(Mob mob, net.minecraft.world.entity.ai.attributes.Attribute attribute,
+                                    UUID id, String name, double amount,
+                                    AttributeModifier.Operation operation) {
+        AttributeInstance instance = mob.getAttribute(attribute);
+        if (instance == null) {
+            return;
+        }
+        AttributeModifier previous = instance.getModifier(id);
+        if (previous != null) {
+            instance.removeModifier(previous);
+        }
+        instance.addPermanentModifier(new AttributeModifier(id, name, amount, operation));
+    }
+
+    @SubscribeEvent
+    public static void livingTick(LivingTickEvent event) {
+        if (!(event.getEntity() instanceof Mob mob)
+                || !(mob.level() instanceof ServerLevel level) || !isCorrupted(mob)) {
+            return;
+        }
+        ensureStats(mob);
+        ensureGoal(mob);
+        // Two eye-height portal particles read as a purple glow, while the
+        // lower trail makes the corruption visible without custom renderers.
+        if (Math.floorMod(level.getGameTime() + mob.getUUID().hashCode(), 4L) == 0L) {
+            Vec3 eyes = mob.getEyePosition();
+            level.sendParticles(ParticleTypes.PORTAL, eyes.x - 0.12D, eyes.y, eyes.z,
+                    1, 0.0D, 0.0D, 0.0D, 0.0D);
+            level.sendParticles(ParticleTypes.PORTAL, eyes.x + 0.12D, eyes.y, eyes.z,
+                    1, 0.0D, 0.0D, 0.0D, 0.0D);
+            level.sendParticles(ParticleTypes.PORTAL, mob.getX(), mob.getY() + 0.25D, mob.getZ(),
+                    2, 0.25D, 0.35D, 0.25D, 0.01D);
+        }
+    }
+
+    public static boolean isCorrupted(Mob mob) {
+        return mob != null && mob.getPersistentData().getBoolean(CORRUPTION_KEY);
+    }
+
+    @SubscribeEvent
+    public static void livingDeath(LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof Mob mob) || !isCorrupted(mob)
+                || !(mob.level() instanceof ServerLevel level)) {
+            return;
+        }
+        CompoundTag data = mob.getPersistentData();
+        if (data.getBoolean(DROP_KEY)) {
+            return;
+        }
+        ItemEntity shard = new ItemEntity(level, mob.getX(), mob.getY() + 0.5D, mob.getZ(),
+                new ItemStack(MagicianItems.CORRUPTION_SHARD.get()));
+        if (!level.addFreshEntity(shard)) {
+            return;
+        }
+        data.putBoolean(DROP_KEY, true);
+
+        ServerPlayer recipient = event.getSource().getEntity() instanceof ServerPlayer player
+                ? player : findNearbyPlayer(level, mob);
+        if (recipient != null) {
+            float bonus = data.getFloat(XP_KEY);
+            if (bonus <= 0.0F) {
+                bonus = bonusXpForNight(data.getLong(NIGHT_KEY));
+            }
+            ExperienceManager.addXp(recipient, ExperienceCategory.MANA, bonus);
+            recipient.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.corruption_xp", bonus), true);
+        }
+    }
+
+    private static ServerPlayer findNearbyPlayer(ServerLevel level, Mob mob) {
+        ServerPlayer nearest = null;
+        double distance = 24.0D * 24.0D;
+        for (Player candidate : level.players()) {
+            if (candidate instanceof ServerPlayer player && isActive(player, level)
+                    && mob.distanceToSqr(player) <= distance) {
+                nearest = player;
+                distance = mob.distanceToSqr(player);
+            }
+        }
+        return nearest;
+    }
+
+    /** World-saved once-per-night progress, independent of loaded player entities. */
+    private static final class InvasionSavedData extends SavedData {
+        private static final String LAST_NIGHT_KEY = "LastInvasionNight";
+        private static final String LAST_DAY_TIME_KEY = "LastInvasionDayTime";
+        private long lastNight;
+        private long lastDayTime = Long.MIN_VALUE;
+
+        private InvasionSavedData() {
+        }
+
+        private InvasionSavedData(CompoundTag tag) {
+            lastNight = tag.getLong(LAST_NIGHT_KEY);
+            lastDayTime = tag.contains(LAST_DAY_TIME_KEY)
+                    ? tag.getLong(LAST_DAY_TIME_KEY) : Long.MIN_VALUE;
+        }
+
+        private boolean tryStartNight(long night, long dayTime) {
+            if (night <= lastNight) {
+                return false;
+            }
+            lastNight = night;
+            lastDayTime = dayTime;
+            setDirty();
+            return true;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag) {
+            tag.putLong(LAST_NIGHT_KEY, lastNight);
+            tag.putLong(LAST_DAY_TIME_KEY, lastDayTime);
+            return tag;
+        }
+    }
+}

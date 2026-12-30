@@ -5,6 +5,7 @@ import magiciancraft.combat.BatteringRamManager;
 import magiciancraft.combat.ManaShieldManager;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
+import magiciancraft.invasion.AntiPillarGoal;
 import magiciancraft.mana.ManaManager;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.skills.MagicStance;
@@ -42,6 +43,7 @@ public final class CharacterAbilityManager {
     @Deprecated
     public static final double DASH_DISTANCE = 3.0D;
     public static final double DASH_IMPULSE = 1.4D;
+    public static final double AIR_DASH_VERTICAL_IMPULSE = 0.15D;
     public static final float SOFT_LANDING_MANA_COST = 5.0F;
     public static final float DOUBLE_JUMP_MANA_COST = 12.0F;
     public static final float FLIGHT_DRAIN_PER_SECOND = 18.0F;
@@ -88,9 +90,14 @@ public final class CharacterAbilityManager {
 
     /** Applies a server-authoritative impulse and lets vanilla movement/collision handle it. */
     public static boolean startDash(ServerPlayer player, SkillData data) {
+        boolean airborne = player != null && !player.onGround();
+        // Landing closes the packet/tick race immediately, even if the next
+        // Dash request arrives before the regular player tick.
+        updateAirDashGroundState(data, !airborne);
         if (!canUse(player, data, RadialAbility.DASH)
                 || data.getCurrentMana() <= DASH_MANA_COST
-                || getDashCooldownRemainingTicks(player) > 0) {
+                || getDashCooldownRemainingTicks(player) > 0
+                || (airborne && data.hasAirDashed())) {
             return false;
         }
         Vec3 look = player.getLookAngle();
@@ -107,7 +114,14 @@ public final class CharacterAbilityManager {
             return false;
         }
         LAST_DASH.put(player.getUUID(), player.level().getGameTime());
-        player.setDeltaMovement(forward.x, batteringRam ? 0.28D : 0.2D, forward.z);
+        if (airborne) {
+            data.setHasAirDashed(true);
+            // A real Air Dash is also a tether-severing escape during windup.
+            AntiPillarGoal.cancelForPlayer(player);
+        }
+        double verticalImpulse = airborne ? AIR_DASH_VERTICAL_IMPULSE
+                : (batteringRam ? 0.28D : 0.2D);
+        player.setDeltaMovement(forward.x, verticalImpulse, forward.z);
         // ServerEntity observes hurtMarked and synchronizes the authoritative motion.
         player.hurtMarked = true;
         if (batteringRam) {
@@ -142,6 +156,19 @@ public final class CharacterAbilityManager {
 
     public static int getDashCooldownRemainingSeconds(ServerPlayer player) {
         return (getDashCooldownRemainingTicks(player) + 19) / 20;
+    }
+
+    /** Ground contact starts a new airborne period and restores its one Air Dash. */
+    public static void updateAirDashGroundState(SkillData data, boolean onGround) {
+        if (data != null && onGround) {
+            data.setHasAirDashed(false);
+        }
+    }
+
+    public static void resetAirDashIfGrounded(ServerPlayer player) {
+        if (player != null && player.onGround()) {
+            updateAirDashGroundState(SkillCapabilities.get(player).orElse(null), true);
+        }
     }
 
     /**
@@ -340,6 +367,7 @@ public final class CharacterAbilityManager {
         }
         if (player.onGround()) {
             resetDoubleJump(player);
+            resetAirDashIfGrounded(player);
         } else {
             // Do not reset the extra jump merely because the player left the
             // ground; the ground tick above is the only reset point.
@@ -358,6 +386,14 @@ public final class CharacterAbilityManager {
     public static void playerDied(LivingDeathEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             cancelOwned(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void loggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            // A reconnect is a new airborne period, not a persisted Dash charge.
+            updateAirDashGroundState(SkillCapabilities.get(player).orElse(null), true);
         }
     }
 
@@ -389,6 +425,7 @@ public final class CharacterAbilityManager {
         DOUBLE_JUMPS.remove(player.getUUID());
         DOUBLE_JUMP_CREDITS.remove(player.getUUID());
         LAST_DASH.remove(player.getUUID());
+        updateAirDashGroundState(SkillCapabilities.get(player).orElse(null), true);
         deactivateFlight(player, false);
     }
 

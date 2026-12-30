@@ -119,6 +119,64 @@ public final class SkillTree {
                 && data.getSkillPoints() >= getCost(canonical, data);
     }
 
+    /** Combined server-side requirement check, including the next catalyst cost. */
+    public static boolean canUnlock(SkillNode node, SkillData data, int availableDiamonds) {
+        return canUnlock(node, data)
+                && availableDiamonds >= getDiamondCost(node, data);
+    }
+
+    /** Combined client snapshot check used by the skill tree buttons. */
+    public static boolean canUnlock(SkillNode node, Set<String> unlocked, int availablePoints,
+                                    Map<String, Integer> levels, int availableDiamonds) {
+        return canUnlock(node, unlocked, availablePoints, levels)
+                && availableDiamonds >= getDiamondCost(node, unlocked, levels);
+    }
+
+    /**
+     * Diamond catalysts belong to a particular purchase, not to the whole node.
+     * Thus earlier levels and an already-maxed node never charge diamonds again.
+     */
+    public static int getDiamondCost(SkillNode node, SkillData data) {
+        if (node == null || data == null) {
+            return 0;
+        }
+        SkillNode canonical = canonical(node);
+        return canonical == null ? 0
+                : getDiamondCost(canonical, data.getSkillLevel(canonical.getId()));
+    }
+
+    /** Diamond cost for a client skill/level snapshot. */
+    public static int getDiamondCost(SkillNode node, Set<String> unlocked,
+                                     Map<String, Integer> levels) {
+        SkillNode canonical = canonical(node);
+        return canonical == null ? 0
+                : getDiamondCost(canonical, getLevel(canonical, unlocked, levels));
+    }
+
+    /** Returns the catalyst price for buying the level after {@code currentLevel}. */
+    public static int getDiamondCost(SkillNode node, int currentLevel) {
+        SkillNode canonical = canonical(node);
+        if (canonical == null || canonical.isAutoUnlocked()) {
+            return 0;
+        }
+        int current = Math.max(0, Math.min(canonical.getMaxLevel(), currentLevel));
+        if (canonical.isMultiLevel() ? current >= canonical.getMaxLevel() : current > 0) {
+            return 0;
+        }
+        int nextLevel = current + 1;
+        if (canonical == SkillNode.CHAR_FLIGHT && nextLevel == 1) {
+            return 1;
+        }
+        if (canonical == SkillNode.MINING_MEGALITH && nextLevel == 2) {
+            return 2;
+        }
+        if ((canonical == SkillNode.MANA_SHIELD || canonical == SkillNode.MANA_MEDITATION)
+                && nextLevel == 3) {
+            return 1;
+        }
+        return 0;
+    }
+
     /** Set-based compatibility API; explicit node ids remain authoritative. */
     public static boolean canUnlock(SkillNode node, Set<String> unlocked, int availablePoints) {
         return canUnlock(node, unlocked, availablePoints, Map.of());

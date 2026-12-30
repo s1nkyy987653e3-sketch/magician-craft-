@@ -27,6 +27,7 @@ public final class SkillDataImpl implements SkillData {
     private static final String MANA_REGEN_KEY = "ManaRegen";
     private static final String MANA_ACTIVE_KEY = "ManaActive";
     private static final String MAGIC_STANCE_KEY = "MagicStance";
+    private static final String HAS_AIR_DASHED_KEY = "HasAirDashed";
     private static final String CRIT_CYCLE_KEY = "CritCycle";
     private static final String MINING_ABILITY_SELECTION_KEY = "MiningAbilitySelection";
     private static final String TELEKINESIS_TIER_KEY = "TelekinesisTier";
@@ -52,6 +53,7 @@ public final class SkillDataImpl implements SkillData {
     private float manaRegen = DEFAULT_MANA_REGEN;
     private boolean manaActive;
     private MagicStance magicStance = MagicStance.MINING;
+    private boolean hasAirDashed;
     private int critCycle;
     private int miningAbilitySelection;
     private int telekinesisTier;
@@ -307,6 +309,16 @@ public final class SkillDataImpl implements SkillData {
     }
 
     @Override
+    public boolean hasAirDashed() {
+        return hasAirDashed;
+    }
+
+    @Override
+    public void setHasAirDashed(boolean hasAirDashed) {
+        this.hasAirDashed = hasAirDashed;
+    }
+
+    @Override
     public int getCritCycle() {
         return critCycle;
     }
@@ -446,6 +458,7 @@ public final class SkillDataImpl implements SkillData {
         setCurrentMana(other.getCurrentMana());
         setManaActive(other.isManaActive());
         setMagicStance(other.getMagicStance());
+        setHasAirDashed(other.hasAirDashed());
         setCritCycle(other.getCritCycle());
         setMiningAbilitySelection(other.getMiningAbilitySelection());
         recomputeTelekinesisTier();
@@ -539,6 +552,7 @@ public final class SkillDataImpl implements SkillData {
         tag.putFloat(MANA_REGEN_KEY, manaRegen);
         tag.putBoolean(MANA_ACTIVE_KEY, isManaActive());
         tag.putString(MAGIC_STANCE_KEY, magicStance.getId());
+        tag.putBoolean(HAS_AIR_DASHED_KEY, hasAirDashed);
         tag.putInt(CRIT_CYCLE_KEY, critCycle);
         tag.putInt(MINING_ABILITY_SELECTION_KEY, miningAbilitySelection);
         recomputeTelekinesisTier();
@@ -616,6 +630,7 @@ public final class SkillDataImpl implements SkillData {
         setManaActive(tag.contains(MANA_ACTIVE_KEY) && tag.getBoolean(MANA_ACTIVE_KEY));
         setMagicStance(tag.contains(MAGIC_STANCE_KEY)
                 ? MagicStance.fromId(tag.getString(MAGIC_STANCE_KEY)) : MagicStance.MINING);
+        setHasAirDashed(tag.getBoolean(HAS_AIR_DASHED_KEY));
         setCritCycle(tag.getInt(CRIT_CYCLE_KEY));
         setMiningAbilitySelection(tag.getInt(MINING_ABILITY_SELECTION_KEY));
 

@@ -3,7 +3,9 @@ package magiciancraft.skills;
 import magiciancraft.combat.ManaShieldManager;
 import magiciancraft.mana.ManaManager;
 import magiciancraft.network.SkillNetwork;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Items;
 
 /** Authoritative skill unlock and QA progression operations. */
 public final class SkillManager {
@@ -11,23 +13,54 @@ public final class SkillManager {
     }
 
     public static boolean unlock(ServerPlayer player, String id) {
-        SkillNode node = SkillNode.canonicalNode(id);
-        SkillData data = player == null ? null : SkillCapabilities.get(player).orElse(null);
-        if (!purchase(data, node)) {
+        if (player == null) {
             return false;
+        }
+        SkillNode node = SkillNode.canonicalNode(id);
+        SkillData data = SkillCapabilities.get(player).orElse(null);
+        if (node == null || data == null) {
+            return false;
+        }
+
+        // The packet never supplies a currency amount: both inventories are
+        // checked here on the server main thread, immediately before purchase.
+        int requiredDiamonds = SkillTree.getDiamondCost(node, data);
+        int availableDiamonds = player.getInventory().countItem(Items.DIAMOND);
+        if (availableDiamonds < requiredDiamonds) {
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.diamonds_required", requiredDiamonds,
+                    availableDiamonds), true);
+            return false;
+        }
+        if (!purchase(data, node, availableDiamonds)) {
+            return false;
+        }
+        if (requiredDiamonds > 0) {
+            // Spend only after the complete skill purchase has succeeded. The
+            // crafting slots are included so recipe-output diamonds cannot be
+            // duplicated by this inventory-wide transaction.
+            player.getInventory().clearOrCountMatchingItems(
+                    p -> p.is(Items.DIAMOND), requiredDiamonds,
+                    player.inventoryMenu.getCraftSlots());
+            player.inventoryMenu.broadcastChanges();
         }
 
         refreshAndSync(player, data);
         return true;
     }
 
-    /** Validates and performs the point transaction without player side effects. */
+    /** Points-only compatibility helper for progression commands and old tests. */
     static boolean purchase(SkillData data, SkillNode node) {
+        return purchase(data, node, Integer.MAX_VALUE);
+    }
+
+    /** Validates and performs a transaction without player side effects. */
+    static boolean purchase(SkillData data, SkillNode node, int availableDiamonds) {
         if (node == null || data == null) {
             return false;
         }
         node = SkillNode.canonicalNode(node.getId());
-        if (node == null || !SkillTree.canUnlock(node, data)) {
+        if (node == null || !SkillTree.canUnlock(node, data, availableDiamonds)) {
             return false;
         }
         int cost = SkillTree.getCost(node, data);
