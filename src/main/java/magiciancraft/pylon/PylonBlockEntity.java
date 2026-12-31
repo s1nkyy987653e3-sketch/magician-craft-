@@ -49,7 +49,7 @@ public final class PylonBlockEntity extends BlockEntity {
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        PylonType type = pylon.getType();
+        PylonType type = pylon.getPylonType();
         if (type == null) {
             return;
         }
@@ -135,7 +135,7 @@ public final class PylonBlockEntity extends BlockEntity {
         }
     }
 
-    public PylonType getType() {
+    public PylonType getPylonType() {
         if (getBlockState().getBlock() instanceof PylonBlock block) {
             return block.getType();
         }
@@ -160,8 +160,8 @@ public final class PylonBlockEntity extends BlockEntity {
         if (active) {
             this.dormant = false;
         }
-        if (owner != null && getType() != null && level instanceof ServerLevel serverLevel) {
-            PylonNetwork.setActive(serverLevel, worldPosition, owner, getType(), active);
+        if (owner != null && getPylonType() != null && level instanceof ServerLevel serverLevel) {
+            PylonNetwork.setActive(serverLevel, worldPosition, owner, getPylonType(), active);
         }
         setChanged();
         if (level != null) {
@@ -196,8 +196,8 @@ public final class PylonBlockEntity extends BlockEntity {
     @Override
     public void onLoad() {
         super.onLoad();
-        if (owner != null && level instanceof ServerLevel serverLevel && getType() != null) {
-            boolean overloaded = PylonNetwork.register(serverLevel, worldPosition, owner, getType());
+        if (owner != null && level instanceof ServerLevel serverLevel && getPylonType() != null) {
+            boolean overloaded = PylonNetwork.register(serverLevel, worldPosition, owner, getPylonType());
             if (overloaded && !active) {
                 dormant = true;
             }
