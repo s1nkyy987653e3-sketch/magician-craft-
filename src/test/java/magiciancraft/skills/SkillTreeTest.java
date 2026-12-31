@@ -163,6 +163,10 @@ class SkillTreeTest {
         assertCombatChain(SkillNode.COMBAT_INCINERATION_1, SkillNode.COMBAT_INCINERATION_2,
                 SkillNode.COMBAT_INCINERATION_3, SkillNode.COMBAT_INCINERATION_4, 33, 0x795548);
 
+        assertNode(SkillNode.COMBAT_MANA_BLADE, -88, 55, 0x00BCD4, 2);
+        assertNode(SkillNode.COMBAT_FROST_NOVA, -110, 55, 0x64B5F6, 3);
+        assertEquals(SkillNode.COMBAT_MANA_BLADE.getId(), SkillNode.COMBAT_FROST_NOVA.getParentId());
+
         assertChain(new SkillNode[] {
                 SkillNode.MINING_SPEED_1, SkillNode.MINING_SPEED_2,
                 SkillNode.MINING_SPEED_3, SkillNode.MINING_SPEED_4}, new int[][] {
@@ -194,7 +198,7 @@ class SkillTreeTest {
                 SkillNode.MINING_HARDNESS_3, SkillNode.MINING_HARDNESS_4}, new int[][] {
                 {88, 22}, {110, 22}, {132, 22}, {154, 22}}, 0xD7CCC8);
 
-        assertEquals(58, SkillNode.all().size());
+        assertEquals(60, SkillNode.all().size());
         assertEquals(1, SkillNode.all().stream().filter(node -> node == SkillNode.MANA_SHIELD).count());
         assertEquals(1, SkillNode.all().stream().filter(node -> node == SkillNode.TELEKINESIS).count());
         assertTrue(SkillNode.all().stream().noneMatch(node -> node == SkillNode.MANA_SHIELD_1
@@ -211,7 +215,7 @@ class SkillTreeTest {
     }
 
     @Test
-    void gridPositionsAreUniqueAndCombatHasSixteenNodes() {
+    void gridPositionsAreUniqueAndCombatHasEighteenNodes() {
         Set<String> positions = new HashSet<>();
         int combatNodes = 0;
         for (SkillNode node : SkillNode.all()) {
@@ -220,7 +224,7 @@ class SkillTreeTest {
                 combatNodes++;
             }
         }
-        assertEquals(16, combatNodes);
+        assertEquals(18, combatNodes);
         assertEquals(4, SkillNode.COMBAT_LEVITATION_4.getTier());
         assertEquals(0, SkillNode.COMBAT_ROOT.getTier());
     }

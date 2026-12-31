@@ -15,6 +15,9 @@ public final class MagicianItems {
     public static final RegistryObject<Item> CORRUPTION_SHARD = ITEMS.register(
             "corruption_shard", () -> new Item(new Item.Properties()));
 
+    public static final RegistryObject<Item> VOID_HEART = ITEMS.register(
+            "void_heart", () -> new Item(new Item.Properties().stacksTo(1)));
+
     private MagicianItems() {
     }
 

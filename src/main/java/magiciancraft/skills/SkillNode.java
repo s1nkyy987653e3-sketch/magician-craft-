@@ -77,6 +77,9 @@ public enum SkillNode {
     COMBAT_INCINERATION_2("combat_incineration_2", "combat_incineration_1", SkillCategory.COMBAT, -110, 33, 0x795548, 2, false, Effect.INCINERATION),
     COMBAT_INCINERATION_3("combat_incineration_3", "combat_incineration_2", SkillCategory.COMBAT, -132, 33, 0x795548, 3, false, Effect.INCINERATION),
     COMBAT_INCINERATION_4("combat_incineration_4", "combat_incineration_3", SkillCategory.COMBAT, -154, 33, 0x795548, 5, false, Effect.INCINERATION),
+    /** Directional magic blade and its linked area-control spell. */
+    COMBAT_MANA_BLADE("combat_mana_blade", "combat_root", SkillCategory.COMBAT, -88, 55, 0x00BCD4, 2, false, Effect.NONE),
+    COMBAT_FROST_NOVA("combat_frost_nova", "combat_mana_blade", SkillCategory.COMBAT, -110, 55, 0x64B5F6, 3, false, Effect.NONE),
 
     MINING_ROOT("mining_root", "root", SkillCategory.MINING, 66, 0, 0xFF8C00, 0, false, Effect.NONE),
     /** Server-authoritative access to the pylon crafting and activation network. */

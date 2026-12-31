@@ -32,6 +32,8 @@ public final class SkillDataImpl implements SkillData {
     private static final String MINING_ABILITY_SELECTION_KEY = "MiningAbilitySelection";
     private static final String TELEKINESIS_TIER_KEY = "TelekinesisTier";
     private static final String ABILITY_KEYBINDS_KEY = "AbilityKeybinds";
+    private static final String ABILITY_KEYBINDS_VERSION_KEY = "AbilityKeybindsVersion";
+    private static final int ABILITY_KEYBINDS_VERSION = 2;
     private static final String LEGACY_QUARRY_NODE = "mining_abilities_2";
     private static final String LEGACY_ARSENAL_NODE = "mining_abilities_4";
 
@@ -66,6 +68,7 @@ public final class SkillDataImpl implements SkillData {
         for (MagicStance stance : MagicStance.values()) {
             radialWheels.put(stance, RadialAbility.defaultWheel(stance));
         }
+        abilityKeybinds.putAll(RadialAbility.defaultKeybinds());
     }
 
     @Override
@@ -568,6 +571,7 @@ public final class SkillDataImpl implements SkillData {
         abilityKeybinds.entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> keybinds.putInt(entry.getKey(), entry.getValue()));
         tag.put(ABILITY_KEYBINDS_KEY, keybinds);
+        tag.putInt(ABILITY_KEYBINDS_VERSION_KEY, ABILITY_KEYBINDS_VERSION);
         return tag;
     }
 
@@ -651,7 +655,28 @@ public final class SkillDataImpl implements SkillData {
                 keybinds.put(abilityId, keyCode);
             }
         }
-        setAbilityKeybinds(keybinds);
+        if (tag.contains(ABILITY_KEYBINDS_KEY)) {
+            // Saves written before the Combat spells have an empty/older
+            // keybind compound. Add only free defaults; never steal a key
+            // explicitly assigned to an older ability during this migration.
+            if (tag.getInt(ABILITY_KEYBINDS_VERSION_KEY) < ABILITY_KEYBINDS_VERSION) {
+                mergeFreeDefaultKeybinds(keybinds);
+            }
+            setAbilityKeybinds(keybinds);
+        } else {
+            abilityKeybinds.clear();
+            abilityKeybinds.putAll(RadialAbility.defaultKeybinds());
+        }
+    }
+
+    private static void mergeFreeDefaultKeybinds(Map<String, Integer> keybinds) {
+        for (Map.Entry<String, Integer> entry : RadialAbility.defaultKeybinds().entrySet()) {
+            boolean abilityBound = keybinds.containsKey(entry.getKey());
+            boolean keyUsed = keybinds.containsValue(entry.getValue());
+            if (!abilityBound && !keyUsed) {
+                keybinds.put(entry.getKey(), entry.getValue());
+            }
+        }
     }
 
     private static boolean isExplicitTelekinesisId(String id) {

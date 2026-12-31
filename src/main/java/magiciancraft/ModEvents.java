@@ -3,6 +3,8 @@ package magiciancraft;
 import magiciancraft.entity.MagicianMobs;
 import magiciancraft.entity.SeismicJuggernaut;
 import magiciancraft.entity.VoidFlyer;
+import magiciancraft.entity.VoidHeraldEntity;
+import magiciancraft.entity.VoidSnatcherEntity;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.skills.SkillCapabilities;
 import net.minecraftforge.fml.common.Mod;
@@ -27,6 +29,8 @@ public final class ModEvents {
         event.put(MagicianMobs.SEISMIC_JUGGERNAUT.get(),
                 SeismicJuggernaut.createAttributes().build());
         event.put(MagicianMobs.VOID_FLYER.get(), VoidFlyer.createAttributes().build());
+        event.put(MagicianMobs.VOID_SNATCHER.get(), VoidSnatcherEntity.createAttributes().build());
+        event.put(MagicianMobs.VOID_HERALD.get(), VoidHeraldEntity.createAttributes().build());
     }
 
     @SubscribeEvent

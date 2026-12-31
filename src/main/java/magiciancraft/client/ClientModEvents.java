@@ -2,13 +2,16 @@ package magiciancraft.client;
 
 import magiciancraft.MagicianCraft;
 import magiciancraft.client.gui.AbilityQuickbar;
+import magiciancraft.client.gui.FrostOverlay;
 import magiciancraft.client.gui.ManaHudOverlay;
 import magiciancraft.client.network.ClientSkillNetwork;
 import magiciancraft.entity.LightWispEntity;
+import magiciancraft.entity.ManaBladeEntity;
 import magiciancraft.entity.MagicianEffectEntities;
 import magiciancraft.entity.MagicianMobs;
 import magiciancraft.entity.ManaShieldAuraEntity;
 import magiciancraft.entity.MeditationEffectEntity;
+import magiciancraft.entity.VoidSkullProjectile;
 import magiciancraft.mining.TelekineticBlockEntity;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
@@ -43,6 +46,7 @@ public final class ClientModEvents {
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAbove(VanillaGuiOverlay.PLAYER_HEALTH.id(), "mana_bar", ManaHudOverlay::render);
         event.registerAbove(VanillaGuiOverlay.PLAYER_HEALTH.id(), "ability_quickbar", AbilityQuickbar::render);
+        event.registerAbove(VanillaGuiOverlay.PLAYER_HEALTH.id(), "frost_overlay", FrostOverlay::render);
     }
 
     @SubscribeEvent
@@ -59,8 +63,14 @@ public final class ClientModEvents {
                 context -> new MagicianEffectRenderer<MeditationEffectEntity>(context));
         event.registerEntityRenderer(MagicianEffectEntities.LIGHT_WISP.get(),
                 context -> new MagicianEffectRenderer<LightWispEntity>(context));
+        event.registerEntityRenderer(MagicianEffectEntities.MANA_BLADE.get(),
+                context -> new MagicianEffectRenderer<ManaBladeEntity>(context));
+        event.registerEntityRenderer(MagicianEffectEntities.VOID_SKULL.get(),
+                VoidSkullRenderer::new);
         event.registerEntityRenderer(MagicianMobs.SEISMIC_JUGGERNAUT.get(),
                 SeismicJuggernautRenderer::new);
         event.registerEntityRenderer(MagicianMobs.VOID_FLYER.get(), VoidFlyerRenderer::new);
+        event.registerEntityRenderer(MagicianMobs.VOID_SNATCHER.get(), VoidSnatcherRenderer::new);
+        event.registerEntityRenderer(MagicianMobs.VOID_HERALD.get(), VoidHeraldRenderer::new);
     }
 }

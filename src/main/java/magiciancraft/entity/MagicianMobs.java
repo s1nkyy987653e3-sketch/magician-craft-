@@ -25,6 +25,18 @@ public final class MagicianMobs {
                     .sized(0.9F, 0.5F).clientTrackingRange(10).updateInterval(1)
                     .build(MagicianCraft.MODID + ":void_flyer"));
 
+    public static final RegistryObject<EntityType<VoidSnatcherEntity>> VOID_SNATCHER =
+            ENTITY_TYPES.register("void_snatcher", () -> EntityType.Builder
+                    .<VoidSnatcherEntity>of(VoidSnatcherEntity::new, MobCategory.MONSTER)
+                    .sized(0.8F, 2.1F).clientTrackingRange(10).updateInterval(1)
+                    .build(MagicianCraft.MODID + ":void_snatcher"));
+
+    public static final RegistryObject<EntityType<VoidHeraldEntity>> VOID_HERALD =
+            ENTITY_TYPES.register("boss_void_herald", () -> EntityType.Builder
+                    .<VoidHeraldEntity>of(VoidHeraldEntity::new, MobCategory.MONSTER)
+                    .sized(1.35F, 3.0F).clientTrackingRange(12).updateInterval(1)
+                    .build(MagicianCraft.MODID + ":boss_void_herald"));
+
     private MagicianMobs() {
     }
 

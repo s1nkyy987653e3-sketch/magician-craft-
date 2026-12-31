@@ -21,6 +21,8 @@ public final class ClientCameraEffects {
     private static int fovDuration = 1;
     private static float fovStrength;
     private static int animationTick;
+    private static int frostTicks;
+    private static int frostDuration = 60;
 
     private ClientCameraEffects() {
     }
@@ -64,6 +66,14 @@ public final class ClientCameraEffects {
                 fov = 8;
                 shakeAmount = 0.35F * packet.getStrength();
                 fovAmount = 0.3F * packet.getStrength();
+            }
+            case FROST_NOVA -> {
+                frostDuration = 60;
+                frostTicks = frostDuration;
+                shake = 8;
+                fov = 5;
+                shakeAmount = 0.18F * packet.getStrength();
+                fovAmount = 0.12F * packet.getStrength();
             }
             default -> {
                 return;
@@ -131,6 +141,17 @@ public final class ClientCameraEffects {
         if (fovTicks > 0) {
             fovTicks--;
         }
+        if (frostTicks > 0) {
+            frostTicks--;
+        }
+    }
+
+    public static int getFrostTicks() {
+        return frostTicks;
+    }
+
+    public static int getFrostDuration() {
+        return Math.max(1, frostDuration);
     }
 
     @SubscribeEvent
@@ -162,5 +183,7 @@ public final class ClientCameraEffects {
         shakeStrength = 0.0F;
         fovStrength = 0.0F;
         animationTick = 0;
+        frostTicks = 0;
+        frostDuration = 60;
     }
 }

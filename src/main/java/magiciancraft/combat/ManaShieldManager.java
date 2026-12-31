@@ -5,6 +5,7 @@ import magiciancraft.MagicianCraft;
 import magiciancraft.PureMagicianEvents;
 import magiciancraft.entity.MagicianEffectEntities;
 import magiciancraft.entity.ManaShieldAuraEntity;
+import magiciancraft.entity.VoidSkullProjectile;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import magiciancraft.invasion.AntiPillarGoal;
@@ -16,6 +17,7 @@ import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -276,6 +278,23 @@ public final class ManaShieldManager {
         }
 
         boolean perfect = isPerfectParryWindow(state, tick);
+        if (perfect && source.getDirectEntity() instanceof VoidSkullProjectile skull
+                && skull.reflect(player)) {
+            BLOCKED_HITS.put(player.getUUID(), new BlockedHit(tick, source));
+            AntiPillarGoal.cancelForPlayer(player);
+            if (player.level() instanceof ServerLevel level) {
+                emitBlock(level, player);
+                level.playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK,
+                        SoundSource.PLAYERS, 0.9F, 1.2F);
+                level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                        SoundSource.PLAYERS, 0.85F, 1.1F);
+            }
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.perfect_parry"), true);
+            // A perfect parry is free and does not consume a shield charge.
+            syncState(player);
+            return true;
+        }
         if (perfect && source.getEntity() instanceof Mob attacker && isMobMelee(source, attacker)) {
             return perfectParry(player, state, attacker, source, amount, tick);
         }

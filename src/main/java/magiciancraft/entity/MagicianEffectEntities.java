@@ -31,6 +31,18 @@ public final class MagicianEffectEntities {
                     .sized(0.4F, 0.4F).clientTrackingRange(10).updateInterval(1).noSave()
                     .build(MagicianCraft.MODID + ":light_wisp"));
 
+    public static final RegistryObject<EntityType<ManaBladeEntity>> MANA_BLADE =
+            ENTITY_TYPES.register("mana_blade", () -> EntityType.Builder
+                    .<ManaBladeEntity>of(ManaBladeEntity::new, MobCategory.MISC)
+                    .sized(0.65F, 0.65F).clientTrackingRange(10).updateInterval(1).noSave()
+                    .build(MagicianCraft.MODID + ":mana_blade"));
+
+    public static final RegistryObject<EntityType<VoidSkullProjectile>> VOID_SKULL =
+            ENTITY_TYPES.register("void_skull", () -> EntityType.Builder
+                    .<VoidSkullProjectile>of(VoidSkullProjectile::new, MobCategory.MISC)
+                    .sized(0.35F, 0.35F).clientTrackingRange(10).updateInterval(1).noSave()
+                    .build(MagicianCraft.MODID + ":void_skull"));
+
     private MagicianEffectEntities() {
     }
 

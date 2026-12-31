@@ -5,6 +5,8 @@ import magiciancraft.entity.MagicianItems;
 import magiciancraft.entity.MagicianMobs;
 import magiciancraft.entity.SeismicJuggernaut;
 import magiciancraft.entity.VoidFlyer;
+import magiciancraft.entity.VoidHeraldEntity;
+import magiciancraft.entity.VoidSnatcherEntity;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import net.minecraft.ChatFormatting;
@@ -49,8 +51,10 @@ public final class NightInvasionManager {
     public static final long DAY_LENGTH = 24000L;
     public static final long MIDNIGHT = 18000L;
     public static final int FIRST_INVASION_NIGHT = 2;
+    public static final int MAX_INVASION_NIGHT = 50;
     public static final double MIN_SPAWN_RADIUS = 16.0D;
     public static final double MAX_SPAWN_RADIUS = 24.0D;
+    private static final int[] BOSS_NIGHTS = {7, 14, 21, 28, 35, 42, 49};
 
     private static final String DATA_KEY = MagicianCraft.MODID + "_night_invasion";
     private static final String CORRUPTION_KEY = "MagicianCraftCorruption";
@@ -62,30 +66,44 @@ public final class NightInvasionManager {
     private static final String SKELETON_NAME_KEY = "entity.magiciancraft.corrupted_skeleton";
     private static final String JUGGERNAUT_NAME_KEY = "entity.magiciancraft.seismic_juggernaut";
     private static final String VOID_FLYER_NAME_KEY = "entity.magiciancraft.void_flyer";
+    private static final String VOID_SNATCHER_NAME_KEY = "entity.magiciancraft.void_snatcher";
+    private static final String VOID_HERALD_NAME_KEY = "entity.magiciancraft.boss_void_herald";
     private static final UUID SPEED_MODIFIER_ID = UUID.fromString("4e7b3e1f-7b3f-4b2f-9f4f-000000000001");
     private static final UUID KNOCKBACK_MODIFIER_ID = UUID.fromString("4e7b3e1f-7b3f-4b2f-9f4f-000000000002");
 
     private NightInvasionManager() {
     }
 
-    /** Day one is peaceful; only the exact midnight of Night 2 onward starts a wave. */
+    /** Day one is peaceful; exact midnights run continuously through Night 50. */
     public static boolean shouldTrigger(long dayTime) {
+        int night = nightForDayTime(dayTime);
         return dayTime % DAY_LENGTH == MIDNIGHT
-                && nightForDayTime(dayTime) >= FIRST_INVASION_NIGHT;
+                && night >= FIRST_INVASION_NIGHT && night <= MAX_INVASION_NIGHT;
     }
 
-    public static long nightForDayTime(long dayTime) {
-        return Math.floorDiv(dayTime, DAY_LENGTH) + 1L;
+    public static int nightForDayTime(long dayTime) {
+        return (int) (dayTime / DAY_LENGTH) + 1;
     }
 
-    /** Progressive but bounded wave size for each active player. */
+    /** The clarified base formula is 4 + (night * 1.2), rounded to a mob count. */
     public static int mobCountForNight(long night) {
         long safeNight = Math.max(FIRST_INVASION_NIGHT, night);
-        return (int) Math.min(24L, 2L + safeNight * 2L);
+        return (int) Math.round(4.0D + safeNight * 1.2D);
     }
 
+    /** Health and damage are flat through Night 7, then grow by 2.5% per night. */
     public static float healthScaleForNight(long night) {
-        return 1.0F + 0.08F * Math.max(0L, night - FIRST_INVASION_NIGHT);
+        return progressionScaleForNight(night);
+    }
+
+    public static float damageScaleForNight(long night) {
+        return progressionScaleForNight(night);
+    }
+
+    private static float progressionScaleForNight(long night) {
+        long safeNight = Math.max(1L, night);
+        return safeNight <= 7L ? 1.0F
+                : 1.0F + 0.025F * (safeNight - 7L);
     }
 
     public static float bonusXpForNight(long night) {
@@ -106,12 +124,43 @@ public final class NightInvasionManager {
         return night >= 6 ? 2 : 1;
     }
 
+    /** High-tier waves include a dedicated Snatcher group in addition to the base host. */
+    public static int voidSnatcherCountForNight(long night) {
+        if (night < 8) {
+            return 0;
+        }
+        return Math.min(4, 1 + (int) ((night - 8L) / 7L));
+    }
+
+    public static boolean isHighTierNight(long night) {
+        return night >= 8L;
+    }
+
     /** randomValue is the vanilla nextInt(2) result: zero or one. */
     public static int voidFlyerPackSize(long night, int randomValue) {
         if (night < 4) {
             return 0;
         }
         return 2 + Math.max(0, Math.min(1, randomValue));
+    }
+
+    public static boolean isBossNight(long night) {
+        return bossTierForNight(night) >= 0;
+    }
+
+    /** Zero-based tier: Night 7 is tier 0 and Night 49 is tier 6. */
+    public static int bossTierForNight(long night) {
+        for (int tier = 0; tier < BOSS_NIGHTS.length; tier++) {
+            if (BOSS_NIGHTS[tier] == night) {
+                return tier;
+            }
+        }
+        return -1;
+    }
+
+    public static int bossHealthForNight(long night) {
+        int tier = bossTierForNight(night);
+        return tier < 0 ? 0 : VoidHeraldEntity.BASE_HEALTH + VoidHeraldEntity.HEALTH_PER_TIER * tier;
     }
 
     @SubscribeEvent
@@ -144,6 +193,9 @@ public final class NightInvasionManager {
         for (ServerPlayer player : recipients) {
             triggerInvasion(level, player, night);
         }
+        if (isBossNight(night)) {
+            spawnVoidHerald(level, recipients.get(0), night);
+        }
     }
 
     private static InvasionSavedData getSavedData(ServerLevel level) {
@@ -162,8 +214,9 @@ public final class NightInvasionManager {
         Component title = Component.translatable("message.magiciancraft.night_invasion.title", night)
                 .withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
         player.connection.send(new ClientboundSetTitleTextPacket(title));
-        String announcementKey = night >= 4
-                ? "message.magiciancraft.night_invasion.void_flyers"
+        String announcementKey = isHighTierNight(night)
+                ? "message.magiciancraft.night_invasion.high_tier"
+                : night >= 4 ? "message.magiciancraft.night_invasion.void_flyers"
                 : night >= 3 ? "message.magiciancraft.night_invasion.juggernaut"
                 : "message.magiciancraft.night_invasion.announcement";
         player.displayClientMessage(Component.translatable(announcementKey, night), false);
@@ -189,6 +242,13 @@ public final class NightInvasionManager {
                         MagicianMobs.SEISMIC_JUGGERNAUT.get(), level), player, night, false);
             }
         }
+        if (isHighTierNight(night)) {
+            int snatchers = voidSnatcherCountForNight(night);
+            for (int i = 0; i < snatchers; i++) {
+                spawnEscalation(new VoidSnatcherEntity(
+                        MagicianMobs.VOID_SNATCHER.get(), level), player, night, false);
+            }
+        }
         if (night >= 4) {
             int packs = voidFlyerPackCountForNight(night);
             for (int pack = 0; pack < packs; pack++) {
@@ -197,6 +257,26 @@ public final class NightInvasionManager {
                     spawnEscalation(new VoidFlyer(MagicianMobs.VOID_FLYER.get(), level),
                             player, night, true);
                 }
+            }
+        }
+    }
+
+    private static void spawnVoidHerald(ServerLevel level, ServerPlayer player, long night) {
+        BlockPos spawn = findSpawnPosition(level, player);
+        if (spawn == null) {
+            return;
+        }
+        VoidHeraldEntity boss = new VoidHeraldEntity(MagicianMobs.VOID_HERALD.get(), level);
+        boss.setMilestoneTier(bossTierForNight(night));
+        boss.getPersistentData().putLong("MagicianCraftBossNight", night);
+        boss.moveTo(spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
+                level.getRandom().nextFloat() * 360.0F, 0.0F);
+        boss.setTarget(player);
+        boss.setGlowingTag(true);
+        if (level.addFreshEntity(boss)) {
+            for (Player candidate : level.players()) {
+                candidate.displayClientMessage(Component.translatable(
+                        "message.magiciancraft.boss_milestone", night), false);
             }
         }
     }
@@ -249,6 +329,8 @@ public final class NightInvasionManager {
         mob.setGlowingTag(true);
         String nameKey = mob instanceof SeismicJuggernaut ? JUGGERNAUT_NAME_KEY
                 : mob instanceof VoidFlyer ? VOID_FLYER_NAME_KEY
+                : mob instanceof VoidSnatcherEntity ? VOID_SNATCHER_NAME_KEY
+                : mob instanceof VoidHeraldEntity ? VOID_HERALD_NAME_KEY
                 : mob instanceof Zombie ? ZOMBIE_NAME_KEY : SKELETON_NAME_KEY;
         mob.setCustomName(Component.translatable(nameKey)
                 .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
@@ -259,6 +341,9 @@ public final class NightInvasionManager {
 
     /** Reapplies runtime goals after chunk/entity reloads without duplicating them. */
     private static void ensureGoal(Mob mob) {
+        if (mob instanceof VoidHeraldEntity || mob instanceof VoidSnatcherEntity) {
+            return;
+        }
         if (mob instanceof SeismicJuggernaut juggernaut) {
             boolean attached = mob.goalSelector.getAvailableGoals().stream()
                     .anyMatch(wrapped -> wrapped.getGoal() instanceof PillarPoundGoal);
@@ -299,7 +384,7 @@ public final class NightInvasionManager {
         }
         AttributeInstance damage = mob.getAttribute(Attributes.ATTACK_DAMAGE);
         if (damage != null) {
-            damage.setBaseValue(damage.getBaseValue() * (1.0D + 0.04D * (night - FIRST_INVASION_NIGHT)));
+            damage.setBaseValue(damage.getBaseValue() * damageScaleForNight(night));
         }
         addModifier(mob, Attributes.MOVEMENT_SPEED, SPEED_MODIFIER_ID,
                 "MagicianCraft Corruption Speed", 0.25D, AttributeModifier.Operation.MULTIPLY_TOTAL);
@@ -369,14 +454,17 @@ public final class NightInvasionManager {
         if (name.getContents() instanceof TranslatableContents translatable) {
             String key = translatable.getKey();
             if (ZOMBIE_NAME_KEY.equals(key) || SKELETON_NAME_KEY.equals(key)
-                    || JUGGERNAUT_NAME_KEY.equals(key) || VOID_FLYER_NAME_KEY.equals(key)) {
+                    || JUGGERNAUT_NAME_KEY.equals(key) || VOID_FLYER_NAME_KEY.equals(key)
+                    || VOID_SNATCHER_NAME_KEY.equals(key) || VOID_HERALD_NAME_KEY.equals(key)) {
                 return true;
             }
         }
         return name.getString().equals(Component.translatable(ZOMBIE_NAME_KEY).getString())
                 || name.getString().equals(Component.translatable(SKELETON_NAME_KEY).getString())
                 || name.getString().equals(Component.translatable(JUGGERNAUT_NAME_KEY).getString())
-                || name.getString().equals(Component.translatable(VOID_FLYER_NAME_KEY).getString());
+                || name.getString().equals(Component.translatable(VOID_FLYER_NAME_KEY).getString())
+                || name.getString().equals(Component.translatable(VOID_SNATCHER_NAME_KEY).getString())
+                || name.getString().equals(Component.translatable(VOID_HERALD_NAME_KEY).getString());
     }
 
     @SubscribeEvent

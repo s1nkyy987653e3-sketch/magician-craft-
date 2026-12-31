@@ -14,6 +14,8 @@ public enum RadialAbility {
     LEVITATION("levitation", MagicStance.COMBAT, "combat_levitation_1", 0),
     SLAM("slam", MagicStance.COMBAT, "combat_slam_1", 0),
     INCINERATION("incineration", MagicStance.COMBAT, "combat_incineration_1", 0),
+    MANA_BLADE("mana_blade", MagicStance.COMBAT, "combat_mana_blade", 0),
+    FROST_NOVA("frost_nova", MagicStance.COMBAT, "combat_frost_nova", 0),
     TELEKINETIC_ARSENAL("telekinetic_arsenal", MagicStance.COMBAT, "mining_telekinesis", 2),
     DASH("dash", MagicStance.COMBAT, "char_dash", 0),
     DOUBLE_JUMP("double_jump", MagicStance.COMBAT, "char_double_jump", 0),
@@ -126,6 +128,11 @@ public enum RadialAbility {
             }
         }
         return Collections.unmodifiableList(result);
+    }
+
+    /** Non-conflicting fallback keys for the two new Combat spells. */
+    public static Map<String, Integer> defaultKeybinds() {
+        return Map.of(MANA_BLADE.getId(), 74, FROST_NOVA.getId(), 75); // J and K
     }
 
     /** Useful initial bindings; locked entries are hidden until unlocked. */

@@ -3,6 +3,7 @@ package magiciancraft.skills;
 import magiciancraft.MagicianCraft;
 import magiciancraft.characters.CharacterAbilityManager;
 import magiciancraft.characters.EarthRuptureManager;
+import magiciancraft.combat.CombatSpellManager;
 import magiciancraft.mana.LightOrbManager;
 import magiciancraft.mana.MeditationManager;
 import magiciancraft.mining.TelekineticArsenalManager;
@@ -53,6 +54,8 @@ public final class AbilityCooldownManager {
             case LIGHT_ORB -> LightOrbManager.COOLDOWN_TICKS;
             case MEDITATION -> MeditationManager.COOLDOWN_TICKS;
             case MEGALITH -> TelekineticMegalithManager.COOLDOWN_TICKS;
+            case MANA_BLADE -> CombatSpellManager.MANA_BLADE_COOLDOWN_TICKS;
+            case FROST_NOVA -> CombatSpellManager.FROST_NOVA_COOLDOWN_TICKS;
             case TELEKINETIC_ARSENAL -> TelekineticArsenalManager.COOLDOWN_TICKS;
             default -> 0;
         };
@@ -65,6 +68,8 @@ public final class AbilityCooldownManager {
             case LIGHT_ORB -> LightOrbManager.getCooldownRemainingTicks(player);
             case MEDITATION -> MeditationManager.getCooldownRemainingTicks(player);
             case MEGALITH -> TelekineticMegalithManager.getCooldownRemainingTicks(player);
+            case MANA_BLADE -> CombatSpellManager.getCooldownRemainingTicks(player, ability);
+            case FROST_NOVA -> CombatSpellManager.getCooldownRemainingTicks(player, ability);
             case TELEKINETIC_ARSENAL -> TelekineticArsenalManager.getCooldownRemainingTicks(player);
             default -> 0;
         };

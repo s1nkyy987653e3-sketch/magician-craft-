@@ -1,6 +1,7 @@
 package magiciancraft.combat;
 
 import magiciancraft.MagicianCraft;
+import magiciancraft.entity.VoidHeraldEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -88,11 +89,15 @@ public final class BatteringRamManager {
                 entity -> entity.isAlive() && !entity.isRemoved()
                         && entity.getType().getCategory() == MobCategory.MONSTER
                         && !state.hitIds.contains(entity.getUUID()))) {
+            boolean shieldContact = ManaShieldManager.isActive(player);
             if (!ManaShieldManager.consumeShieldCharge(player)) {
                 break;
             }
             state.hitIds.add(mob.getUUID());
             impact(state, player, mob);
+            if (shieldContact && mob instanceof VoidHeraldEntity herald) {
+                herald.shatterBarrierFromRam();
+            }
             if (!ManaShieldManager.isActive(player)) {
                 ACTIVE.remove(player.getUUID(), state);
                 return;

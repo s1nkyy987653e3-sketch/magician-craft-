@@ -3,6 +3,7 @@ package magiciancraft.skills;
 import magiciancraft.characters.CharacterAbilityManager;
 import magiciancraft.characters.EarthRuptureManager;
 import magiciancraft.combat.CombatAbilityEvents;
+import magiciancraft.combat.CombatSpellManager;
 import magiciancraft.mana.LightOrbManager;
 import magiciancraft.mana.MeditationManager;
 import magiciancraft.mining.MiningAbilityManager;
@@ -82,6 +83,9 @@ public final class RadialWheelManager {
         }
         if (ability == RadialAbility.MEGALITH) {
             return TelekineticMegalithManager.activate(player, data);
+        }
+        if (ability == RadialAbility.MANA_BLADE || ability == RadialAbility.FROST_NOVA) {
+            return CombatSpellManager.activate(player, data, ability);
         }
         if (ability.getStance() == MagicStance.MINING) {
             MiningSkills.Ability mining = switch (ability) {

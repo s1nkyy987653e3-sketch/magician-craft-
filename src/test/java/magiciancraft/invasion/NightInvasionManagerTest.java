@@ -9,12 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class NightInvasionManagerTest {
     @Test
     void dayOneIsPeacefulAndOnlyMidnightStartsLaterNights() {
-        assertEquals(1L, NightInvasionManager.nightForDayTime(18000L));
+        assertEquals(1, NightInvasionManager.nightForDayTime(18000L));
         assertFalse(NightInvasionManager.shouldTrigger(18000L));
         assertFalse(NightInvasionManager.shouldTrigger(0L));
         assertFalse(NightInvasionManager.shouldTrigger(19000L));
 
-        assertEquals(2L, NightInvasionManager.nightForDayTime(42000L));
+        assertEquals(2, NightInvasionManager.nightForDayTime(42000L));
         assertTrue(NightInvasionManager.shouldTrigger(42000L));
         assertFalse(NightInvasionManager.shouldTrigger(42001L));
         assertTrue(NightInvasionManager.shouldTrigger(66000L));
@@ -25,8 +25,10 @@ class NightInvasionManagerTest {
         int nightTwo = NightInvasionManager.mobCountForNight(2);
         int nightThree = NightInvasionManager.mobCountForNight(3);
         assertTrue(nightThree > nightTwo);
-        assertTrue(NightInvasionManager.healthScaleForNight(3)
-                > NightInvasionManager.healthScaleForNight(2));
+        assertEquals(1.0F, NightInvasionManager.healthScaleForNight(2));
+        assertEquals(1.0F, NightInvasionManager.healthScaleForNight(3));
+        assertTrue(NightInvasionManager.healthScaleForNight(8)
+                > NightInvasionManager.healthScaleForNight(7));
         assertTrue(NightInvasionManager.bonusXpForNight(3)
                 > NightInvasionManager.bonusXpForNight(2));
         assertEquals(16.0D, NightInvasionManager.MIN_SPAWN_RADIUS);
@@ -41,5 +43,57 @@ class NightInvasionManagerTest {
         assertFalse(AntiPillarGoal.hasMinimumColumnHeight(2));
         assertTrue(AntiPillarGoal.hasMinimumColumnHeight(3));
         assertEquals(20, AntiPillarGoal.WINDUP_TICKS);
+    }
+
+    @Test
+    void waveCountUsesClarifiedMultiplicationFormulaAndRounds() {
+        assertEquals(6, NightInvasionManager.mobCountForNight(2));
+        assertEquals(9, NightInvasionManager.mobCountForNight(4));
+        assertEquals(17, NightInvasionManager.mobCountForNight(10));
+        assertEquals(64, NightInvasionManager.mobCountForNight(50));
+    }
+
+    @Test
+    void midnightNightsRunContinuouslyThroughFiftyOnly() {
+        assertTrue(NightInvasionManager.shouldTrigger(24000L + NightInvasionManager.MIDNIGHT));
+        assertTrue(NightInvasionManager.shouldTrigger(49L * 24000L + NightInvasionManager.MIDNIGHT));
+        assertFalse(NightInvasionManager.shouldTrigger(50L * 24000L + NightInvasionManager.MIDNIGHT));
+        assertFalse(NightInvasionManager.shouldTrigger(24000L + NightInvasionManager.MIDNIGHT + 1L));
+        assertEquals(1, NightInvasionManager.nightForDayTime(0L));
+        assertEquals(50, NightInvasionManager.nightForDayTime(49L * 24000L));
+        assertEquals(51, NightInvasionManager.nightForDayTime(50L * 24000L));
+    }
+
+    @Test
+    void healthAndDamageIncreaseTwoPointFivePercentOnlyAfterNightSeven() {
+        for (long night : new long[] {1, 2, 7}) {
+            assertEquals(1.0F, NightInvasionManager.healthScaleForNight(night));
+            assertEquals(1.0F, NightInvasionManager.damageScaleForNight(night));
+        }
+        assertEquals(1.025F, NightInvasionManager.healthScaleForNight(8));
+        assertEquals(1.025F, NightInvasionManager.damageScaleForNight(8));
+        assertEquals(2.2F, NightInvasionManager.healthScaleForNight(50), 0.0001F);
+        assertEquals(2.2F, NightInvasionManager.damageScaleForNight(50), 0.0001F);
+    }
+
+    @Test
+    void bossMilestonesEndAtNightFortyNineWithoutStoppingLaterWaves() {
+        int[] nights = {7, 14, 21, 28, 35, 42, 49};
+        for (int tier = 0; tier < nights.length; tier++) {
+            assertTrue(NightInvasionManager.isBossNight(nights[tier]));
+            assertEquals(tier, NightInvasionManager.bossTierForNight(nights[tier]));
+            assertEquals(250 + tier * 75, NightInvasionManager.bossHealthForNight(nights[tier]));
+        }
+        assertFalse(NightInvasionManager.isBossNight(50));
+        assertTrue(NightInvasionManager.shouldTrigger(49L * 24000L + NightInvasionManager.MIDNIGHT));
+        assertFalse(NightInvasionManager.shouldTrigger(50L * 24000L + NightInvasionManager.MIDNIGHT));
+    }
+
+    @Test
+    void highTierRosterContainsSnatchersAndExistingEscalationTypes() {
+        assertTrue(NightInvasionManager.isHighTierNight(8));
+        assertTrue(NightInvasionManager.voidSnatcherCountForNight(8) > 0);
+        assertTrue(NightInvasionManager.voidFlyerPackCountForNight(8) > 0);
+        assertTrue(NightInvasionManager.juggernautCountForNight(8) > 0);
     }
 }

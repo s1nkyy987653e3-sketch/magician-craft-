@@ -28,7 +28,7 @@ public final class ClientSkillData {
     private static MagicStance magicStance = MagicStance.MINING;
     private static int telekinesisTier;
     private static EnumMap<MagicStance, List<String>> radialWheels = defaultWheels();
-    private static Map<String, Integer> abilityKeybinds = Map.of();
+    private static Map<String, Integer> abilityKeybinds = RadialAbility.defaultKeybinds();
 
     private ClientSkillData() {
     }
@@ -332,6 +332,6 @@ public final class ClientSkillData {
         magicStance = MagicStance.MINING;
         telekinesisTier = 0;
         radialWheels = defaultWheels();
-        abilityKeybinds = Map.of();
+        abilityKeybinds = RadialAbility.defaultKeybinds();
     }
 }

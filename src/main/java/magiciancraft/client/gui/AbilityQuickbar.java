@@ -116,6 +116,8 @@ public final class AbilityQuickbar {
             case LEVITATION -> new ItemStack(Items.FEATHER);
             case SLAM -> new ItemStack(Items.ANVIL);
             case INCINERATION -> new ItemStack(Items.BLAZE_POWDER);
+            case MANA_BLADE -> new ItemStack(Items.AMETHYST_SHARD);
+            case FROST_NOVA -> new ItemStack(Items.SNOWBALL);
             case TELEKINETIC_ARSENAL -> new ItemStack(Items.QUARTZ);
             case DASH -> new ItemStack(Items.ENDER_PEARL);
             case DOUBLE_JUMP -> new ItemStack(Items.FEATHER);

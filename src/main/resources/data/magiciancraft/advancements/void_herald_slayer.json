@@ -1,0 +1,34 @@
+{
+  "display": {
+    "icon": {
+      "item": "magiciancraft:void_heart"
+    },
+    "title": {
+      "translate": "advancement.magiciancraft.void_herald_slayer.title"
+    },
+    "description": {
+      "translate": "advancement.magiciancraft.void_herald_slayer.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "boss_slain": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "entity": [
+          {
+            "type": "magiciancraft:boss_void_herald"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "boss_slain"
+    ]
+  ]
+}

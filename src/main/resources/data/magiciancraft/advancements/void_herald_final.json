@@ -1,0 +1,28 @@
+{
+  "parent": "magiciancraft:void_herald_slayer",
+  "display": {
+    "icon": {
+      "item": "magiciancraft:void_heart"
+    },
+    "title": {
+      "translate": "advancement.magiciancraft.void_herald_final.title"
+    },
+    "description": {
+      "translate": "advancement.magiciancraft.void_herald_final.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "boss_slain": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "boss_slain"
+    ]
+  ]
+}

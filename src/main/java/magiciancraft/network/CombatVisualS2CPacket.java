@@ -12,7 +12,8 @@ public final class CombatVisualS2CPacket {
         LEVITATION_IMPACT,
         LEVITATION_DEATH,
         SLAM_IMPACT,
-        INCINERATION
+        INCINERATION,
+        FROST_NOVA
     }
 
     private final Kind kind;

@@ -11,6 +11,7 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.math.Axis;
 import magiciancraft.MagicianCraft;
 import magiciancraft.entity.LightWispEntity;
+import magiciancraft.entity.ManaBladeEntity;
 import magiciancraft.entity.MagicianEffectEntity;
 import magiciancraft.entity.ManaShieldAuraEntity;
 import magiciancraft.entity.MeditationEffectEntity;
@@ -43,6 +44,7 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
     private static final List<MeshVertex> OUTER_HORIZONTAL_RING = buildRing(48, 1.22F, 1.30F, false);
     private static final List<MeshVertex> VERTICAL_RING = buildRing(40, 1.10F, 1.22F, true);
     private static final List<MeshVertex> OUTER_VERTICAL_RING = buildRing(48, 1.22F, 1.30F, true);
+    private static final List<MeshVertex> CYAN_CRESCENT = buildCrescent();
 
     public MagicianEffectRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -71,7 +73,14 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
         RenderSystem.depthMask(false);
         poseStack.pushPose();
         try {
-            if (entity instanceof LightWispEntity) {
+            if (entity instanceof ManaBladeEntity blade) {
+                poseStack.translate(0.0D, 0.35D, 0.0D);
+                poseStack.mulPose(Axis.YP.rotationDegrees(blade.getYRot() + 90.0F));
+                poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+                draw(poseStack, buffers, CYAN_CRESCENT, 35, 225, 255, 155);
+                poseStack.mulPose(Axis.ZP.rotationDegrees(180.0F));
+                draw(poseStack, buffers, CYAN_CRESCENT, 115, 245, 255, 105);
+            } else if (entity instanceof LightWispEntity) {
                 // A gentle hover makes the airborne orb readable without
                 // changing its server-owned light-block position.
                 float hover = (float) Math.sin((entity.tickCount + partialTick) * 0.08D) * 0.08F;
@@ -214,6 +223,32 @@ public final class MagicianEffectRenderer<T extends MagicianEffectEntity> extend
                     .normal(normals, vertex.nx(), vertex.ny(), vertex.nz())
                     .endVertex();
         }
+    }
+
+    /** A tapered annular arc, drawn as translucent cyan geometry. */
+    private static List<MeshVertex> buildCrescent() {
+        int segments = 18;
+        List<MeshVertex> vertices = new ArrayList<>(segments * 4);
+        for (int i = 0; i < segments; i++) {
+            float a0 = (float) (-1.15D + 2.30D * i / segments);
+            float a1 = (float) (-1.15D + 2.30D * (i + 1) / segments);
+            MeshVertex outer0 = crescentPoint(0.72F, a0);
+            MeshVertex inner0 = crescentPoint(0.46F, a0);
+            MeshVertex outer1 = crescentPoint(0.72F, a1);
+            MeshVertex inner1 = crescentPoint(0.46F, a1);
+            vertices.add(outer0);
+            vertices.add(inner0);
+            vertices.add(inner1);
+            vertices.add(outer1);
+        }
+        return List.copyOf(vertices);
+    }
+
+    private static MeshVertex crescentPoint(float radius, float angle) {
+        return new MeshVertex((float) Math.cos(angle) * radius,
+                (float) Math.sin(angle) * radius, 0.0F,
+                0.0F, 0.0F, 1.0F,
+                angle / (float) (Math.PI * 2.0D) + 0.5F, radius);
     }
 
     private static List<MeshVertex> buildSphere(int longitudes, int latitudes) {

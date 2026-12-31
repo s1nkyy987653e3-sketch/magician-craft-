@@ -2,6 +2,7 @@ package magiciancraft.mining;
 
 import magiciancraft.MagicianCraft;
 import magiciancraft.PureMagicianEvents;
+import magiciancraft.entity.VoidHeraldEntity;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import magiciancraft.mana.ManaManager;
@@ -671,6 +672,11 @@ public final class TelekineticMegalithManager {
                 x + halfWidth, y + halfHeight, z + halfDepth);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, area,
                 entity -> entity.isAlive() && !entity.getUUID().equals(owner.getUUID()))) {
+            if (mob instanceof VoidHeraldEntity herald && herald.shatterBarrierFromMegalith()) {
+                // The boss owns the requested 70-tick post-shatter stun; do
+                // not replace it with the ordinary Megalith stun duration.
+                continue;
+            }
             StunState stun = STUNNED.get(mob.getUUID());
             if (stun == null) {
                 stun = new StunState(mob);

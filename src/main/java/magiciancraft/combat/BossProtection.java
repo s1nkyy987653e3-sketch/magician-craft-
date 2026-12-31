@@ -1,5 +1,6 @@
 package magiciancraft.combat;
 
+import magiciancraft.entity.VoidHeraldEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,6 +26,7 @@ public final class BossProtection {
             return false;
         }
         return target instanceof EnderDragon || target instanceof WitherBoss || target instanceof Warden
+                || target instanceof VoidHeraldEntity
                 || target.getType().is(FORGE_BOSSES) || target.getTags().contains("forge:bosses");
     }
 
