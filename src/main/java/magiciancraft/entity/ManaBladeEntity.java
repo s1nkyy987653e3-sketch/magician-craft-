@@ -67,6 +67,7 @@ public final class ManaBladeEntity extends MagicianEffectEntity {
             discard();
             return;
         }
+        final ServerPlayer caster = owner;
         if (direction.lengthSqr() < 1.0E-6D || travelled >= MAX_RANGE) {
             discard();
             return;
@@ -84,14 +85,14 @@ public final class ManaBladeEntity extends MagicianEffectEntity {
         }
 
         AABB sweep = sweepBox(start, end);
-        destroyProjectiles(level, owner, sweep);
+        destroyProjectiles(level, caster, sweep);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, sweep,
                 entity -> entity.isAlive() && !entity.isRemoved()
                         && entity.getType().getCategory() == MobCategory.MONSTER
                         && !hitIds.contains(entity.getUUID()))) {
             hitIds.add(mob.getUUID());
-            CombatAbilityEvents.runWithoutProcs(owner, () -> mob.hurt(
-                    level.damageSources().indirectMagic(this, owner), DAMAGE));
+            CombatAbilityEvents.runWithoutProcs(caster, () -> mob.hurt(
+                    level.damageSources().indirectMagic(this, caster), DAMAGE));
         }
 
         setPos(end.x, end.y, end.z);
