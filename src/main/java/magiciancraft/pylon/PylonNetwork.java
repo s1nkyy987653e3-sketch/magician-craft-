@@ -102,34 +102,42 @@ public final class PylonNetwork extends SavedData {
         if (existing != null) {
             existing.owner = owner;
             existing.type = type;
+            int nearby = network.countActiveNearby(level, owner, pos, key);
+            if (existing.active && nearby >= PylonRules.MAX_ACTIVE_PER_TERRITORY) {
+                existing.active = false;
+            }
             network.setDirty();
-            return false;
+            return nearby >= PylonRules.MAX_ACTIVE_PER_TERRITORY;
         }
         Record record = new Record(level.dimension().location().toString(), pos.immutable(),
                 owner, type, false);
         network.records.put(key, record);
         network.setDirty();
-        return network.countActiveNearby(level, owner, pos) >= PylonRules.MAX_ACTIVE_PER_TERRITORY;
+        return network.countActiveNearby(level, owner, pos, key)
+                >= PylonRules.MAX_ACTIVE_PER_TERRITORY;
     }
 
     public static Activation activate(ServerLevel level, BlockPos pos, ServerPlayer player,
                                       PylonType type) {
         PylonNetwork network = get(level);
         UUID owner = player.getUUID();
-        Record record = network.records.get(key(level, pos));
+        String key = key(level, pos);
+        Record record = network.records.get(key);
         if (record == null) {
             network.register(level, pos, owner, type);
-            record = network.records.get(key(level, pos));
+            record = network.records.get(key);
         }
         record.owner = owner;
         record.type = type;
+        int nearby = network.countActiveNearby(level, owner, pos, key);
+        if (nearby >= PylonRules.MAX_ACTIVE_PER_TERRITORY) {
+            record.active = false;
+            network.setDirty();
+            return Activation.OVERLOADED;
+        }
         if (record.active) {
             network.setDirty();
             return Activation.ALREADY_ACTIVE;
-        }
-        if (network.countActiveNearby(level, owner, pos) >= PylonRules.MAX_ACTIVE_PER_TERRITORY) {
-            network.setDirty();
-            return Activation.OVERLOADED;
         }
         record.active = true;
         network.setDirty();
@@ -146,7 +154,9 @@ public final class PylonNetwork extends SavedData {
         }
         record.owner = owner;
         record.type = type;
-        record.active = active;
+        String key = key(level, pos);
+        record.active = active && network.countActiveNearby(level, owner, pos, key)
+                < PylonRules.MAX_ACTIVE_PER_TERRITORY;
         network.setDirty();
     }
 
@@ -218,10 +228,14 @@ public final class PylonNetwork extends SavedData {
         }
     }
 
-    private static int countActiveNearby(ServerLevel level, UUID owner, BlockPos center) {
+    private static int countActiveNearby(ServerLevel level, UUID owner, BlockPos center,
+                                         String excludedKey) {
         int count = 0;
         String dimension = level.dimension().location().toString();
         for (Record record : get(level).records.values()) {
+            if (record.key().equals(excludedKey)) {
+                continue;
+            }
             if (record.active && owner.equals(record.owner)
                     && dimension.equals(record.dimension)
                     && record.pos.distSqr(center) <= PylonRules.TERRITORY_RADIUS

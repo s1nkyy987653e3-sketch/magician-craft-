@@ -12,6 +12,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -139,12 +140,15 @@ public final class PillarPoundGoal extends Goal {
             return List.of();
         }
         List<BlockPos> result = new ArrayList<>();
+        // Walk down from the player's support, then reverse the order. Callers
+        // use index zero as the pillar base and the first three entries as the
+        // blocks to shatter; keeping the top as index zero breaks that contract.
         for (int i = 0; i < MAX_COLUMN_HEIGHT; i++) {
             BlockPos pos = support.below(i);
             if (!isSolid(level, pos)) {
                 break;
             }
-            result.add(pos.immutable());
+            result.add(0, pos.immutable());
         }
         return result;
     }
@@ -187,6 +191,51 @@ public final class PillarPoundGoal extends Goal {
         }
         level.playSound(null, column.get(0), SoundEvents.GENERIC_EXPLODE,
                 SoundSource.HOSTILE, 1.0F, 0.45F);
+    }
+
+    /** Checks whether a grounded player is standing on a pillar or raised platform. */
+    public static boolean isElevatedPlayer(ServerLevel level, ServerPlayer player) {
+        if (player == null || !player.isAlive() || player.isRemoved()
+                || player.isSpectator() || !player.onGround() || player.level() != level) {
+            return false;
+        }
+        BlockPos support = player.blockPosition().below();
+        if (!isSolid(level, support)) {
+            BlockPos atFeet = BlockPos.containing(player.getX(), player.getY() - 0.05D,
+                    player.getZ());
+            support = isSolid(level, atFeet) ? atFeet : null;
+        }
+        if (support == null) {
+            return false;
+        }
+        int columnHeight = 0;
+        for (int i = 0; i < MAX_COLUMN_HEIGHT; i++) {
+            BlockPos pos = support.below(i);
+            if (!isSolid(level, pos)) {
+                break;
+            }
+            columnHeight++;
+        }
+        if (columnHeight >= 3) {
+            return true;
+        }
+        // A one- or two-block platform can still be more than three blocks
+        // above the surrounding terrain. Sample nearby columns rather than
+        // measuring from the immediate support, which would always be zero.
+        int playerY = player.getBlockY();
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = -4; dz <= 4; dz++) {
+                if (dx == 0 && dz == 0) {
+                    continue;
+                }
+                int groundY = level.getHeight(Heightmap.Types.MOTION_BLOCKING,
+                        support.getX() + dx, support.getZ() + dz);
+                if (playerY > groundY + ELEVATION_REQUIRED) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public static boolean isElevated(double elevation) {

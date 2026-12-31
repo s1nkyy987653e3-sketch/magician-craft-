@@ -65,6 +65,7 @@ public final class PylonBlock extends BaseEntityBlock {
             PylonNetwork.Activation result = PylonNetwork.activate(
                     (net.minecraft.server.level.ServerLevel) level, pos, serverPlayer, type);
             if (result == PylonNetwork.Activation.OVERLOADED) {
+                pylon.setActive(false);
                 pylon.setDormant(true);
                 PylonAccess.warnOverloaded(player);
                 return InteractionResult.FAIL;
@@ -82,6 +83,11 @@ public final class PylonBlock extends BaseEntityBlock {
         super.setPlacedBy(level, pos, state, entity, stack);
         if (level.isClientSide || !(entity instanceof Player player)
                 || !(level.getBlockEntity(pos) instanceof PylonBlockEntity pylon)) {
+            return;
+        }
+        if (!PylonAccess.canUse(player)) {
+            PylonAccess.warnLocked(player);
+            level.removeBlock(pos, false);
             return;
         }
         pylon.setOwner(player.getUUID());

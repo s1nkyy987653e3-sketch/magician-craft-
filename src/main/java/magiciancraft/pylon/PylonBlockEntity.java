@@ -198,7 +198,8 @@ public final class PylonBlockEntity extends BlockEntity {
         super.onLoad();
         if (owner != null && level instanceof ServerLevel serverLevel && getPylonType() != null) {
             boolean overloaded = PylonNetwork.register(serverLevel, worldPosition, owner, getPylonType());
-            if (overloaded && !active) {
+            if (overloaded) {
+                active = false;
                 dormant = true;
             }
         }

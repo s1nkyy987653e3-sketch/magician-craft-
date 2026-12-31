@@ -127,19 +127,6 @@ public final class VoidFlyerDiveGoal extends Goal {
     }
 
     private static boolean isElevated(ServerLevel level, ServerPlayer player) {
-        if (!player.isAlive() || player.isRemoved() || !player.onGround()) {
-            return false;
-        }
-        BlockPos feet = player.blockPosition();
-        for (int i = 1; i <= 32; i++) {
-            BlockPos below = feet.below(i);
-            if (below.getY() < level.getMinBuildHeight()) {
-                break;
-            }
-            if (level.getBlockState(below).isSolidRender(level, below)) {
-                return PillarPoundGoal.isElevated(player.getBlockY() - (below.getY() + 1.0D));
-            }
-        }
-        return false;
+        return PillarPoundGoal.isElevatedPlayer(level, player);
     }
 }
