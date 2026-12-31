@@ -102,7 +102,9 @@ public final class VoidSorcererEntity extends Witch {
         target.addEffect(new MobEffectInstance(MobEffects.ABSORPTION,
                 AEGIS_INTERVAL_TICKS, 4, false, true, true));
         target.setAbsorptionAmount(Math.max(target.getAbsorptionAmount(), AEGIS_ABSORPTION));
-        level.sendParticles(ParticleTypes.BARRIER, target.getX(), target.getY() + 1.0D,
+        // 1.20.1 has no vanilla BARRIER particle; totem/end-rod rings
+        // provide the same visible shield-burst language.
+        level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, target.getX(), target.getY() + 1.0D,
                 target.getZ(), 12, 0.35D, 0.55D, 0.35D, 0.01D);
         level.sendParticles(ParticleTypes.END_ROD, target.getX(), target.getY() + 0.8D,
                 target.getZ(), 8, 0.25D, 0.35D, 0.25D, 0.01D);

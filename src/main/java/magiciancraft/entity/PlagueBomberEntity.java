@@ -85,11 +85,6 @@ public final class PlagueBomberEntity extends Creeper {
         return getFuseProgress(partialTick);
     }
 
-    @Override
-    public float getClientFuseTime(float partialTick) {
-        return getFuseProgress(partialTick) * RuneRules.PLAGUE_FUSE_TICKS;
-    }
-
     public boolean isFuseActive() {
         return entityData.get(FUSE_TICKS) >= 0;
     }
