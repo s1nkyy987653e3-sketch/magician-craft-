@@ -37,6 +37,18 @@ public final class MagicianMobs {
                     .sized(1.35F, 3.0F).clientTrackingRange(12).updateInterval(1)
                     .build(MagicianCraft.MODID + ":boss_void_herald"));
 
+    public static final RegistryObject<EntityType<PlagueBomberEntity>> CORRUPTED_BOMBER =
+            ENTITY_TYPES.register("corrupted_bomber", () -> EntityType.Builder
+                    .<PlagueBomberEntity>of(PlagueBomberEntity::new, MobCategory.MONSTER)
+                    .sized(0.6F, 1.7F).clientTrackingRange(10).updateInterval(1)
+                    .build(MagicianCraft.MODID + ":corrupted_bomber"));
+
+    public static final RegistryObject<EntityType<VoidSorcererEntity>> CORRUPTED_SORCERER =
+            ENTITY_TYPES.register("corrupted_sorcerer", () -> EntityType.Builder
+                    .<VoidSorcererEntity>of(VoidSorcererEntity::new, MobCategory.MONSTER)
+                    .sized(0.6F, 1.95F).clientTrackingRange(10).updateInterval(1)
+                    .build(MagicianCraft.MODID + ":corrupted_sorcerer"));
+
     private MagicianMobs() {
     }
 

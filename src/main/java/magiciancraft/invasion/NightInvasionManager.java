@@ -3,10 +3,12 @@ package magiciancraft.invasion;
 import magiciancraft.MagicianCraft;
 import magiciancraft.entity.MagicianItems;
 import magiciancraft.entity.MagicianMobs;
+import magiciancraft.entity.PlagueBomberEntity;
 import magiciancraft.entity.SeismicJuggernaut;
 import magiciancraft.entity.VoidFlyer;
 import magiciancraft.entity.VoidHeraldEntity;
 import magiciancraft.entity.VoidSnatcherEntity;
+import magiciancraft.entity.VoidSorcererEntity;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import net.minecraft.ChatFormatting;
@@ -68,6 +70,8 @@ public final class NightInvasionManager {
     private static final String VOID_FLYER_NAME_KEY = "entity.magiciancraft.void_flyer";
     private static final String VOID_SNATCHER_NAME_KEY = "entity.magiciancraft.void_snatcher";
     private static final String VOID_HERALD_NAME_KEY = "entity.magiciancraft.boss_void_herald";
+    private static final String BOMBER_NAME_KEY = "entity.magiciancraft.corrupted_bomber";
+    private static final String SORCERER_NAME_KEY = "entity.magiciancraft.corrupted_sorcerer";
     private static final UUID SPEED_MODIFIER_ID = UUID.fromString("4e7b3e1f-7b3f-4b2f-9f4f-000000000001");
     private static final UUID KNOCKBACK_MODIFIER_ID = UUID.fromString("4e7b3e1f-7b3f-4b2f-9f4f-000000000002");
 
@@ -131,6 +135,27 @@ public final class NightInvasionManager {
         }
         return Math.min(4, 1 + (int) ((night - 7L) / 7L));
     }
+
+    public static int plagueBomberCountForNight(long night, int randomValue) {
+        if (night < 8L) {
+            return 0;
+        }
+        return magiciancraft.rune.RuneRules.boundedCount(2, 4, randomValue);
+    }
+
+    public static int voidSorcererCountForNight(long night, int randomValue) {
+        if (night < 9L) {
+            return 0;
+        }
+        return magiciancraft.rune.RuneRules.boundedCount(1, 2, randomValue);
+    }
+
+    public static int sorcererShardCount(int randomValue) {
+        return magiciancraft.rune.RuneRules.boundedCount(2, 3, randomValue);
+    }
+
+    public static final float SORCERER_LAPIS_DROP_CHANCE = 0.35F;
+    public static final float SORCERER_DIAMOND_DROP_CHANCE = 0.15F;
 
     public static boolean isHighTierNight(long night) {
         return night >= 7L;
@@ -259,6 +284,20 @@ public final class NightInvasionManager {
                 }
             }
         }
+        if (night >= 8) {
+            int bombers = plagueBomberCountForNight(night, level.getRandom().nextInt(3));
+            for (int i = 0; i < bombers; i++) {
+                spawnEscalation(new PlagueBomberEntity(
+                        MagicianMobs.CORRUPTED_BOMBER.get(), level), player, night, false);
+            }
+        }
+        if (night >= 9) {
+            int sorcerers = voidSorcererCountForNight(night, level.getRandom().nextInt(2));
+            for (int i = 0; i < sorcerers; i++) {
+                spawnEscalation(new VoidSorcererEntity(
+                        MagicianMobs.CORRUPTED_SORCERER.get(), level), player, night, false);
+            }
+        }
     }
 
     private static void spawnVoidHerald(ServerLevel level, ServerPlayer player, long night) {
@@ -305,7 +344,8 @@ public final class NightInvasionManager {
         if (spawn == null) {
             return;
         }
-        double y = spawn.getY() + (aerial ? 8.0D : 0.0D);
+        double y = spawn.getY() + (aerial ? 8.0D
+                : mob instanceof VoidSorcererEntity ? 1.25D : 0.0D);
         mob.moveTo(spawn.getX() + 0.5D, y, spawn.getZ() + 0.5D,
                 level.getRandom().nextFloat() * 360.0F, 0.0F);
         corrupt(mob, player, night);
@@ -349,6 +389,8 @@ public final class NightInvasionManager {
                 : mob instanceof VoidFlyer ? VOID_FLYER_NAME_KEY
                 : mob instanceof VoidSnatcherEntity ? VOID_SNATCHER_NAME_KEY
                 : mob instanceof VoidHeraldEntity ? VOID_HERALD_NAME_KEY
+                : mob instanceof PlagueBomberEntity ? BOMBER_NAME_KEY
+                : mob instanceof VoidSorcererEntity ? SORCERER_NAME_KEY
                 : mob instanceof Zombie ? ZOMBIE_NAME_KEY : SKELETON_NAME_KEY;
         mob.setCustomName(Component.translatable(nameKey)
                 .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
@@ -359,7 +401,8 @@ public final class NightInvasionManager {
 
     /** Reapplies runtime goals after chunk/entity reloads without duplicating them. */
     private static void ensureGoal(Mob mob) {
-        if (mob instanceof VoidHeraldEntity || mob instanceof VoidSnatcherEntity) {
+        if (mob instanceof VoidHeraldEntity || mob instanceof VoidSnatcherEntity
+                || mob instanceof PlagueBomberEntity || mob instanceof VoidSorcererEntity) {
             return;
         }
         if (mob instanceof SeismicJuggernaut juggernaut) {
@@ -404,8 +447,10 @@ public final class NightInvasionManager {
         if (damage != null) {
             damage.setBaseValue(damage.getBaseValue() * damageScaleForNight(night));
         }
-        addModifier(mob, Attributes.MOVEMENT_SPEED, SPEED_MODIFIER_ID,
-                "MagicianCraft Corruption Speed", 0.25D, AttributeModifier.Operation.MULTIPLY_TOTAL);
+        if (!(mob instanceof PlagueBomberEntity)) {
+            addModifier(mob, Attributes.MOVEMENT_SPEED, SPEED_MODIFIER_ID,
+                    "MagicianCraft Corruption Speed", 0.25D, AttributeModifier.Operation.MULTIPLY_TOTAL);
+        }
         addModifier(mob, Attributes.KNOCKBACK_RESISTANCE, KNOCKBACK_MODIFIER_ID,
                 "MagicianCraft Corruption Resistance", 0.50D, AttributeModifier.Operation.ADDITION);
         data.putBoolean(STATS_KEY, true);
@@ -462,6 +507,9 @@ public final class NightInvasionManager {
         if (isCorrupted(mob)) {
             return true;
         }
+        if (mob instanceof PlagueBomberEntity || mob instanceof VoidSorcererEntity) {
+            return true;
+        }
         if (!(mob instanceof Zombie) && !(mob instanceof Skeleton) && !(mob instanceof Phantom)) {
             return false;
         }
@@ -495,9 +543,21 @@ public final class NightInvasionManager {
         if (data.getBoolean(DROP_KEY)) {
             return;
         }
+        boolean sorcerer = mob instanceof VoidSorcererEntity;
+        int shardCount = sorcerer ? sorcererShardCount(level.getRandom().nextInt(2)) : 1;
         ItemEntity shard = new ItemEntity(level, mob.getX(), mob.getY() + 0.5D, mob.getZ(),
-                new ItemStack(MagicianItems.CORRUPTION_SHARD.get()));
+                new ItemStack(MagicianItems.CORRUPTION_SHARD.get(), shardCount));
         event.getDrops().add(shard);
+        if (sorcerer) {
+            if (level.getRandom().nextFloat() < SORCERER_LAPIS_DROP_CHANCE) {
+                event.getDrops().add(new ItemEntity(level, mob.getX(), mob.getY() + 0.5D, mob.getZ(),
+                        new ItemStack(net.minecraft.world.item.Items.LAPIS_LAZULI)));
+            }
+            if (level.getRandom().nextFloat() < SORCERER_DIAMOND_DROP_CHANCE) {
+                event.getDrops().add(new ItemEntity(level, mob.getX(), mob.getY() + 0.5D, mob.getZ(),
+                        new ItemStack(net.minecraft.world.item.Items.DIAMOND)));
+            }
+        }
         data.putBoolean(DROP_KEY, true);
 
         ServerPlayer recipient = event.getSource().getEntity() instanceof ServerPlayer player
@@ -506,6 +566,9 @@ public final class NightInvasionManager {
             float bonus = data.getFloat(XP_KEY);
             if (bonus <= 0.0F) {
                 bonus = bonusXpForNight(data.getLong(NIGHT_KEY));
+            }
+            if (sorcerer) {
+                bonus += VoidSorcererEntity.MAGIC_XP_BONUS;
             }
             ExperienceManager.addXp(recipient, ExperienceCategory.MAGIC, bonus);
             recipient.displayClientMessage(Component.translatable(

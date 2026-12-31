@@ -190,6 +190,24 @@ public final class PylonNetwork extends SavedData {
         return best == null ? null : best.pos;
     }
 
+    /** Finds the nearest active pylon of any type for infrastructure attackers. */
+    public static BlockPos findNearestActive(ServerLevel level, BlockPos from, double radius) {
+        Record best = null;
+        double bestDistance = radius * radius;
+        for (Record record : get(level).records.values()) {
+            if (!record.active || record.type == null
+                    || !record.dimension.equals(level.dimension().location().toString())) {
+                continue;
+            }
+            double distance = record.pos.distSqr(from);
+            if (distance <= bestDistance) {
+                best = record;
+                bestDistance = distance;
+            }
+        }
+        return best == null ? null : best.pos;
+    }
+
     /** Deactivates excess active records deterministically in each local territory. */
     public static void reconcile(ServerLevel level) {
         PylonNetwork network = get(level);

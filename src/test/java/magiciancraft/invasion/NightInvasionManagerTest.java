@@ -90,6 +90,18 @@ class NightInvasionManagerTest {
     }
 
     @Test
+    void nightEightAndNineRosterExpansionUsesBoundedRandomRolls() {
+        assertEquals(0, NightInvasionManager.plagueBomberCountForNight(7, 2));
+        assertEquals(2, NightInvasionManager.plagueBomberCountForNight(8, 0));
+        assertEquals(4, NightInvasionManager.plagueBomberCountForNight(8, 2));
+        assertEquals(0, NightInvasionManager.voidSorcererCountForNight(8, 1));
+        assertEquals(1, NightInvasionManager.voidSorcererCountForNight(9, 0));
+        assertEquals(2, NightInvasionManager.voidSorcererCountForNight(9, 1));
+        assertEquals(2, NightInvasionManager.sorcererShardCount(0));
+        assertEquals(3, NightInvasionManager.sorcererShardCount(1));
+    }
+
+    @Test
     void highTierRosterContainsSnatchersAndExistingEscalationTypes() {
         assertTrue(NightInvasionManager.isHighTierNight(7));
         assertTrue(NightInvasionManager.voidSnatcherCountForNight(7) > 0);

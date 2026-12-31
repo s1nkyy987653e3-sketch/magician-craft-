@@ -2,6 +2,8 @@ package magiciancraft.pylon;
 
 import magiciancraft.MagicianCraft;
 import magiciancraft.invasion.NightInvasionManager;
+import magiciancraft.entity.PlagueBomberEntity;
+import magiciancraft.entity.VoidSorcererEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -16,7 +18,8 @@ public final class PylonEvents {
     @SubscribeEvent
     public static void livingTick(LivingEvent.LivingTickEvent event) {
         if (!(event.getEntity() instanceof Mob mob)
-                || mob.level().isClientSide || !NightInvasionManager.isCorrupted(mob)) {
+                || mob.level().isClientSide || !NightInvasionManager.isCorrupted(mob)
+                || mob instanceof PlagueBomberEntity || mob instanceof VoidSorcererEntity) {
             return;
         }
         boolean attached = mob.goalSelector.getAvailableGoals().stream()

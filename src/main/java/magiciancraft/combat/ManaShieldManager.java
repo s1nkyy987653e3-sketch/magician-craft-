@@ -5,6 +5,8 @@ import magiciancraft.MagicianCraft;
 import magiciancraft.PureMagicianEvents;
 import magiciancraft.entity.MagicianEffectEntities;
 import magiciancraft.entity.ManaShieldAuraEntity;
+import magiciancraft.entity.PlagueBomberEntity;
+import magiciancraft.entity.PlagueCloudEntity;
 import magiciancraft.entity.VoidSkullProjectile;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
@@ -278,6 +280,21 @@ public final class ManaShieldManager {
         }
 
         boolean perfect = isPerfectParryWindow(state, tick);
+        if (perfect && source.getDirectEntity() instanceof PlagueCloudEntity cloud) {
+            // A perfect parry erases the caustic cloud before its next damage tick.
+            cloud.discard();
+            BLOCKED_HITS.put(player.getUUID(), new BlockedHit(tick, source));
+            AntiPillarGoal.cancelForPlayer(player);
+            if (player.level() instanceof ServerLevel level) {
+                emitBlock(level, player);
+                level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                        SoundSource.PLAYERS, 0.9F, 1.2F);
+            }
+            player.displayClientMessage(Component.translatable(
+                    "message.magiciancraft.perfect_parry"), true);
+            syncState(player);
+            return true;
+        }
         if (perfect && source.getDirectEntity() instanceof VoidSkullProjectile skull
                 && skull.reflect(player)) {
             BLOCKED_HITS.put(player.getUUID(), new BlockedHit(tick, source));
@@ -378,8 +395,14 @@ public final class ManaShieldManager {
     }
 
     private static boolean isMaxFuse(Creeper creeper) {
-        return creeper.isAlive() && !creeper.isRemoved() && creeper.isIgnited()
-                && creeper.getSwellDir() > 0
+        if (!creeper.isAlive() || creeper.isRemoved()) {
+            return false;
+        }
+        if (creeper instanceof PlagueBomberEntity bomber) {
+            return bomber.isFuseActive()
+                    && bomber.getFuseProgress(1.0F) >= CREEPER_MAX_FUSE_THRESHOLD;
+        }
+        return creeper.isIgnited() && creeper.getSwellDir() > 0
                 && creeper.getSwelling(1.0F) >= CREEPER_MAX_FUSE_THRESHOLD;
     }
 

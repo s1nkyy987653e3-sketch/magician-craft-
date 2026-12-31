@@ -5,6 +5,8 @@ import magiciancraft.entity.MagicianItems;
 import magiciancraft.entity.MagicianMobs;
 import magiciancraft.mining.TelekineticBlockEntity;
 import magiciancraft.pylon.Pylons;
+import magiciancraft.rune.RuneEffects;
+import magiciancraft.rune.Runes;
 import magiciancraft.skills.SkillAttributes;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -21,6 +23,8 @@ public class MagicianCraft {
         MagicianMobs.register(FMLJavaModLoadingContext.get().getModEventBus());
         MagicianItems.register(FMLJavaModLoadingContext.get().getModEventBus());
         Pylons.register(FMLJavaModLoadingContext.get().getModEventBus());
+        Runes.register(FMLJavaModLoadingContext.get().getModEventBus());
+        RuneEffects.register(FMLJavaModLoadingContext.get().getModEventBus());
         // Gameplay is registered through ModEvents and SkillForgeEvents.
     }
 }

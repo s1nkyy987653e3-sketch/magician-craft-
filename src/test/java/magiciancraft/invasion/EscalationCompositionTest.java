@@ -27,5 +27,11 @@ class EscalationCompositionTest {
         assertFalse(PillarPoundGoal.isElevated(3.0D));
         assertTrue(PillarPoundGoal.hasBottomBlocks(3));
         assertFalse(PillarPoundGoal.hasBottomBlocks(2));
+        assertEquals(16, magiciancraft.rune.RuneRules.PLAGUE_FUSE_TICKS);
+        assertEquals(120, magiciancraft.rune.RuneRules.PLAGUE_CLOUD_DURATION_TICKS);
+        assertEquals(120, magiciancraft.entity.VoidSorcererEntity.AEGIS_INTERVAL_TICKS);
+        assertEquals(90, magiciancraft.entity.VoidSorcererEntity.MENDING_INTERVAL_TICKS);
+        assertEquals(20.0F, magiciancraft.entity.VoidSorcererEntity.AEGIS_ABSORPTION);
+        assertEquals(15.0F, magiciancraft.entity.VoidSorcererEntity.MENDING_HEAL);
     }
 }

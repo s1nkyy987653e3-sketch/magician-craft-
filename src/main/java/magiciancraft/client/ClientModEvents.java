@@ -10,6 +10,7 @@ import magiciancraft.entity.ManaBladeEntity;
 import magiciancraft.entity.MagicianEffectEntities;
 import magiciancraft.entity.MagicianMobs;
 import magiciancraft.entity.ManaShieldAuraEntity;
+import magiciancraft.entity.PlagueBomberEntity;
 import magiciancraft.entity.MeditationEffectEntity;
 import magiciancraft.entity.VoidSkullProjectile;
 import magiciancraft.mining.TelekineticBlockEntity;
@@ -72,5 +73,7 @@ public final class ClientModEvents {
         event.registerEntityRenderer(MagicianMobs.VOID_FLYER.get(), VoidFlyerRenderer::new);
         event.registerEntityRenderer(MagicianMobs.VOID_SNATCHER.get(), VoidSnatcherRenderer::new);
         event.registerEntityRenderer(MagicianMobs.VOID_HERALD.get(), VoidHeraldRenderer::new);
+        event.registerEntityRenderer(MagicianMobs.CORRUPTED_BOMBER.get(), PlagueBomberRenderer::new);
+        event.registerEntityRenderer(MagicianMobs.CORRUPTED_SORCERER.get(), VoidSorcererRenderer::new);
     }
 }
