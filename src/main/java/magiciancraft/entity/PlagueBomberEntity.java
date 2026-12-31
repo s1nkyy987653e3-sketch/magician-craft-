@@ -24,6 +24,7 @@ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -202,6 +203,22 @@ public final class PlagueBomberEntity extends Creeper {
                 16, 0.5D, 0.35D, 0.5D, 0.01D);
         discard();
         hurtMarked = true;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("MagicianCraftFuseTicks", getFuseRemainingTicks());
+        tag.putBoolean("MagicianCraftDetonated", detonated);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        detonated = tag.getBoolean("MagicianCraftDetonated");
+        int remaining = tag.contains("MagicianCraftFuseTicks") ? tag.getInt("MagicianCraftFuseTicks") : -1;
+        entityData.set(FUSE_TICKS, detonated ? -1 : Math.max(-1, remaining));
+        super.setSwellDir(0);
     }
 
     private void emitServerEmbers() {

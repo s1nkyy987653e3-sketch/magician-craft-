@@ -3,6 +3,7 @@ package magiciancraft.entity;
 import magiciancraft.invasion.NightInvasionManager;
 import magiciancraft.invasion.VoidSorcererBacklineGoal;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -133,6 +134,22 @@ public final class VoidSorcererEntity extends Witch {
         }
         level.playSound(null, blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
                 SoundSource.HOSTILE, 0.55F, 1.35F);
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("MagicianCraftAegisTimer", aegisTimer);
+        tag.putInt("MagicianCraftMendingTimer", mendingTimer);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        aegisTimer = tag.contains("MagicianCraftAegisTimer")
+                ? Math.max(1, tag.getInt("MagicianCraftAegisTimer")) : AEGIS_INTERVAL_TICKS;
+        mendingTimer = tag.contains("MagicianCraftMendingTimer")
+                ? Math.max(1, tag.getInt("MagicianCraftMendingTimer")) : MENDING_INTERVAL_TICKS;
     }
 
     private void emitClientAura() {
