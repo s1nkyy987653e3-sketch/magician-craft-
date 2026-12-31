@@ -91,6 +91,8 @@ class NightInvasionManagerTest {
 
     @Test
     void highTierRosterContainsSnatchersAndExistingEscalationTypes() {
+        assertTrue(NightInvasionManager.isHighTierNight(7));
+        assertTrue(NightInvasionManager.voidSnatcherCountForNight(7) > 0);
         assertTrue(NightInvasionManager.isHighTierNight(8));
         assertTrue(NightInvasionManager.voidSnatcherCountForNight(8) > 0);
         assertTrue(NightInvasionManager.voidFlyerPackCountForNight(8) > 0);

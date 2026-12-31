@@ -126,14 +126,14 @@ public final class NightInvasionManager {
 
     /** High-tier waves include a dedicated Snatcher group in addition to the base host. */
     public static int voidSnatcherCountForNight(long night) {
-        if (night < 8) {
+        if (night < 7) {
             return 0;
         }
-        return Math.min(4, 1 + (int) ((night - 8L) / 7L));
+        return Math.min(4, 1 + (int) ((night - 7L) / 7L));
     }
 
     public static boolean isHighTierNight(long night) {
-        return night >= 8L;
+        return night >= 7L;
     }
 
     /** randomValue is the vanilla nextInt(2) result: zero or one. */
@@ -279,6 +279,24 @@ public final class NightInvasionManager {
                         "message.magiciancraft.boss_milestone", night), false);
             }
         }
+    }
+
+    /** Marks a phase-three summons as an elite using the normal corruption rules. */
+    public static void markEliteMinion(VoidSnatcherEntity minion, long night) {
+        if (minion == null) {
+            return;
+        }
+        long safeNight = Math.max(7L, night);
+        CompoundTag data = minion.getPersistentData();
+        data.putBoolean(CORRUPTION_KEY, true);
+        data.putLong(NIGHT_KEY, safeNight);
+        data.putFloat(XP_KEY, bonusXpForNight(safeNight));
+        data.putBoolean(STATS_KEY, false);
+        minion.setPersistenceRequired();
+        minion.setGlowingTag(true);
+        minion.setCustomName(Component.translatable(VOID_SNATCHER_NAME_KEY)
+                .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
+        ensureStats(minion);
     }
 
     private static void spawnEscalation(Mob mob, ServerPlayer player, long night, boolean aerial) {

@@ -2,6 +2,7 @@ package magiciancraft.entity;
 
 import magiciancraft.combat.VoidHeraldShield;
 import magiciancraft.entity.MagicianEffectEntities;
+import magiciancraft.invasion.NightInvasionManager;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -278,6 +279,8 @@ public final class VoidHeraldEntity extends Zombie {
             VoidSnatcherEntity minion = new VoidSnatcherEntity(
                     MagicianMobs.VOID_SNATCHER.get(), level);
             minion.moveTo(spawn.x, spawn.y, spawn.z, level.getRandom().nextFloat() * 360.0F, 0.0F);
+            NightInvasionManager.markEliteMinion(minion,
+                    getPersistentData().getLong("MagicianCraftBossNight"));
             minion.setTarget(getTarget());
             minion.setGlowingTag(true);
             level.addFreshEntity(minion);
