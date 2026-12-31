@@ -24,7 +24,7 @@ class PylonRulesTest {
     void territoryUsesFortyEightBlockRadius() {
         assertTrue(PylonRules.withinTerritory(0, 0, 48, 0));
         assertFalse(PylonRules.withinTerritory(0, 0, 48.01, 0));
-        assertTrue(PylonRules.withinTerritory(0, 0, 34, 34));
+        assertTrue(PylonRules.withinTerritory(0, 0, 33, 33));
         assertEquals(12.0D, PylonType.LAPIS.radius());
         assertEquals(10.0D, PylonType.REDSTONE.radius());
         assertEquals(14.0D, PylonType.IRON.radius());

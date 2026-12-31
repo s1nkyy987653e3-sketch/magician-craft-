@@ -131,6 +131,7 @@ class SkillTreeTest {
         assertNode(SkillNode.CHAR_ROOT, 0, 66, 0xFF8C00, 0);
         assertNode(SkillNode.COMBAT_ROOT, -66, 0, 0xFF8C00, 0);
         assertNode(SkillNode.MINING_ROOT, 66, 0, 0xFF8C00, 0);
+        assertNode(SkillNode.MINING_ARCHITECTURE, 66, 66, 0x5C6BC0, 3);
 
         assertChain(new SkillNode[] {
                 SkillNode.MANA_MAX_1, SkillNode.MANA_MAX_2, SkillNode.MANA_MAX_3,
@@ -193,7 +194,7 @@ class SkillTreeTest {
                 SkillNode.MINING_HARDNESS_3, SkillNode.MINING_HARDNESS_4}, new int[][] {
                 {88, 22}, {110, 22}, {132, 22}, {154, 22}}, 0xD7CCC8);
 
-        assertEquals(57, SkillNode.all().size());
+        assertEquals(58, SkillNode.all().size());
         assertEquals(1, SkillNode.all().stream().filter(node -> node == SkillNode.MANA_SHIELD).count());
         assertEquals(1, SkillNode.all().stream().filter(node -> node == SkillNode.TELEKINESIS).count());
         assertTrue(SkillNode.all().stream().noneMatch(node -> node == SkillNode.MANA_SHIELD_1
