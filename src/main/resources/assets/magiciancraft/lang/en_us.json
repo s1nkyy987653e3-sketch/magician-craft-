@@ -256,6 +256,7 @@
   "message.magiciancraft.night_invasion.juggernaut": "Night %s: a Seismic Juggernaut joins the corruption!",
   "message.magiciancraft.night_invasion.void_flyers": "Night %s: Void Flyer packs hunt elevated players!",
   "message.magiciancraft.pylon.locked": "Mining Architecture is required to craft, place, or activate pylons.",
+  "message.magiciancraft.pylon_activated": "Pylon activated.",
   "message.magiciancraft.pylon.overloaded": "[Pylon Network Overloaded! Max 2 active pylons nearby]",
   "message.magiciancraft.pillar_pound_warning": "The Seismic Juggernaut is about to collapse the pillar!"
 }

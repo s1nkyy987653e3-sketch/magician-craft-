@@ -256,6 +256,7 @@
   "message.magiciancraft.night_invasion.juggernaut": "Ночь %s: к искажению присоединяется сейсмический юджернаут!",
   "message.magiciancraft.night_invasion.void_flyers": "Ночь %s: стаи пустотных летунов охотятся на игроков на возвышенностях!",
   "message.magiciancraft.pylon.locked": "Для создания, установки или активации пилонов необходима Архитектура шахт.",
+  "message.magiciancraft.pylon_activated": "Пилон активирован.",
   "message.magiciancraft.pylon.overloaded": "[Pylon Network Overloaded! Max 2 active pylons nearby]",
   "message.magiciancraft.pillar_pound_warning": "Сейсмический юджернаут готов обрушить столб!"
 }

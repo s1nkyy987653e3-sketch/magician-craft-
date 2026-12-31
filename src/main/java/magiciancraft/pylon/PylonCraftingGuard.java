@@ -140,7 +140,7 @@ public final class PylonCraftingGuard {
             case REDSTONE -> Blocks.REDSTONE_BLOCK;
             case IRON -> Blocks.IRON_BLOCK;
         };
-        giveMissing(player, pending.gridSnapshot, block, 4 * pending.craftedCount);
+        giveMissing(player, pending.gridSnapshot, block.asItem(), 4 * pending.craftedCount);
         giveMissing(player, pending.gridSnapshot, Items.DIAMOND, pending.craftedCount);
         giveMissing(player, pending.gridSnapshot, MagicianItems.CORRUPTION_SHARD.get(),
                 4 * pending.craftedCount);

@@ -209,8 +209,8 @@ public final class PylonNetwork extends SavedData {
                 if (other == candidate || !candidate.owner.equals(other.owner)) {
                     continue;
                 }
-                if (other.pos.distSqr(candidate.pos) <= PylonRules.TERRITORY_RADIUS
-                        * PylonRules.TERRITORY_RADIUS && other.key().compareTo(candidate.key()) < 0) {
+                if (withinTerritory(other.pos, candidate.pos)
+                        && other.key().compareTo(candidate.key()) < 0) {
                     lowerNearby++;
                 }
             }
@@ -238,12 +238,15 @@ public final class PylonNetwork extends SavedData {
             }
             if (record.active && owner.equals(record.owner)
                     && dimension.equals(record.dimension)
-                    && record.pos.distSqr(center) <= PylonRules.TERRITORY_RADIUS
-                    * PylonRules.TERRITORY_RADIUS) {
+                    && withinTerritory(record.pos, center)) {
                 count++;
             }
         }
         return count;
+    }
+
+    private static boolean withinTerritory(BlockPos first, BlockPos second) {
+        return PylonRules.withinTerritory(first.getX(), first.getZ(), second.getX(), second.getZ());
     }
 
     private static String key(ServerLevel level, BlockPos pos) {
