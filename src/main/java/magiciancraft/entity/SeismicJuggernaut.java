@@ -7,6 +7,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
 /** Heavy Night 3+ corrupted brute with a pillar-breaking attack. */
@@ -17,7 +18,7 @@ public final class SeismicJuggernaut extends Zombie {
     }
 
     public static AttributeSupplier.Builder createAttributes() {
-        return Mob.createAttributes()
+        return Zombie.createAttributes()
                 .add(Attributes.MAX_HEALTH, 80.0D)
                 .add(Attributes.ATTACK_DAMAGE, 8.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.24D)
@@ -39,8 +40,8 @@ public final class SeismicJuggernaut extends Zombie {
     @Override
     public void tick() {
         super.tick();
-        if (!level().isClientSide && tickCount % 4 == 0) {
-            level().sendParticles(ParticleTypes.PORTAL, getX(), getEyeY(), getZ(),
+        if (level() instanceof ServerLevel serverLevel && tickCount % 4 == 0) {
+            serverLevel.sendParticles(ParticleTypes.PORTAL, getX(), getY() + getEyeHeight(), getZ(),
                     2, 0.18D, 0.12D, 0.18D, 0.01D);
         }
     }

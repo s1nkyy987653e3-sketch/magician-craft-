@@ -103,7 +103,7 @@ public final class PylonBlockEntity extends BlockEntity {
     private void tickRedstone(ServerLevel level, BlockPos pos, long time) {
         if (Math.floorMod(time + pos.asLong(), PylonType.REDSTONE.pulseTicks()) == 0L) {
             Vec3 center = Vec3.atCenterOf(pos);
-            AABB area = new AABB(center).inflate(PylonType.REDSTONE.radius());
+            AABB area = new AABB(pos).inflate(PylonType.REDSTONE.radius());
             for (Mob mob : level.getEntitiesOfClass(Mob.class, area,
                     mob -> mob.isAlive() && (mob instanceof Enemy
                             || magiciancraft.invasion.NightInvasionManager.isCorrupted(mob))

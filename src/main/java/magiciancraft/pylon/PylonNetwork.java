@@ -67,21 +67,22 @@ public final class PylonNetwork extends SavedData {
         }
     }
 
-    public static PylonNetwork get(ServerLevel level) {
-        return level.getServer().overworld().getDataStorage().computeIfAbsent(
-                PylonNetwork::new, PylonNetwork::load, DATA_KEY);
+    private PylonNetwork() {
     }
 
-    private static PylonNetwork load(CompoundTag tag) {
-        PylonNetwork network = new PylonNetwork();
+    private PylonNetwork(CompoundTag tag) {
         ListTag list = tag.getList(RECORDS_KEY, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             Record record = Record.load(list.getCompound(i));
             if (record.owner != null && record.type != null) {
-                network.records.put(record.key(), record);
+                records.put(record.key(), record);
             }
         }
-        return network;
+    }
+
+    public static PylonNetwork get(ServerLevel level) {
+        return level.getServer().overworld().getDataStorage().computeIfAbsent(
+                PylonNetwork::new, PylonNetwork::new, DATA_KEY);
     }
 
     @Override

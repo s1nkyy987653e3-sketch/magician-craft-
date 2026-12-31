@@ -7,6 +7,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Phantom;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
 /** Night 4+ Phantom-based corrupted aerial hunter. */
@@ -18,7 +19,7 @@ public final class VoidFlyer extends Phantom {
     }
 
     public static AttributeSupplier.Builder createAttributes() {
-        return Mob.createAttributes()
+        return Phantom.createAttributes()
                 .add(Attributes.MAX_HEALTH, 24.0D)
                 .add(Attributes.ATTACK_DAMAGE, 5.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.35D)
@@ -35,8 +36,8 @@ public final class VoidFlyer extends Phantom {
     @Override
     public void tick() {
         super.tick();
-        if (!level().isClientSide && tickCount % 2 == 0) {
-            level().sendParticles(ParticleTypes.PORTAL, getX(), getY() + 0.2D, getZ(),
+        if (level() instanceof ServerLevel serverLevel && tickCount % 2 == 0) {
+            serverLevel.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 0.2D, getZ(),
                     2, 0.16D, 0.08D, 0.16D, 0.01D);
         }
     }
