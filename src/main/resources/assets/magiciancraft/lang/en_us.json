@@ -292,5 +292,22 @@
   "advancement.magiciancraft.void_herald_slayer.title": "Herald of the Void",
   "advancement.magiciancraft.void_herald_slayer.description": "Defeat a Void Herald milestone boss.",
   "advancement.magiciancraft.void_herald_final.title": "Final Herald",
-  "advancement.magiciancraft.void_herald_final.description": "Defeat the Night 49 Void Herald milestone."
+  "advancement.magiciancraft.void_herald_final.description": "Defeat the Night 49 Void Herald milestone.",
+  "skill.magiciancraft.apex_wind_squall.title": "Celestial Squall",
+  "skill.magiciancraft.apex_wind_squall.description": "Apex finisher: suspend hostiles, launch seven air-blade volleys, then slam them with a damaging shockwave.",
+  "skill.magiciancraft.apex_water_maelstrom.title": "Absolute Maelstrom",
+  "skill.magiciancraft.apex_water_maelstrom.description": "Apex finisher: paralyze and freeze hostiles, launch ice lances, then shatter them with Permafrost.",
+  "skill.magiciancraft.apex_void_collapse.title": "Spatial Collapse",
+  "skill.magiciancraft.apex_void_collapse.description": "Apex finisher: float hostiles in zero gravity, fire six piercing void blades, then implode them with crushing void damage.",
+  "skill.magiciancraft.apex.exclusive": "Another Apex Element is already attuned",
+  "skill.magiciancraft.apex.cost": "Cost: 1 Void Heart + 3 Diamonds",
+  "key.magiciancraft.apex_combo": "Apex Combo Finisher [Z]",
+  "hud.magiciancraft.apex_combo.tooltip": "%s — Combo charge %s%% — press [Z]",
+  "message.magiciancraft.apex_heart_required": "Requires exactly one Void Heart.",
+  "message.magiciancraft.apex_diamonds_required": "Requires %s diamonds.",
+  "message.magiciancraft.apex_exclusive": "Another Apex Element is already attuned",
+  "message.magiciancraft.apex_unlocked": "Apex Element attuned: %s",
+  "message.magiciancraft.apex_activated": "%s unleashed!",
+  "message.magiciancraft.apex_not_ready": "Apex Combo is not ready. Attune an element and reach 100% charge.",
+  "item.magician_craft.void_heart": "Void Heart"
 }

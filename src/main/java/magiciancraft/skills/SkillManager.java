@@ -1,6 +1,7 @@
 package magiciancraft.skills;
 
 import magiciancraft.combat.ManaShieldManager;
+import magiciancraft.combo.ApexComboManager;
 import magiciancraft.mana.ManaManager;
 import magiciancraft.network.SkillNetwork;
 import net.minecraft.network.chat.Component;
@@ -20,6 +21,9 @@ public final class SkillManager {
         SkillData data = SkillCapabilities.get(player).orElse(null);
         if (node == null || data == null) {
             return false;
+        }
+        if (node.isApex()) {
+            return ApexComboManager.unlock(player, node);
         }
 
         // The packet never supplies a currency amount: both inventories are

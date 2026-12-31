@@ -1,5 +1,6 @@
 package magiciancraft;
 
+import magiciancraft.combo.ComboCapabilities;
 import magiciancraft.entity.MagicianMobs;
 import magiciancraft.entity.PlagueBomberEntity;
 import magiciancraft.entity.SeismicJuggernaut;
@@ -24,6 +25,7 @@ public final class ModEvents {
     @SubscribeEvent
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
         SkillCapabilities.register(event);
+        ComboCapabilities.register(event);
     }
 
     @SubscribeEvent

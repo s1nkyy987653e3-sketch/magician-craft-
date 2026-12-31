@@ -1,5 +1,7 @@
 package magiciancraft.skills;
 
+import magiciancraft.combo.ApexComboKeybinds;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -132,7 +134,9 @@ public enum RadialAbility {
 
     /** Non-conflicting fallback keys for the two new Combat spells. */
     public static Map<String, Integer> defaultKeybinds() {
-        return Map.of(MANA_BLADE.getId(), 74, FROST_NOVA.getId(), 75); // J and K
+        // J and K for the spells; Z belongs only to the dedicated Apex control.
+        return Map.of(MANA_BLADE.getId(), 74, FROST_NOVA.getId(), 75,
+                ApexComboKeybinds.ID, ApexComboKeybinds.DEFAULT_KEY_CODE);
     }
 
     /** Useful initial bindings; locked entries are hidden until unlocked. */

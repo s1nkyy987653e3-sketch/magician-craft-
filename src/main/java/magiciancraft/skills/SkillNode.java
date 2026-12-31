@@ -108,7 +108,12 @@ public enum SkillNode {
     @Deprecated MINING_MEGALITH_1("mining_megalith_1", "mining_telekinesis", SkillCategory.MINING, 132, 0, 0xFFB300, 10, false, Effect.MINING_MEGALITH),
     @Deprecated MINING_MEGALITH_2("mining_megalith_2", "mining_megalith_1", SkillCategory.MINING, 154, 0, 0xFFB300, 10, false, Effect.MINING_MEGALITH),
     /** One two-level widget: 3x3 Tier 1 and 5x4 Tier 2. */
-    MINING_MEGALITH("mining_megalith", "mining_telekinesis", SkillCategory.MINING, 132, 0, 0xFFB300, 10, false, Effect.MINING_MEGALITH, 2, 10, 10);
+    MINING_MEGALITH("mining_megalith", "mining_telekinesis", SkillCategory.MINING, 132, 0, 0xFFB300, 10, false, Effect.MINING_MEGALITH, 2, 10, 10),
+
+    /** Mutually exclusive Apex finishers; their item transaction is server-owned. */
+    APEX_WIND_SQUALL("apex_wind_squall", "root", SkillCategory.COMBAT, -66, 198, 0x62E6FF, 0, false, Effect.NONE),
+    APEX_WATER_MAELSTROM("apex_water_maelstrom", "root", SkillCategory.COMBAT, 0, 198, 0x4F8CFF, 0, false, Effect.NONE),
+    APEX_VOID_COLLAPSE("apex_void_collapse", "root", SkillCategory.COMBAT, 66, 198, 0xB47CFF, 0, false, Effect.NONE);
 
     /* Source-compatible names for callers of the former tree. */
     @Deprecated public static final SkillNode CHAR_SPEED = CHAR_SPEED_1;
@@ -338,6 +343,12 @@ public enum SkillNode {
 
     public boolean isMultiLevel() {
         return maxLevel > 1;
+    }
+
+    /** Apex nodes use a separate permanent, mutually exclusive attunement. */
+    public boolean isApex() {
+        return this == APEX_WIND_SQUALL || this == APEX_WATER_MAELSTROM
+                || this == APEX_VOID_COLLAPSE;
     }
 
     /** Compatibility overload; returns the next level's price, or zero when maxed. */

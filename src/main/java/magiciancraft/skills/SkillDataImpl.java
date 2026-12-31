@@ -1,5 +1,6 @@
 package magiciancraft.skills;
 
+import magiciancraft.combo.ApexComboKeybinds;
 import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
 import net.minecraft.nbt.CompoundTag;
@@ -160,6 +161,9 @@ public final class SkillDataImpl implements SkillData {
                 && getCanonicalLevel(SkillNode.TELEKINESIS.getId()) < 2) {
             return;
         }
+        if (node.isApex() && (isUnlocked(node.getId()) || hasOtherApexUnlocked(node))) {
+            return;
+        }
         if (node.isMultiLevel() && !SkillNode.isLegacyLevelId(id)) {
             // Repeated unlocks of one widget buy the next sequential level.
             int next = Math.min(node.getMaxLevel(), getCanonicalLevel(node.getId()) + 1);
@@ -180,6 +184,10 @@ public final class SkillDataImpl implements SkillData {
         int requested = Math.max(0, Math.min(node.getMaxLevel(), level));
         if (node == SkillNode.MINING_MEGALITH && requested > 0
                 && getCanonicalLevel(SkillNode.TELEKINESIS.getId()) < 2) {
+            return;
+        }
+        if (node.isApex() && requested > 0
+                && (isUnlocked(node.getId()) || hasOtherApexUnlocked(node))) {
             return;
         }
         if (node.isMultiLevel()) {
@@ -203,6 +211,10 @@ public final class SkillDataImpl implements SkillData {
     @Override
     public void unlockAll() {
         for (SkillNode node : SkillNode.all()) {
+            // Apex attunement is earned with items and can never be granted by QA.
+            if (node.isApex()) {
+                continue;
+            }
             unlockedSkills.add(node.getId());
             if (node.isMultiLevel()) {
                 skillLevels.put(node.getId(), node.getMaxLevel());
@@ -215,11 +227,21 @@ public final class SkillDataImpl implements SkillData {
     @Override
     public int resetSkills() {
         long refund = 0;
+        SkillNode retainedApex = null;
         for (SkillNode node : SkillNode.all()) {
+            if (node.isApex()) {
+                if (retainedApex == null && isUnlocked(node.getId())) {
+                    retainedApex = node;
+                }
+                continue; // The heart/diamonds are consumed; attunement is permanent.
+            }
             refund += node.getTotalCost(getCanonicalLevel(node.getId()));
         }
         unlockedSkills.clear();
         unlockedSkills.add(SkillTree.ROOT_ID);
+        if (retainedApex != null) {
+            unlockedSkills.add(retainedApex.getId());
+        }
         skillLevels.clear();
         int before = skillPoints;
         skillPoints = (int) Math.min(Integer.MAX_VALUE, (long) skillPoints + refund);
@@ -393,15 +415,17 @@ public final class SkillDataImpl implements SkillData {
     @Override
     public void setAbilityKeybind(String abilityId, int keyCode) {
         RadialAbility ability = RadialAbility.byId(abilityId);
-        if (ability == null || keyCode < 0 || keyCode > 65535) {
+        boolean apex = ApexComboKeybinds.isApexKeybind(abilityId);
+        if ((ability == null && !apex) || keyCode < 0 || keyCode > 65535) {
             return;
         }
+        String id = apex ? ApexComboKeybinds.ID : ability.getId();
         if (keyCode == 0) {
-            abilityKeybinds.remove(ability.getId());
+            abilityKeybinds.remove(id);
             return;
         }
         abilityKeybinds.entrySet().removeIf(entry -> entry.getValue() == keyCode);
-        abilityKeybinds.put(ability.getId(), keyCode);
+        abilityKeybinds.put(id, keyCode);
     }
 
     @Override
@@ -494,6 +518,9 @@ public final class SkillDataImpl implements SkillData {
             return;
         }
         int required = Math.max(minimumLevel, SkillNode.requiredLevel(id));
+        if (node.isApex() && (isUnlocked(node.getId()) || hasOtherApexUnlocked(node))) {
+            return;
+        }
         if (node.isMultiLevel()) {
             int target = Math.max(getCanonicalLevel(node.getId()), required);
             setMultiLevelInternal(node, target);
@@ -575,6 +602,16 @@ public final class SkillDataImpl implements SkillData {
         return tag;
     }
 
+    private boolean hasOtherApexUnlocked(SkillNode requested) {
+        for (String id : unlockedSkills) {
+            SkillNode node = SkillNode.canonicalNode(id);
+            if (node != null && node.isApex() && node != requested) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String wheelKey(MagicStance stance) {
         return switch (stance) {
             case MINING -> "MiningRadialWheel";
@@ -651,7 +688,8 @@ public final class SkillDataImpl implements SkillData {
         Map<String, Integer> keybinds = new HashMap<>();
         for (String abilityId : savedKeybinds.getAllKeys()) {
             int keyCode = savedKeybinds.getInt(abilityId);
-            if (RadialAbility.byId(abilityId) != null && keyCode > 0 && keyCode <= 65535) {
+            if ((RadialAbility.byId(abilityId) != null || ApexComboKeybinds.isApexKeybind(abilityId))
+                    && keyCode > 0 && keyCode <= 65535) {
                 keybinds.put(abilityId, keyCode);
             }
         }

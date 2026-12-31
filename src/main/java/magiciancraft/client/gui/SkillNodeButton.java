@@ -34,10 +34,14 @@ public final class SkillNodeButton extends ExtendedButton {
         }
         boolean unlocked = screen.isUnlocked(node);
         boolean available = screen.isAvailable(node);
+        boolean apexBlocked = screen.isApexBlocked(node);
         int branchColor = 0xFF000000 | node.getColor();
         int fillColor;
         int borderColor;
-        if (unlocked && !available) {
+        if (apexBlocked) {
+            fillColor = 0xFF25262D;
+            borderColor = 0xFF55545C;
+        } else if (unlocked && !available) {
             fillColor = branchColor;
             borderColor = isHoveredOrFocused() ? 0xFFFFFFFF : branchColor;
         } else if (available) {
@@ -57,8 +61,12 @@ public final class SkillNodeButton extends ExtendedButton {
         graphics.fill(x - 1, y - 1, x + width + 1, y + height + 1, borderColor);
         graphics.fill(x, y, x + width, y + height, fillColor);
         graphics.fill(x + 2, y + 2, x + width - 2, y + 3, 0x33FFFFFF);
-        graphics.drawCenteredString(Minecraft.getInstance().font, node.getGlyph(),
-                x + width / 2, y + (height - 8) / 2, 0xFFFFFFFF);
+        if (apexBlocked) {
+            drawPadlock(graphics, x + width / 2, y + height / 2);
+        } else {
+            graphics.drawCenteredString(Minecraft.getInstance().font, node.getGlyph(),
+                    x + width / 2, y + (height - 8) / 2, 0xFFFFFFFF);
+        }
         int displayedTier = screen.getDisplayedTier(node);
         if (displayedTier > 0) {
             // Keep the tier badge inside the button so adjacent grid cells stay clear.
@@ -68,5 +76,15 @@ public final class SkillNodeButton extends ExtendedButton {
             graphics.drawCenteredString(Minecraft.getInstance().font,
                     Integer.toString(displayedTier), badgeX, badgeY - 3, 0xFFFFD54A);
         }
+    }
+
+    private static void drawPadlock(GuiGraphics graphics, int centerX, int centerY) {
+        int color = 0xFFA0A0AA;
+        // A tiny texture-free padlock: shackle, body, and keyhole.
+        graphics.fill(centerX - 3, centerY - 6, centerX + 3, centerY - 5, color);
+        graphics.fill(centerX - 4, centerY - 5, centerX - 3, centerY - 1, color);
+        graphics.fill(centerX + 3, centerY - 5, centerX + 4, centerY - 1, color);
+        graphics.fill(centerX - 4, centerY - 1, centerX + 4, centerY + 5, color);
+        graphics.fill(centerX - 1, centerY + 1, centerX + 1, centerY + 4, 0xFF25262D);
     }
 }

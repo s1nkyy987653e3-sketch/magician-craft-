@@ -1,5 +1,6 @@
 package magiciancraft.network;
 
+import magiciancraft.combo.ApexComboKeybinds;
 import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.skills.MagicStance;
@@ -23,7 +24,7 @@ import java.util.function.Supplier;
 public final class SyncSkillsS2CPacket {
     private static final int MAX_SKILLS = 512;
     private static final int MAX_ABILITY_ID_LENGTH = 64;
-    private static final int MAX_KEYBINDS = RadialAbility.values().length;
+    private static final int MAX_KEYBINDS = RadialAbility.values().length + 1;
     private static final int MAX_MINING_SELECTION = 4;
 
     private final Set<String> unlockedSkills;

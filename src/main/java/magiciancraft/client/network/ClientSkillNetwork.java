@@ -1,6 +1,11 @@
 package magiciancraft.client.network;
 
+import magiciancraft.client.ClientApexCinematic;
+import magiciancraft.client.ClientComboData;
 import magiciancraft.network.ArsenalStateS2CPacket;
+import magiciancraft.network.S2CCompleteApexCinematicPacket;
+import magiciancraft.network.S2CStartApexCinematicPacket;
+import magiciancraft.network.S2CSyncComboPacket;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.network.SyncManaS2CPacket;
 import magiciancraft.network.SyncManaShieldS2CPacket;
@@ -14,7 +19,10 @@ import magiciancraft.client.ClientManaData;
 import magiciancraft.client.ClientManaShieldData;
 import magiciancraft.client.ClientMegalithData;
 import magiciancraft.client.ClientSkillData;
+import magiciancraft.client.ClientKeyBindings;
+import magiciancraft.combo.ApexComboKeybinds;
 import magiciancraft.client.gui.SkillTreeScreen;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 
 /** Client-only network entry points. */
@@ -32,6 +40,9 @@ public final class ClientSkillNetwork {
         SkillNetwork.setClientArsenalStateHandler(ClientArsenalData::update);
         SkillNetwork.setClientManaShieldHandler(ClientManaShieldData::update);
         SkillNetwork.setClientAbilityCooldownHandler(ClientAbilityCooldownData::update);
+        SkillNetwork.setClientComboSyncHandler(ClientComboData::update);
+        SkillNetwork.setClientApexStartHandler(ClientApexCinematic::start);
+        SkillNetwork.setClientApexCompleteHandler(ClientApexCinematic::complete);
     }
 
     public static void handleSync(SyncSkillsS2CPacket packet) {
@@ -40,6 +51,11 @@ public final class ClientSkillNetwork {
                 packet.getTelekinesisTier(), packet.getRadialWheel(magiciancraft.skills.MagicStance.MINING),
                 packet.getRadialWheel(magiciancraft.skills.MagicStance.COMBAT),
                 packet.getAbilityKeybinds(), packet.getSkillLevels());
+        int apexKey = packet.getAbilityKeybinds().getOrDefault(
+                ApexComboKeybinds.ID, ApexComboKeybinds.DEFAULT_KEY_CODE);
+        if (apexKey > 0) {
+            ClientKeyBindings.APEX_COMBO.setKey(InputConstants.getKey(apexKey));
+        }
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft != null && minecraft.screen instanceof SkillTreeScreen screen) {
             screen.onSkillDataSync();

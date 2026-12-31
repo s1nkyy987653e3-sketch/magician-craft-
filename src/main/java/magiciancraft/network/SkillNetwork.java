@@ -1,6 +1,7 @@
 package magiciancraft.network;
 
 import magiciancraft.MagicianCraft;
+import magiciancraft.combo.ComboData;
 import magiciancraft.skills.SkillData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,7 +21,7 @@ import java.util.function.Consumer;
 public final class SkillNetwork {
     // Bump whenever packet ids or payloads change; old clients must not be
     // allowed to interpret the new keybind/Megalith messages with this schema.
-    private static final String PROTOCOL_VERSION = "22";
+    private static final String PROTOCOL_VERSION = "23";
     private static final long MANA_SYNC_INTERVAL_TICKS = 5L;
     private static SimpleChannel channel;
     private static Consumer<SyncSkillsS2CPacket> clientSyncHandler = packet -> { };
@@ -31,6 +32,9 @@ public final class SkillNetwork {
     private static Consumer<ArsenalStateS2CPacket> clientArsenalStateHandler = packet -> { };
     private static Consumer<SyncManaShieldS2CPacket> clientManaShieldHandler = packet -> { };
     private static Consumer<SyncAbilityCooldownsS2CPacket> clientAbilityCooldownHandler = packet -> { };
+    private static Consumer<S2CSyncComboPacket> clientComboSyncHandler = packet -> { };
+    private static Consumer<S2CStartApexCinematicPacket> clientApexStartHandler = packet -> { };
+    private static Consumer<S2CCompleteApexCinematicPacket> clientApexCompleteHandler = packet -> { };
     private static final Map<UUID, Long> LAST_MANA_SYNC = new HashMap<>();
 
     private SkillNetwork() {
@@ -150,6 +154,26 @@ public final class SkillNetwork {
                 .encoder(SyncAbilityCooldownsS2CPacket::encode)
                 .decoder(SyncAbilityCooldownsS2CPacket::decode)
                 .consumerMainThread(SyncAbilityCooldownsS2CPacket::handle)
+                .add();
+        newChannel.messageBuilder(S2CSyncComboPacket.class, 21, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CSyncComboPacket::encode)
+                .decoder(S2CSyncComboPacket::decode)
+                .consumerMainThread(S2CSyncComboPacket::handle)
+                .add();
+        newChannel.messageBuilder(C2SActivateApexComboPacket.class, 22, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SActivateApexComboPacket::encode)
+                .decoder(C2SActivateApexComboPacket::decode)
+                .consumerMainThread(C2SActivateApexComboPacket::handle)
+                .add();
+        newChannel.messageBuilder(S2CStartApexCinematicPacket.class, 23, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CStartApexCinematicPacket::encode)
+                .decoder(S2CStartApexCinematicPacket::decode)
+                .consumerMainThread(S2CStartApexCinematicPacket::handle)
+                .add();
+        newChannel.messageBuilder(S2CCompleteApexCinematicPacket.class, 24, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CCompleteApexCinematicPacket::encode)
+                .decoder(S2CCompleteApexCinematicPacket::decode)
+                .consumerMainThread(S2CCompleteApexCinematicPacket::handle)
                 .add();
         channel = newChannel;
     }
@@ -298,6 +322,54 @@ public final class SkillNetwork {
                                             SyncAbilityCooldownsS2CPacket packet) {
         if (channel != null && player != null) {
             channel.send(PacketDistributor.PLAYER.with(() -> player), packet);
+        }
+    }
+
+    public static void setClientComboSyncHandler(Consumer<S2CSyncComboPacket> handler) {
+        clientComboSyncHandler = Objects.requireNonNull(handler, "handler");
+    }
+
+    public static void handleClientComboSync(S2CSyncComboPacket packet) {
+        clientComboSyncHandler.accept(packet);
+    }
+
+    public static void setClientApexStartHandler(Consumer<S2CStartApexCinematicPacket> handler) {
+        clientApexStartHandler = Objects.requireNonNull(handler, "handler");
+    }
+
+    public static void handleClientApexCinematicStart(S2CStartApexCinematicPacket packet) {
+        clientApexStartHandler.accept(packet);
+    }
+
+    public static void setClientApexCompleteHandler(Consumer<S2CCompleteApexCinematicPacket> handler) {
+        clientApexCompleteHandler = Objects.requireNonNull(handler, "handler");
+    }
+
+    public static void handleClientApexCinematicComplete(S2CCompleteApexCinematicPacket packet) {
+        clientApexCompleteHandler.accept(packet);
+    }
+
+    /** Sends only a snapshot; clients cannot write this state back to the server. */
+    public static void syncCombo(Player player, ComboData data) {
+        if (channel != null && player instanceof ServerPlayer serverPlayer && data != null) {
+            channel.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
+                    new S2CSyncComboPacket(data.getCharge(), data.getTicksSinceSpellDamage(),
+                            data.getUnlockedApexElement()));
+        }
+    }
+
+    /** Cinematic packets are visual notifications for every nearby/client player. */
+    public static void broadcastApexStart(ServerPlayer player,
+                                          S2CStartApexCinematicPacket packet) {
+        if (channel != null && player != null && packet != null) {
+            channel.send(PacketDistributor.ALL.noArg(), packet);
+        }
+    }
+
+    public static void broadcastApexComplete(ServerPlayer player,
+                                             S2CCompleteApexCinematicPacket packet) {
+        if (channel != null && player != null && packet != null) {
+            channel.send(PacketDistributor.ALL.noArg(), packet);
         }
     }
 

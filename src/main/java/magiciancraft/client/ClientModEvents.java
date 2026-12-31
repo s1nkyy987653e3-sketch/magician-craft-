@@ -2,6 +2,7 @@ package magiciancraft.client;
 
 import magiciancraft.MagicianCraft;
 import magiciancraft.client.gui.AbilityQuickbar;
+import magiciancraft.client.gui.ApexComboHudOverlay;
 import magiciancraft.client.gui.FrostOverlay;
 import magiciancraft.client.gui.ManaHudOverlay;
 import magiciancraft.client.network.ClientSkillNetwork;
@@ -41,6 +42,7 @@ public final class ClientModEvents {
         event.register(ClientKeyBindings.MINING_ABILITY);
         event.register(ClientKeyBindings.MANA_SHIELD);
         event.register(ClientKeyBindings.LIGHT_ORB);
+        event.register(ClientKeyBindings.APEX_COMBO);
     }
 
     @SubscribeEvent
@@ -48,6 +50,7 @@ public final class ClientModEvents {
         event.registerAbove(VanillaGuiOverlay.PLAYER_HEALTH.id(), "mana_bar", ManaHudOverlay::render);
         event.registerAbove(VanillaGuiOverlay.PLAYER_HEALTH.id(), "ability_quickbar", AbilityQuickbar::render);
         event.registerAbove(VanillaGuiOverlay.PLAYER_HEALTH.id(), "frost_overlay", FrostOverlay::render);
+        event.registerAbove(VanillaGuiOverlay.PLAYER_HEALTH.id(), "apex_combo", ApexComboHudOverlay::render);
     }
 
     @SubscribeEvent

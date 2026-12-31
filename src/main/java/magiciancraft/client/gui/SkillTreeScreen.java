@@ -2,6 +2,7 @@ package magiciancraft.client.gui;
 
 import magiciancraft.client.ClientSkillData;
 import magiciancraft.client.network.ClientSkillNetwork;
+import magiciancraft.entity.MagicianItems;
 import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
@@ -97,9 +98,32 @@ public final class SkillTreeScreen extends Screen {
     }
 
     public boolean isAvailable(SkillNode node) {
+        if (node != null && node.isApex() && getAvailableVoidHearts() < 1) {
+            return false;
+        }
         return SkillTree.canUnlock(node, ClientSkillData.getUnlockedSkills(),
                 ClientSkillData.getSkillPoints(), ClientSkillData.getSkillLevels(),
                 getAvailableDiamonds());
+    }
+
+    /** True for the other Apex choices after one element has been attuned. */
+    public boolean isApexBlocked(SkillNode node) {
+        if (node == null || !node.isApex() || isUnlocked(node)) {
+            return false;
+        }
+        for (String id : ClientSkillData.getUnlockedSkills()) {
+            SkillNode unlocked = SkillNode.canonicalNode(id);
+            if (unlocked != null && unlocked.isApex() && unlocked != node) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public int getAvailableVoidHearts() {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.player == null ? 0
+                : minecraft.player.getInventory().countItem(MagicianItems.VOID_HEART.get());
     }
 
     /** Vanilla inventory synchronization is sufficient for this non-authoritative display. */
@@ -290,8 +314,14 @@ public final class SkillTreeScreen extends Screen {
                 lines.add(Component.translatable("skill.magiciancraft.tier", node.getTier())
                         .withStyle(ChatFormatting.AQUA));
             }
+            boolean apexBlocked = isApexBlocked(node);
             for (String line : wrap(node.getDescription().getString(), 220)) {
-                lines.add(Component.literal(line));
+                lines.add(Component.literal(line).withStyle(
+                        apexBlocked ? ChatFormatting.DARK_GRAY : ChatFormatting.WHITE));
+            }
+            if (apexBlocked) {
+                lines.add(Component.translatable("skill.magiciancraft.apex.exclusive")
+                        .withStyle(ChatFormatting.GRAY));
             }
             boolean unlocked = isUnlocked(node);
             boolean available = isAvailable(node);
@@ -313,18 +343,23 @@ public final class SkillTreeScreen extends Screen {
             boolean hasNextPurchase = node.isMultiLevel()
                     ? currentLevel < node.getMaxLevel() : currentLevel <= 0;
             if (hasNextPurchase) {
-                int pointCost = SkillTree.getCost(node, ClientSkillData.getUnlockedSkills(),
-                        ClientSkillData.getSkillLevels());
-                int diamondCost = SkillTree.getDiamondCost(node,
-                        ClientSkillData.getUnlockedSkills(), ClientSkillData.getSkillLevels());
-                MutableComponent diamondText = Component.literal(Integer.toString(diamondCost));
-                if (getAvailableDiamonds() < diamondCost) {
-                    // A missing catalyst is red regardless of the point balance.
-                    diamondText.withStyle(ChatFormatting.RED);
+                if (node.isApex()) {
+                    lines.add(Component.translatable("skill.magiciancraft.apex.cost")
+                            .withStyle(available ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
+                } else {
+                    int pointCost = SkillTree.getCost(node, ClientSkillData.getUnlockedSkills(),
+                            ClientSkillData.getSkillLevels());
+                    int diamondCost = SkillTree.getDiamondCost(node,
+                            ClientSkillData.getUnlockedSkills(), ClientSkillData.getSkillLevels());
+                    MutableComponent diamondText = Component.literal(Integer.toString(diamondCost));
+                    if (getAvailableDiamonds() < diamondCost) {
+                        // A missing catalyst is red regardless of the point balance.
+                        diamondText.withStyle(ChatFormatting.RED);
+                    }
+                    lines.add(Component.translatable("skill.magiciancraft.cost",
+                            pointCost, diamondText).withStyle(available
+                            ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
                 }
-                lines.add(Component.translatable("skill.magiciancraft.cost",
-                        pointCost, diamondText).withStyle(available
-                        ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
             }
             graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;

@@ -1,6 +1,7 @@
 package magiciancraft.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import magiciancraft.combo.ApexComboKeybinds;
 import net.minecraft.client.KeyMapping;
 import org.lwjgl.glfw.GLFW;
 
@@ -27,6 +28,12 @@ public final class ClientKeyBindings {
             "key.magiciancraft.light_orb_gestures",
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_G,
+            "key.categories.magiciancraft");
+    /** Dedicated, rebindable Apex finisher control; default is ASCII Z. */
+    public static final KeyMapping APEX_COMBO = new KeyMapping(
+            "key.magiciancraft.apex_combo",
+            InputConstants.Type.KEYSYM,
+            ApexComboKeybinds.DEFAULT_KEY_CODE,
             "key.categories.magiciancraft");
     private ClientKeyBindings() {
     }

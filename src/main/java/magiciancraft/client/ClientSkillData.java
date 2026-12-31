@@ -231,8 +231,9 @@ public final class ClientSkillData {
         }
         Map<String, Integer> copy = new HashMap<>();
         for (Map.Entry<String, Integer> entry : keybinds.entrySet()) {
-            if (RadialAbility.byId(entry.getKey()) != null && entry.getValue() != null
-                    && entry.getValue() > 0 && entry.getValue() <= 65535) {
+            if ((RadialAbility.byId(entry.getKey()) != null
+                    || ApexComboKeybinds.isApexKeybind(entry.getKey()))
+                    && entry.getValue() != null && entry.getValue() > 0 && entry.getValue() <= 65535) {
                 copy.put(entry.getKey(), entry.getValue());
             }
         }
@@ -302,7 +303,7 @@ public final class ClientSkillData {
 
     /** Optimistic keybind editor update; the server snapshot confirms it. */
     public static synchronized void updateAbilityKeybind(String abilityId, int keyCode) {
-        if (RadialAbility.byId(abilityId) == null) {
+        if (RadialAbility.byId(abilityId) == null && !ApexComboKeybinds.isApexKeybind(abilityId)) {
             return;
         }
         Map<String, Integer> copy = new HashMap<>(abilityKeybinds);

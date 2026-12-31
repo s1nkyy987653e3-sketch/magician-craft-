@@ -4,6 +4,8 @@ import magiciancraft.MagicianCraft;
 import magiciancraft.client.gui.RadialMenuEditorScreen;
 import magiciancraft.client.gui.RadialWheelScreen;
 import magiciancraft.client.gui.SkillTreeScreen;
+import magiciancraft.combo.ApexComboKeybinds;
+import magiciancraft.network.C2SActivateApexComboPacket;
 import magiciancraft.network.CastAbilityKeyC2SPacket;
 import magiciancraft.network.CastManaShieldC2SPacket;
 import magiciancraft.network.DoubleJumpC2SPacket;
@@ -12,6 +14,7 @@ import magiciancraft.network.MeditationC2SPacket;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.network.ToggleManaModeC2SPacket;
 import magiciancraft.network.ToggleMagicStanceC2SPacket;
+import magiciancraft.network.UpdateAbilityKeybindC2SPacket;
 import magiciancraft.network.WispGestureC2SPacket;
 import magiciancraft.skills.RadialAbility;
 import net.minecraft.core.BlockPos;
@@ -95,6 +98,13 @@ public final class ClientEventHandlers {
         while (ClientKeyBindings.MANA_SHIELD.consumeClick()) {
             if (canSendGameplayInput(minecraft)) {
                 SkillNetwork.channel().sendToServer(new CastManaShieldC2SPacket());
+            }
+        }
+        syncApexBinding(minecraft);
+        while (ClientKeyBindings.APEX_COMBO.consumeClick()) {
+            if (canSendGameplayInput(minecraft) && !ClientApexCinematic.isLocalActive()) {
+                int keyCode = ClientKeyBindings.APEX_COMBO.getKey().getValue();
+                SkillNetwork.channel().sendToServer(new C2SActivateApexComboPacket(keyCode));
             }
         }
         updateRadialInput(minecraft);
@@ -329,6 +339,19 @@ public final class ClientEventHandlers {
         previousPlayerOnGround = minecraft.player == null ? null : onGround;
     }
 
+    /** Sends a controls-screen rebind after gameplay resumes; never trusts a client charge. */
+    private static void syncApexBinding(Minecraft minecraft) {
+        int mapped = ClientKeyBindings.APEX_COMBO.getKey().getValue();
+        int saved = ClientSkillData.getAbilityKeybind(ApexComboKeybinds.ID);
+        if (mapped <= 0 || saved <= 0 || mapped == saved || !canSendGameplayInput(minecraft)
+                || ClientComboData.getUnlockedApexElement() == magiciancraft.combo.ApexElement.NONE) {
+            return;
+        }
+        ClientSkillData.updateAbilityKeybind(ApexComboKeybinds.ID, mapped);
+        SkillNetwork.channel().sendToServer(new UpdateAbilityKeybindC2SPacket(
+                ApexComboKeybinds.ID, mapped));
+    }
+
     private static boolean canSendGameplayInput(Minecraft minecraft) {
         return minecraft.screen == null && minecraft.player != null && minecraft.getConnection() != null;
     }
@@ -379,6 +402,8 @@ public final class ClientEventHandlers {
         wispGestureKeyCode = 0;
         activeWheel = null;
         ClientSkillData.clear();
+        ClientComboData.clear();
+        ClientApexCinematic.clear();
         ClientAbilityCooldownData.clear();
         ClientManaData.clear();
         ClientManaShieldData.clear();

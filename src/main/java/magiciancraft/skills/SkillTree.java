@@ -28,7 +28,7 @@ public final class SkillTree {
         if (node.isAutoUnlocked()) {
             return true;
         }
-        if (unlocked == null) {
+        if (unlocked == null || (node.isApex() && countApexUnlocks(unlocked) > 1)) {
             return false;
         }
         // Keep the requested legacy node's required level. For example, an
@@ -107,7 +107,8 @@ public final class SkillTree {
             return false;
         }
         SkillNode canonical = canonical(node);
-        if (canonical == null || canonical.isAutoUnlocked()) {
+        if (canonical == null || canonical.isAutoUnlocked()
+                || (canonical.isApex() && countApexUnlocks(data.getUnlockedSkills()) > 0)) {
             return false;
         }
         int current = data.getSkillLevel(canonical.getId());
@@ -170,6 +171,9 @@ public final class SkillTree {
         if (canonical == SkillNode.MINING_MEGALITH && nextLevel == 2) {
             return 2;
         }
+        if (canonical.isApex() && nextLevel == 1) {
+            return 3;
+        }
         if ((canonical == SkillNode.MANA_SHIELD || canonical == SkillNode.MANA_MEDITATION)
                 && nextLevel == 3) {
             return 1;
@@ -188,7 +192,8 @@ public final class SkillTree {
             return false;
         }
         SkillNode canonical = canonical(node);
-        if (canonical == null || canonical.isAutoUnlocked()) {
+        if (canonical == null || canonical.isAutoUnlocked()
+                || (canonical.isApex() && countApexUnlocks(unlocked) > 0)) {
             return false;
         }
         int current = getLevel(canonical, unlocked, levels);
@@ -254,6 +259,21 @@ public final class SkillTree {
             return canonical == null ? 0 : 1;
         }
         return Math.min(canonical.getMaxLevel(), data.getSkillLevel(canonical.getId()) + 1);
+    }
+
+    /** Counts distinct Apex nodes in a snapshot, rejecting malformed multi-attunement saves. */
+    public static int countApexUnlocks(Iterable<String> unlocked) {
+        if (unlocked == null) {
+            return 0;
+        }
+        int count = 0;
+        for (String id : unlocked) {
+            SkillNode node = SkillNode.canonicalNode(id);
+            if (node != null && node.isApex()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static SkillNode canonical(SkillNode node) {

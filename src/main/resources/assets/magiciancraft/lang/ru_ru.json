@@ -292,5 +292,22 @@
   "advancement.magiciancraft.void_herald_slayer.title": "Вестник Бездны",
   "advancement.magiciancraft.void_herald_slayer.description": "Победите Вестника Бездны во время milestone.",
   "advancement.magiciancraft.void_herald_final.title": "Финальный Вестник",
-  "advancement.magiciancraft.void_herald_final.description": "Победите Вестника Бездны на этапе ночи 49."
+  "advancement.magiciancraft.void_herald_final.description": "Победите Вестника Бездны на этапе ночи 49.",
+  "skill.magiciancraft.apex_wind_squall.title": "Небесный Шквал",
+  "skill.magiciancraft.apex_wind_squall.description": "Финальный приём: парализует врагов, запускает семь залпов воздушных клинков и завершает ударной волной.",
+  "skill.magiciancraft.apex_water_maelstrom.title": "Абсолютный Прилив",
+  "skill.magiciancraft.apex_water_maelstrom.description": "Финальный приём: парализует и замораживает врагов, запускает ледяные копья и завершает ледяным разрушением.",
+  "skill.magiciancraft.apex_void_collapse.title": "Коллапс Пространства",
+  "skill.magiciancraft.apex_void_collapse.description": "Финальный приём: поднимает врагов в невесомость, запускает шесть пронзающих клинков Бездны и завершает сжимающим уроном Бездны.",
+  "skill.magiciancraft.apex.exclusive": "Другой Apex-элемент уже настроен",
+  "skill.magiciancraft.apex.cost": "Стоимость: 1 Сердце Бездны + 3 алмаза",
+  "key.magiciancraft.apex_combo": "Финальный приём Комбо [Z]",
+  "hud.magiciancraft.apex_combo.tooltip": "%s — заряд комбо %s%% — нажмите [Z]",
+  "message.magiciancraft.apex_heart_required": "Требуется ровно одно Сердце Бездны.",
+  "message.magiciancraft.apex_diamonds_required": "Требуется алмазы: %s.",
+  "message.magiciancraft.apex_exclusive": "Другой apex-элемент уже настроен",
+  "message.magiciancraft.apex_unlocked": "Apex-элемент настроен: %s",
+  "message.magiciancraft.apex_activated": "Применён приём: %s!",
+  "message.magiciancraft.apex_not_ready": "Комбо не готово. Настройте элемент и зарядите комбо до 100%.",
+  "item.magician_craft.void_heart": "Сердце Бездны"
 }

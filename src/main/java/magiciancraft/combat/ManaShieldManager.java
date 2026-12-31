@@ -292,6 +292,7 @@ public final class ManaShieldManager {
             }
             player.displayClientMessage(Component.translatable(
                     "message.magiciancraft.perfect_parry"), true);
+            ApexComboEvents.awardPerfectParry(player);
             syncState(player);
             return true;
         }
@@ -308,6 +309,7 @@ public final class ManaShieldManager {
             }
             player.displayClientMessage(Component.translatable(
                     "message.magiciancraft.perfect_parry"), true);
+            ApexComboEvents.awardPerfectParry(player);
             // A perfect parry is free and does not consume a shield charge.
             syncState(player);
             return true;
@@ -487,6 +489,7 @@ public final class ManaShieldManager {
         attacker.hurtMarked = true;
         player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
                 "message.magiciancraft.perfect_parry"), true);
+        ApexComboEvents.awardPerfectParry(player);
         // In particular, do not call consumeCharge here: a perfect parry is free.
         syncState(player);
         return true;

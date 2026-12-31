@@ -1,5 +1,6 @@
 package magiciancraft;
 
+import magiciancraft.combo.ApexDamageTypes;
 import magiciancraft.entity.MagicianEffectEntities;
 import magiciancraft.entity.MagicianItems;
 import magiciancraft.entity.MagicianMobs;

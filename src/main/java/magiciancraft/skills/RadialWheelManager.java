@@ -4,6 +4,11 @@ import magiciancraft.characters.CharacterAbilityManager;
 import magiciancraft.characters.EarthRuptureManager;
 import magiciancraft.combat.CombatAbilityEvents;
 import magiciancraft.combat.CombatSpellManager;
+import magiciancraft.combo.ApexComboKeybinds;
+import magiciancraft.combo.ApexComboSequence;
+import magiciancraft.combo.ComboCapabilities;
+import magiciancraft.combo.ComboData;
+import magiciancraft.combo.ApexElement;
 import magiciancraft.mana.LightOrbManager;
 import magiciancraft.mana.MeditationManager;
 import magiciancraft.mining.MiningAbilityManager;
@@ -66,6 +71,7 @@ public final class RadialWheelManager {
     /** Dispatches an already validated ability without trusting a client id. */
     public static boolean castAbility(ServerPlayer player, SkillData data, RadialAbility ability) {
         if (player == null || data == null || ability == null
+                || ApexComboSequence.isInputLocked(player)
                 || !ability.isValidForStance(data.getMagicStance()) || !ability.isUnlocked(data)) {
             return false;
         }
@@ -110,6 +116,9 @@ public final class RadialWheelManager {
         }
         for (Map.Entry<String, Integer> entry : data.getAbilityKeybinds().entrySet()) {
             if (entry.getValue() != null && entry.getValue() == keyCode) {
+                if (ApexComboKeybinds.isApexKeybind(entry.getKey())) {
+                    continue;
+                }
                 RadialAbility ability = RadialAbility.byId(entry.getKey());
                 // R is reserved for the tap/hold Mana Mode and Meditation gesture.
                 if (keyCode == 82) {
@@ -125,8 +134,24 @@ public final class RadialWheelManager {
     public static boolean updateKeybind(ServerPlayer player, SkillData data,
                                         String abilityId, int keyCode) {
         RadialAbility ability = RadialAbility.byId(abilityId);
-        if (player == null || data == null || ability == null || keyCode < 0 || keyCode > 65535) {
+        boolean apex = ApexComboKeybinds.isApexKeybind(abilityId);
+        if (player == null || data == null || (ability == null && !apex)
+                || keyCode < 0 || keyCode > 65535) {
             return false;
+        }
+        if (apex) {
+            ComboData combo = ComboCapabilities.get(player).orElse(null);
+            ApexElement element = combo == null ? ApexElement.NONE : combo.getUnlockedApexElement();
+            if (keyCode != 0 && (element == ApexElement.NONE
+                    || !data.isUnlocked(element.getNodeId()))) {
+                return false;
+            }
+            if (keyCode == 82) {
+                return false;
+            }
+            data.setAbilityKeybind(ApexComboKeybinds.ID, keyCode);
+            SkillNetwork.sync(player, data);
+            return true;
         }
         // Only unlocked abilities can receive a new binding. Clearing an old
         // binding remains allowed if progression state changes later.

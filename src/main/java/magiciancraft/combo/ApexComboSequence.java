@@ -1,0 +1,596 @@
+package magiciancraft.combo;
+
+import magiciancraft.MagicianCraft;
+import magiciancraft.combat.CombatAbilityEvents;
+import magiciancraft.combat.BossProtection;
+import magiciancraft.network.S2CCompleteApexCinematicPacket;
+import magiciancraft.network.S2CStartApexCinematicPacket;
+import magiciancraft.network.SkillNetwork;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Server-owned 75-tick Apex sequence with an 85-tick lifecycle failsafe. */
+@Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
+public final class ApexComboSequence {
+    private static final int NORMAL_LIFT_BLOCKS = 4;
+    private static final double FINAL_RADIUS = 8.0D;
+    private static final int PRONE_TICKS = 50;
+    private static final int STRIP_TICKS = 50;
+    private static final Map<UUID, Sequence> ACTIVE = new ConcurrentHashMap<>();
+    private static final Map<UUID, EquipmentStrip> STRIPPED = new ConcurrentHashMap<>();
+    private static final Map<UUID, ProneState> PRONE = new ConcurrentHashMap<>();
+
+    private ApexComboSequence() {
+    }
+
+    public static boolean isActive(UUID playerId) {
+        return playerId != null && ACTIVE.containsKey(playerId);
+    }
+
+    public static boolean isInputLocked(ServerPlayer player) {
+        return player != null && isActive(player.getUUID());
+    }
+
+    public static boolean start(ServerPlayer player, ApexElement element,
+                                List<LivingEntity> targets) {
+        if (player == null || element == null || element == ApexElement.NONE
+                || !(player.level() instanceof ServerLevel level)
+                || !player.isAlive() || player.isSpectator() || isActive(player.getUUID())) {
+            return false;
+        }
+        Sequence sequence = new Sequence(player, level, element, targets);
+        ACTIVE.put(player.getUUID(), sequence);
+        sequence.previousInvulnerable = player.isInvulnerable();
+        player.setInvulnerable(true);
+        for (TargetState target : sequence.targets) {
+            target.apply();
+        }
+        sequence.applyOpeningEffects();
+        int[] ids = sequence.targetIds();
+        SkillNetwork.broadcastApexStart(player,
+                new S2CStartApexCinematicPacket(player.getId(), element, ids));
+        level.playSound(null, player.blockPosition(), SoundEvents.BEACON_ACTIVATE,
+                SoundSource.PLAYERS, 0.8F, 1.45F);
+        return true;
+    }
+
+    @SubscribeEvent
+    public static void serverTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        for (Sequence sequence : List.copyOf(ACTIVE.values())) {
+            ServerPlayer player = sequence.player;
+            if (player.isRemoved() || !player.isAlive() || player.level() != sequence.level) {
+                finish(sequence, false);
+                continue;
+            }
+            // The server repeats the input lock even if a modified client sends
+            // movement packets during the cinematic.
+            player.setDeltaMovement(Vec3.ZERO);
+            player.hurtMarked = true;
+            sequence.age++;
+            if (sequence.age > ApexComboManager.FAILSAFE_TICKS) {
+                finish(sequence, false);
+                continue;
+            }
+            try {
+                sequence.tick();
+            } catch (RuntimeException exception) {
+                // Never leave invulnerability or rooted targets behind after a
+                // malformed entity/mod interaction.
+                finish(sequence, false);
+                throw exception;
+            }
+            if (sequence.age >= ApexComboManager.SEQUENCE_TICKS) {
+                finish(sequence, true);
+            }
+        }
+        tickEquipmentStrips();
+        tickProneStates();
+    }
+
+    @SubscribeEvent
+    public static void playerDied(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            cancel(player, true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void changedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            cancel(player, true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            cancel(player, false);
+        }
+    }
+
+    @SubscribeEvent
+    public static void serverStopping(ServerStoppingEvent event) {
+        for (Sequence sequence : List.copyOf(ACTIVE.values())) {
+            finish(sequence, false);
+        }
+        for (EquipmentStrip strip : List.copyOf(STRIPPED.values())) {
+            strip.restore();
+        }
+        STRIPPED.clear();
+        for (ProneState prone : List.copyOf(PRONE.values())) {
+            prone.restore();
+        }
+        PRONE.clear();
+    }
+
+    public static void cancel(ServerPlayer player, boolean notify) {
+        if (player == null) {
+            return;
+        }
+        Sequence sequence = ACTIVE.remove(player.getUUID());
+        if (sequence != null) {
+            restore(sequence);
+            if (notify) {
+                SkillNetwork.broadcastApexComplete(player,
+                        new S2CCompleteApexCinematicPacket(player.getId()));
+            }
+        }
+    }
+
+    private static void finish(Sequence sequence, boolean notify) {
+        if (!ACTIVE.remove(sequence.player.getUUID(), sequence)) {
+            return;
+        }
+        restore(sequence);
+        if (notify) {
+            SkillNetwork.broadcastApexComplete(sequence.player,
+                    new S2CCompleteApexCinematicPacket(sequence.player.getId()));
+        }
+    }
+
+    private static void restore(Sequence sequence) {
+        sequence.player.setInvulnerable(sequence.previousInvulnerable);
+        for (TargetState target : sequence.targets) {
+            target.restore();
+        }
+    }
+
+    private static void tickEquipmentStrips() {
+        for (EquipmentStrip strip : List.copyOf(STRIPPED.values())) {
+            strip.remaining--;
+            if (strip.remaining <= 0 || strip.entity.isRemoved() || !strip.entity.isAlive()) {
+                if (strip.remaining <= 0) {
+                    strip.restore();
+                }
+                STRIPPED.remove(strip.entity.getUUID(), strip);
+            }
+        }
+    }
+
+    private static void tickProneStates() {
+        for (ProneState prone : List.copyOf(PRONE.values())) {
+            prone.remaining--;
+            if (prone.remaining <= 0 || prone.entity.isRemoved() || !prone.entity.isAlive()) {
+                if (prone.remaining <= 0) {
+                    prone.restore();
+                }
+                PRONE.remove(prone.entity.getUUID(), prone);
+            }
+        }
+    }
+
+    private static final class Sequence {
+        private final ServerPlayer player;
+        private final ServerLevel level;
+        private final ApexElement element;
+        private final List<TargetState> targets = new ArrayList<>();
+        private int age;
+        private boolean previousInvulnerable;
+
+        private Sequence(ServerPlayer player, ServerLevel level, ApexElement element,
+                         List<LivingEntity> targets) {
+            this.player = player;
+            this.level = level;
+            this.element = element;
+            if (targets != null) {
+                for (LivingEntity target : targets) {
+                    if (target != null && target.isAlive() && !target.isRemoved()) {
+                        this.targets.add(new TargetState(target));
+                    }
+                }
+            }
+        }
+
+        private int[] targetIds() {
+            int[] ids = new int[targets.size()];
+            for (int i = 0; i < targets.size(); i++) {
+                ids[i] = targets.get(i).entity.getId();
+            }
+            return ids;
+        }
+
+        private void tick() {
+            if (age <= 20) {
+                emitOpening();
+            }
+            if (age >= 20 && age < 55) {
+                emitMiddle();
+            }
+            if (age >= 55) {
+                if (age == 55) {
+                    applyFinale();
+                }
+                emitFinale();
+            }
+            maintainTargets();
+        }
+
+        private void maintainTargets() {
+            for (TargetState target : targets) {
+                target.maintain(age);
+            }
+        }
+
+        private void applyOpeningEffects() {
+            if (element == ApexElement.WATER) {
+                for (TargetState target : targets) {
+                    LivingEntity entity = target.entity;
+                    entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
+                            20, 255, false, false, true));
+                    entity.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN,
+                            20, 255, false, false, true));
+                }
+            }
+        }
+
+        private void emitOpening() {
+            for (TargetState target : targets) {
+                LivingEntity entity = target.entity;
+                if (!valid(entity)) {
+                    continue;
+                }
+                if (age % 4 == 0) {
+                    switch (element) {
+                        case WIND -> level.sendParticles(ParticleTypes.END_ROD,
+                                entity.getX(), entity.getY() + 0.8D, entity.getZ(),
+                                5, 0.45D, 0.8D, 0.45D, 0.025D);
+                        case WATER -> level.sendParticles(ParticleTypes.SPLASH,
+                                entity.getX(), entity.getY() + 0.5D, entity.getZ(),
+                                5, 0.45D, 0.65D, 0.45D, 0.02D);
+                        case VOID -> level.sendParticles(ParticleTypes.PORTAL,
+                                entity.getX(), entity.getY() + 0.9D, entity.getZ(),
+                                5, 0.4D, 0.8D, 0.4D, 0.02D);
+                        default -> { }
+                    }
+                }
+            }
+            if (age % 10 == 0) {
+                level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                        SoundSource.PLAYERS, 0.35F, element == ApexElement.VOID ? 0.65F : 1.35F);
+            }
+        }
+
+        private void emitMiddle() {
+            switch (element) {
+                case WIND -> {
+                    if ((age - 20) % 5 == 0) {
+                        volley(4.0F);
+                        emitBladeVolley(ParticleTypes.END_ROD, 1.5F);
+                    }
+                }
+                case WATER -> {
+                    if ((age - 20) % 6 == 0) {
+                        volley(5.0F);
+                        for (TargetState target : targets) {
+                            if (valid(target.entity)) {
+                                target.entity.setTicksFrozen(
+                                        Math.max(target.entity.getTicksFrozen(), 40));
+                            }
+                        }
+                        emitBladeVolley(ParticleTypes.SNOWFLAKE, 1.7F);
+                    }
+                }
+                case VOID -> {
+                    if (age <= 45 && (age - 20) % 5 == 0) {
+                        volley(6.0F);
+                        emitBladeVolley(ParticleTypes.PORTAL, 0.65F);
+                    }
+                }
+                default -> { }
+            }
+        }
+
+        private void volley(float damage) {
+            for (TargetState target : targets) {
+                LivingEntity entity = target.entity;
+                if (!valid(entity)) {
+                    continue;
+                }
+                hurt(entity, damage);
+            }
+        }
+
+        private void emitBladeVolley(net.minecraft.core.particles.ParticleType<?> type, float pitch) {
+            for (TargetState target : targets) {
+                LivingEntity entity = target.entity;
+                if (!valid(entity)) {
+                    continue;
+                }
+                Vec3 from = player.getEyePosition();
+                Vec3 to = entity.getEyePosition();
+                for (int i = 1; i <= 5; i++) {
+                    Vec3 point = from.lerp(to, i / 5.0D);
+                    level.sendParticles(type, point.x, point.y, point.z,
+                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                }
+            }
+            level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                    SoundSource.PLAYERS, 0.25F, pitch);
+        }
+
+        private void applyFinale() {
+            List<LivingEntity> affected = new ArrayList<>();
+            double radiusSqr = FINAL_RADIUS * FINAL_RADIUS;
+            for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class,
+                    player.getBoundingBox().inflate(FINAL_RADIUS), entity ->
+                            entity != player && valid(entity) && ApexComboManager.isHostile(entity)
+                                    && player.position().distanceToSqr(entity.position()) <= radiusSqr)) {
+                affected.add(entity);
+            }
+            float damage = switch (element) {
+                case WIND -> 30.0F;
+                case WATER -> 32.0F;
+                case VOID -> 35.0F;
+                default -> 0.0F;
+            };
+            for (LivingEntity entity : affected) {
+                hurt(entity, damage);
+                if (!valid(entity)) {
+                    continue;
+                }
+                switch (element) {
+                    case WIND -> {
+                        Vec3 away = entity.position().subtract(player.position()).multiply(1.0D, 0.0D, 1.0D);
+                        if (away.lengthSqr() < 1.0E-5D) {
+                            away = new Vec3(1.0D, 0.0D, 0.0D);
+                        }
+                        away = away.normalize();
+                        entity.setDeltaMovement(away.x * 0.9D, 0.35D, away.z * 0.9D);
+                        entity.hurtMarked = true;
+                        entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
+                                120, 1, false, true, true));
+                    }
+                    case WATER -> {
+                        entity.setTicksFrozen(Math.max(entity.getTicksFrozen(), 140));
+                        entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
+                                160, 3, false, true, true));
+                    }
+                    case VOID -> {
+                        stripEquipment(entity);
+                        applyProne(entity);
+                    }
+                    default -> { }
+                }
+            }
+        }
+
+        private void emitFinale() {
+            Vec3 center = player.position().add(0.0D, 0.5D, 0.0D);
+            if (age % 3 == 0) {
+                switch (element) {
+                    case WIND -> level.sendParticles(ParticleTypes.EXPLOSION,
+                            center.x, center.y, center.z, 8, 2.0D, 0.5D, 2.0D, 0.04D);
+                    case WATER -> level.sendParticles(ParticleTypes.POWDER_SNOW,
+                            center.x, center.y, center.z, 12, 2.0D, 0.8D, 2.0D, 0.03D);
+                    case VOID -> level.sendParticles(ParticleTypes.PORTAL,
+                            center.x, center.y, center.z, 12, 1.5D, 1.0D, 1.5D, 0.04D);
+                    default -> { }
+                }
+            }
+            if (age == 55) {
+                level.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE,
+                        SoundSource.PLAYERS, 1.0F, element == ApexElement.VOID ? 0.55F : 0.85F);
+            }
+        }
+
+        private boolean valid(LivingEntity entity) {
+            return entity != null && entity.isAlive() && !entity.isRemoved()
+                    && entity.level() == level;
+        }
+
+        private void hurt(LivingEntity entity, float damage) {
+            if (!valid(entity) || damage <= 0.0F) {
+                return;
+            }
+            ApexDamageSource source = ApexDamageTypes.create(level, player);
+            CombatAbilityEvents.runWithoutProcs(player, () -> entity.hurt(source, damage));
+        }
+
+        private void stripEquipment(LivingEntity entity) {
+            if (STRIPPED.containsKey(entity.getUUID())) {
+                return;
+            }
+            EquipmentStrip strip = new EquipmentStrip(entity);
+            STRIPPED.put(entity.getUUID(), strip);
+        }
+
+        private void applyProne(LivingEntity entity) {
+            if (PRONE.containsKey(entity.getUUID())) {
+                return;
+            }
+            ProneState prone = new ProneState(entity);
+            PRONE.put(entity.getUUID(), prone);
+            if (entity instanceof Mob mob) {
+                mob.setNoAi(true);
+            }
+            entity.setDeltaMovement(Vec3.ZERO);
+            entity.hurtMarked = true;
+            entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
+                    PRONE_TICKS, 255, false, true, true));
+        }
+    }
+
+    private static final class TargetState {
+        private final LivingEntity entity;
+        private final Vec3 originalPosition;
+        private final Vec3 originalMovement;
+        private final boolean boss;
+        private final boolean previousNoAi;
+
+        private TargetState(LivingEntity entity) {
+            this.entity = entity;
+            this.originalPosition = entity.position();
+            this.originalMovement = entity.getDeltaMovement();
+            this.boss = BossProtection.isBoss(entity);
+            this.previousNoAi = entity instanceof Mob mob && mob.isNoAi();
+        }
+
+        private void apply() {
+            if (entity.isRemoved() || !entity.isAlive()) {
+                return;
+            }
+            if (!boss) {
+                entity.teleportTo(originalPosition.x, originalPosition.y + NORMAL_LIFT_BLOCKS,
+                        originalPosition.z);
+            }
+            if (entity instanceof Mob mob) {
+                mob.setNoAi(true);
+            }
+            entity.setDeltaMovement(Vec3.ZERO);
+            entity.hurtMarked = true;
+        }
+
+        private void maintain(int age) {
+            if (entity.isRemoved() || !entity.isAlive() || entity.level() == null) {
+                return;
+            }
+            if (!boss) {
+                entity.teleportTo(originalPosition.x, originalPosition.y + NORMAL_LIFT_BLOCKS,
+                        originalPosition.z);
+            } else if (age % 3 == 0 && entity.level() instanceof ServerLevel level) {
+                // Bosses stay grounded and vulnerable under heavy binding particles.
+                level.sendParticles(ParticleTypes.PORTAL, entity.getX(), entity.getY() + 0.4D,
+                        entity.getZ(), 8, 0.65D, 0.35D, 0.65D, 0.025D);
+            }
+            if (entity instanceof Mob mob) {
+                mob.setNoAi(true);
+            }
+            entity.setDeltaMovement(Vec3.ZERO);
+            entity.hurtMarked = true;
+        }
+
+        private void restore() {
+            if (entity.isRemoved() || !entity.isAlive()) {
+                return;
+            }
+            if (!boss) {
+                entity.teleportTo(originalPosition.x, originalPosition.y, originalPosition.z);
+            }
+            entity.setDeltaMovement(originalMovement);
+            if (entity instanceof Mob mob && !PRONE.containsKey(entity.getUUID())) {
+                mob.setNoAi(previousNoAi);
+            }
+            entity.hurtMarked = true;
+        }
+    }
+
+    private static final class EquipmentStrip {
+        private final LivingEntity entity;
+        private final List<SavedStack> saved = new ArrayList<>();
+        private int remaining = STRIP_TICKS;
+
+        private EquipmentStrip(LivingEntity entity) {
+            this.entity = entity;
+            save(entity, EquipmentSlot.HEAD);
+            save(entity, EquipmentSlot.CHEST);
+            save(entity, EquipmentSlot.LEGS);
+            save(entity, EquipmentSlot.FEET);
+            save(entity, EquipmentSlot.OFFHAND);
+            ItemStack mainhand = entity.getItemBySlot(EquipmentSlot.MAINHAND);
+            if (mainhand.is(Items.SHIELD)) {
+                save(entity, EquipmentSlot.MAINHAND);
+            }
+        }
+
+        private void save(LivingEntity entity, EquipmentSlot slot) {
+            ItemStack stack = entity.getItemBySlot(slot);
+            if (!stack.isEmpty()) {
+                saved.add(new SavedStack(slot, stack.copy()));
+                entity.setItemBySlot(slot, ItemStack.EMPTY);
+            }
+        }
+
+        private void restore() {
+            if (entity.isRemoved() || !entity.isAlive()) {
+                return;
+            }
+            for (SavedStack stack : saved) {
+                if (entity.getItemBySlot(stack.slot).isEmpty()) {
+                    entity.setItemBySlot(stack.slot, stack.stack.copy());
+                }
+            }
+            entity.hurtMarked = true;
+        }
+    }
+
+    private static final class SavedStack {
+        private final EquipmentSlot slot;
+        private final ItemStack stack;
+
+        private SavedStack(EquipmentSlot slot, ItemStack stack) {
+            this.slot = slot;
+            this.stack = stack;
+        }
+    }
+
+    private static final class ProneState {
+        private final LivingEntity entity;
+        private final boolean previousNoAi;
+        private int remaining = PRONE_TICKS;
+
+        private ProneState(LivingEntity entity) {
+            this.entity = entity;
+            this.previousNoAi = entity instanceof Mob mob && mob.isNoAi();
+        }
+
+        private void restore() {
+            if (entity instanceof Mob mob && !entity.isRemoved() && entity.isAlive()) {
+                mob.setNoAi(previousNoAi);
+                entity.hurtMarked = true;
+            }
+        }
+    }
+}
+entity.isRemoved() && entity.isAlive()) {
+                mob.setNoAi(previousNoAi);
+                entity.hurtMarked = true;
+            }
+        }
+    }
+}
