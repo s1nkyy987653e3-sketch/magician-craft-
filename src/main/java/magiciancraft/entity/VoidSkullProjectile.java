@@ -20,6 +20,8 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 
+import java.util.UUID;
+
 /** Homing Herald skull; a perfect parry turns it back on its owner. */
 public final class VoidSkullProjectile extends Projectile {
     public static final float REFLECTED_DAMAGE = 20.0F;

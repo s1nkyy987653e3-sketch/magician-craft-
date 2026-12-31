@@ -326,7 +326,7 @@ public final class VoidHeraldEntity extends Zombie {
     }
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
+    public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("MilestoneTier", milestoneTier);
         tag.putInt("HeraldPhase", phase.ordinal());
@@ -336,7 +336,7 @@ public final class VoidHeraldEntity extends Zombie {
     }
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
+    public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         milestoneTier = Math.max(0, Math.min(MAX_MILESTONE_TIER, tag.getInt("MilestoneTier")));
         int savedPhase = tag.getInt("HeraldPhase");
