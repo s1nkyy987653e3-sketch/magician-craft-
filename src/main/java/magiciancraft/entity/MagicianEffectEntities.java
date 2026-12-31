@@ -43,6 +43,12 @@ public final class MagicianEffectEntities {
                     .sized(0.35F, 0.35F).clientTrackingRange(10).updateInterval(1).noSave()
                     .build(MagicianCraft.MODID + ":void_skull"));
 
+    public static final RegistryObject<EntityType<PlagueCloudEntity>> PLAGUE_CLOUD =
+            ENTITY_TYPES.register("plague_cloud", () -> EntityType.Builder
+                    .<PlagueCloudEntity>of(PlagueCloudEntity::new, MobCategory.MISC)
+                    .sized(0.5F, 0.5F).clientTrackingRange(10).updateInterval(1)
+                    .build(MagicianCraft.MODID + ":plague_cloud"));
+
     private MagicianEffectEntities() {
     }
 

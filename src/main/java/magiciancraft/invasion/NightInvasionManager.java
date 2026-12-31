@@ -140,18 +140,23 @@ public final class NightInvasionManager {
         if (night < 8L) {
             return 0;
         }
-        return magiciancraft.rune.RuneRules.boundedCount(2, 4, randomValue);
+        return boundedCount(2, 4, randomValue);
     }
 
     public static int voidSorcererCountForNight(long night, int randomValue) {
         if (night < 9L) {
             return 0;
         }
-        return magiciancraft.rune.RuneRules.boundedCount(1, 2, randomValue);
+        return boundedCount(1, 2, randomValue);
     }
 
     public static int sorcererShardCount(int randomValue) {
-        return magiciancraft.rune.RuneRules.boundedCount(2, 3, randomValue);
+        return boundedCount(2, 3, randomValue);
+    }
+
+    private static int boundedCount(int minimum, int maximum, int randomValue) {
+        int roll = Math.max(0, Math.min(maximum - minimum, randomValue));
+        return minimum + roll;
     }
 
     public static final float SORCERER_LAPIS_DROP_CHANCE = 0.35F;

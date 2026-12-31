@@ -68,6 +68,8 @@ public final class ClientModEvents {
                 context -> new MagicianEffectRenderer<ManaBladeEntity>(context));
         event.registerEntityRenderer(MagicianEffectEntities.VOID_SKULL.get(),
                 VoidSkullRenderer::new);
+        event.registerEntityRenderer(MagicianEffectEntities.PLAGUE_CLOUD.get(),
+                PlagueCloudRenderer::new);
         event.registerEntityRenderer(MagicianMobs.SEISMIC_JUGGERNAUT.get(),
                 SeismicJuggernautRenderer::new);
         event.registerEntityRenderer(MagicianMobs.VOID_FLYER.get(), VoidFlyerRenderer::new);
