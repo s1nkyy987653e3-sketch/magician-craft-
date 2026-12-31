@@ -2,6 +2,9 @@ package magiciancraft.invasion;
 
 import magiciancraft.MagicianCraft;
 import magiciancraft.entity.MagicianItems;
+import magiciancraft.entity.MagicianMobs;
+import magiciancraft.entity.SeismicJuggernaut;
+import magiciancraft.entity.VoidFlyer;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.experience.ExperienceManager;
 import net.minecraft.ChatFormatting;
@@ -21,6 +24,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
@@ -56,6 +60,8 @@ public final class NightInvasionManager {
     private static final String XP_KEY = "MagicianCraftBonusXp";
     private static final String ZOMBIE_NAME_KEY = "entity.magiciancraft.corrupted_zombie";
     private static final String SKELETON_NAME_KEY = "entity.magiciancraft.corrupted_skeleton";
+    private static final String JUGGERNAUT_NAME_KEY = "entity.magiciancraft.seismic_juggernaut";
+    private static final String VOID_FLYER_NAME_KEY = "entity.magiciancraft.void_flyer";
     private static final UUID SPEED_MODIFIER_ID = UUID.fromString("4e7b3e1f-7b3f-4b2f-9f4f-000000000001");
     private static final UUID KNOCKBACK_MODIFIER_ID = UUID.fromString("4e7b3e1f-7b3f-4b2f-9f4f-000000000002");
 
@@ -84,6 +90,28 @@ public final class NightInvasionManager {
 
     public static float bonusXpForNight(long night) {
         return 10.0F + 2.0F * Math.max(0L, night - FIRST_INVASION_NIGHT);
+    }
+
+    public static int juggernautCountForNight(long night) {
+        if (night < 3) {
+            return 0;
+        }
+        return night >= 5 ? 2 : 1;
+    }
+
+    public static int voidFlyerPackCountForNight(long night) {
+        if (night < 4) {
+            return 0;
+        }
+        return night >= 6 ? 2 : 1;
+    }
+
+    /** randomValue is the vanilla nextInt(2) result: zero or one. */
+    public static int voidFlyerPackSize(long night, int randomValue) {
+        if (night < 4) {
+            return 0;
+        }
+        return 2 + Math.max(0, Math.min(1, randomValue));
     }
 
     @SubscribeEvent
@@ -134,8 +162,11 @@ public final class NightInvasionManager {
         Component title = Component.translatable("message.magiciancraft.night_invasion.title", night)
                 .withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
         player.connection.send(new ClientboundSetTitleTextPacket(title));
-        player.displayClientMessage(Component.translatable(
-                "message.magiciancraft.night_invasion.announcement", night), false);
+        String announcementKey = night >= 4
+                ? "message.magiciancraft.night_invasion.void_flyers"
+                : night >= 3 ? "message.magiciancraft.night_invasion.juggernaut"
+                : "message.magiciancraft.night_invasion.announcement";
+        player.displayClientMessage(Component.translatable(announcementKey, night), false);
 
         int count = mobCountForNight(night);
         for (int i = 0; i < count; i++) {
@@ -151,6 +182,36 @@ public final class NightInvasionManager {
             corrupt(mob, player, night);
             level.addFreshEntity(mob);
         }
+        if (night >= 3) {
+            int brutes = juggernautCountForNight(night);
+            for (int i = 0; i < brutes; i++) {
+                spawnEscalation(new SeismicJuggernaut(
+                        MagicianMobs.SEISMIC_JUGGERNAUT.get(), level), player, night, false);
+            }
+        }
+        if (night >= 4) {
+            int packs = voidFlyerPackCountForNight(night);
+            for (int pack = 0; pack < packs; pack++) {
+                int flyers = voidFlyerPackSize(night, level.getRandom().nextInt(2));
+                for (int i = 0; i < flyers; i++) {
+                    spawnEscalation(new VoidFlyer(MagicianMobs.VOID_FLYER.get(), level),
+                            player, night, true);
+                }
+            }
+        }
+    }
+
+    private static void spawnEscalation(Mob mob, ServerPlayer player, long night, boolean aerial) {
+        ServerLevel level = (ServerLevel) player.level();
+        BlockPos spawn = findSpawnPosition(level, player);
+        if (spawn == null) {
+            return;
+        }
+        double y = spawn.getY() + (aerial ? 8.0D : 0.0D);
+        mob.moveTo(spawn.getX() + 0.5D, y, spawn.getZ() + 0.5D,
+                level.getRandom().nextFloat() * 360.0F, 0.0F);
+        corrupt(mob, player, night);
+        level.addFreshEntity(mob);
     }
 
     private static BlockPos findSpawnPosition(ServerLevel level, ServerPlayer player) {
@@ -186,8 +247,10 @@ public final class NightInvasionManager {
         data.putBoolean(STATS_KEY, false);
         mob.setPersistenceRequired();
         mob.setGlowingTag(true);
-        mob.setCustomName(Component.translatable(mob instanceof Zombie
-                        ? ZOMBIE_NAME_KEY : SKELETON_NAME_KEY)
+        String nameKey = mob instanceof SeismicJuggernaut ? JUGGERNAUT_NAME_KEY
+                : mob instanceof VoidFlyer ? VOID_FLYER_NAME_KEY
+                : mob instanceof Zombie ? ZOMBIE_NAME_KEY : SKELETON_NAME_KEY;
+        mob.setCustomName(Component.translatable(nameKey)
                 .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
         ensureStats(mob);
         ensureGoal(mob);
@@ -196,6 +259,25 @@ public final class NightInvasionManager {
 
     /** Reapplies runtime goals after chunk/entity reloads without duplicating them. */
     private static void ensureGoal(Mob mob) {
+        if (mob instanceof SeismicJuggernaut juggernaut) {
+            boolean attached = mob.goalSelector.getAvailableGoals().stream()
+                    .anyMatch(wrapped -> wrapped.getGoal() instanceof PillarPoundGoal);
+            if (!attached) {
+                mob.goalSelector.addGoal(1, new PillarPoundGoal(juggernaut));
+            }
+            return;
+        }
+        if (mob instanceof VoidFlyer flyer) {
+            boolean attached = mob.goalSelector.getAvailableGoals().stream()
+                    .anyMatch(wrapped -> wrapped.getGoal() instanceof VoidFlyerDiveGoal);
+            if (!attached) {
+                mob.goalSelector.addGoal(1, new VoidFlyerDiveGoal(flyer));
+            }
+            return;
+        }
+        if (mob instanceof Phantom) {
+            return;
+        }
         boolean attached = mob.goalSelector.getAvailableGoals().stream()
                 .anyMatch(wrapped -> wrapped.getGoal() instanceof AntiPillarGoal);
         if (!attached) {
@@ -277,7 +359,7 @@ public final class NightInvasionManager {
         if (isCorrupted(mob)) {
             return true;
         }
-        if (!(mob instanceof Zombie) && !(mob instanceof Skeleton)) {
+        if (!(mob instanceof Zombie) && !(mob instanceof Skeleton) && !(mob instanceof Phantom)) {
             return false;
         }
         Component name = mob.getCustomName();
@@ -286,12 +368,15 @@ public final class NightInvasionManager {
         }
         if (name.getContents() instanceof TranslatableContents translatable) {
             String key = translatable.getKey();
-            if (ZOMBIE_NAME_KEY.equals(key) || SKELETON_NAME_KEY.equals(key)) {
+            if (ZOMBIE_NAME_KEY.equals(key) || SKELETON_NAME_KEY.equals(key)
+                    || JUGGERNAUT_NAME_KEY.equals(key) || VOID_FLYER_NAME_KEY.equals(key)) {
                 return true;
             }
         }
         return name.getString().equals(Component.translatable(ZOMBIE_NAME_KEY).getString())
-                || name.getString().equals(Component.translatable(SKELETON_NAME_KEY).getString());
+                || name.getString().equals(Component.translatable(SKELETON_NAME_KEY).getString())
+                || name.getString().equals(Component.translatable(JUGGERNAUT_NAME_KEY).getString())
+                || name.getString().equals(Component.translatable(VOID_FLYER_NAME_KEY).getString());
     }
 
     @SubscribeEvent

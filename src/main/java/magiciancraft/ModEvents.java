@@ -1,10 +1,14 @@
 package magiciancraft;
 
+import magiciancraft.entity.MagicianMobs;
+import magiciancraft.entity.SeismicJuggernaut;
+import magiciancraft.entity.VoidFlyer;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.skills.SkillCapabilities;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /** Mod-bus registrations which are safe on both physical sides. */
@@ -16,6 +20,13 @@ public final class ModEvents {
     @SubscribeEvent
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
         SkillCapabilities.register(event);
+    }
+
+    @SubscribeEvent
+    public static void registerAttributes(EntityAttributeCreationEvent event) {
+        event.put(MagicianMobs.SEISMIC_JUGGERNAUT.get(),
+                SeismicJuggernaut.createAttributes().build());
+        event.put(MagicianMobs.VOID_FLYER.get(), VoidFlyer.createAttributes().build());
     }
 
     @SubscribeEvent

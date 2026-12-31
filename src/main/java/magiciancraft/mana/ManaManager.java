@@ -140,6 +140,28 @@ public final class ManaManager {
         return restored;
     }
 
+    /**
+     * Restores mana specifically for an active Mana Mode effect such as a
+     * Lapis Pylon. Unlike passive regeneration, this path is allowed while
+     * Mana Mode is on and synchronizes the server value to the client.
+     */
+    public static float restoreActive(Player player, SkillData data, float amount) {
+        if (player == null || data == null || player.level().isClientSide
+                || !data.isManaActive() || amount <= 0.0F || !Float.isFinite(amount)) {
+            return 0.0F;
+        }
+        float before = data.getCurrentMana();
+        float restored = Math.min(Math.max(0.0F, data.getMaxMana() - before), amount);
+        if (restored <= 0.0F) {
+            return 0.0F;
+        }
+        data.setCurrentMana(before + restored);
+        if (player instanceof ServerPlayer serverPlayer) {
+            SkillNetwork.syncMana(serverPlayer, data, true);
+        }
+        return restored;
+    }
+
     /** Re-applies Mana Mode-gated attribute passives after a state transition. */
     public static void refreshModifiers(Player player, SkillData data) {
         if (player instanceof ServerPlayer serverPlayer && data != null) {

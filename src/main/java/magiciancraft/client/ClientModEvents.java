@@ -6,6 +6,7 @@ import magiciancraft.client.gui.ManaHudOverlay;
 import magiciancraft.client.network.ClientSkillNetwork;
 import magiciancraft.entity.LightWispEntity;
 import magiciancraft.entity.MagicianEffectEntities;
+import magiciancraft.entity.MagicianMobs;
 import magiciancraft.entity.ManaShieldAuraEntity;
 import magiciancraft.entity.MeditationEffectEntity;
 import magiciancraft.mining.TelekineticBlockEntity;
@@ -58,5 +59,8 @@ public final class ClientModEvents {
                 context -> new MagicianEffectRenderer<MeditationEffectEntity>(context));
         event.registerEntityRenderer(MagicianEffectEntities.LIGHT_WISP.get(),
                 context -> new MagicianEffectRenderer<LightWispEntity>(context));
+        event.registerEntityRenderer(MagicianMobs.SEISMIC_JUGGERNAUT.get(),
+                SeismicJuggernautRenderer::new);
+        event.registerEntityRenderer(MagicianMobs.VOID_FLYER.get(), VoidFlyerRenderer::new);
     }
 }

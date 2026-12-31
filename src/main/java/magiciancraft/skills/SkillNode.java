@@ -79,6 +79,8 @@ public enum SkillNode {
     COMBAT_INCINERATION_4("combat_incineration_4", "combat_incineration_3", SkillCategory.COMBAT, -154, 33, 0x795548, 5, false, Effect.INCINERATION),
 
     MINING_ROOT("mining_root", "root", SkillCategory.MINING, 66, 0, 0xFF8C00, 0, false, Effect.NONE),
+    /** Server-authoritative access to the pylon crafting and activation network. */
+    MINING_ARCHITECTURE("mining_architecture", "mining_root", SkillCategory.MINING, 66, 66, 0x5C6BC0, 3, false, Effect.MINING_PYLONS),
     MINING_SPEED_1("mining_speed_1", "mining_root", SkillCategory.MINING, 88, -22, 0x9FA8DA, 1, false, Effect.MINING_SPEED),
     MINING_SPEED_2("mining_speed_2", "mining_speed_1", SkillCategory.MINING, 110, -22, 0x9FA8DA, 2, false, Effect.MINING_SPEED),
     MINING_SPEED_3("mining_speed_3", "mining_speed_2", SkillCategory.MINING, 132, -22, 0x9FA8DA, 3, false, Effect.MINING_SPEED),
@@ -150,6 +152,7 @@ public enum SkillNode {
         MINING_TELEKINETIC_ARSENAL,
         MINING_MEGALITH,
         MINING_ITEM_MAGNET,
+        MINING_PYLONS,
         CHAR_DASH,
         CHAR_EARTH_RUPTURE,
         CHAR_SOFT_LANDING,
@@ -428,6 +431,9 @@ public enum SkillNode {
         }
         if (this == MINING_ITEM_MAGNET) {
             return "I";
+        }
+        if (this == MINING_ARCHITECTURE) {
+            return "P";
         }
         if (this == MANA_SHIELD || this == MANA_SHIELD_1
                 || this == MANA_SHIELD_2 || this == MANA_SHIELD_3) {
