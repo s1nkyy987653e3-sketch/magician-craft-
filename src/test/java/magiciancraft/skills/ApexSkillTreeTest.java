@@ -1,0 +1,70 @@
+package magiciancraft.skills;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ApexSkillTreeTest {
+    @Test
+    void apexNodesHaveExactItemCatalystCost() {
+        for (SkillNode node : new SkillNode[] {SkillNode.APEX_WIND_SQUALL,
+                SkillNode.APEX_WATER_MAELSTROM, SkillNode.APEX_VOID_COLLAPSE}) {
+            assertTrue(node.isApex());
+            assertEquals(0, node.getCost());
+            assertEquals(3, SkillTree.getDiamondCost(node, 0));
+            assertTrue(SkillTree.canUnlock(node, Set.of(SkillTree.ROOT_ID), 0,
+                    java.util.Map.of(), 3));
+            assertFalse(SkillTree.canUnlock(node, Set.of(SkillTree.ROOT_ID), 0,
+                    java.util.Map.of(), 2));
+        }
+    }
+
+    @Test
+    void anyExistingApexUnlockRejectsEveryLaterPurchase() {
+        Set<String> wind = Set.of(SkillTree.ROOT_ID, SkillNode.APEX_WIND_SQUALL.getId());
+        assertFalse(SkillTree.canUnlock(SkillNode.APEX_WATER_MAELSTROM, wind, 100,
+                java.util.Map.of(), 3));
+        assertFalse(SkillTree.canUnlock(SkillNode.APEX_VOID_COLLAPSE, wind, 100,
+                java.util.Map.of(), 3));
+
+        SkillDataImpl data = new SkillDataImpl();
+        data.addPoints(100);
+        data.unlock(SkillNode.APEX_WIND_SQUALL.getId());
+        data.unlock(SkillNode.APEX_WATER_MAELSTROM.getId());
+        data.unlock(SkillNode.APEX_VOID_COLLAPSE.getId());
+        assertTrue(data.isUnlocked(SkillNode.APEX_WIND_SQUALL.getId()));
+        assertFalse(data.isUnlocked(SkillNode.APEX_WATER_MAELSTROM.getId()));
+        assertFalse(data.isUnlocked(SkillNode.APEX_VOID_COLLAPSE.getId()));
+        assertEquals(100, data.getSkillPoints());
+    }
+
+    @Test
+    void malformedMultipleApexSnapshotFailsClosed() {
+        Set<String> invalid = Set.of(SkillTree.ROOT_ID, SkillNode.APEX_WIND_SQUALL.getId(),
+                SkillNode.APEX_VOID_COLLAPSE.getId());
+        assertEquals(2, SkillTree.countApexUnlocks(invalid));
+        assertFalse(SkillTree.isUnlocked(SkillNode.APEX_WIND_SQUALL, invalid));
+        assertFalse(SkillTree.isUnlocked(SkillNode.APEX_VOID_COLLAPSE, invalid));
+        assertFalse(SkillTree.canUnlock(SkillNode.APEX_WATER_MAELSTROM, invalid, 100,
+                java.util.Map.of(), 3));
+    }
+
+    @Test
+    void qaAndResetNeverGrantOrErasePermanentAttunement() {
+        SkillDataImpl qa = new SkillDataImpl();
+        qa.unlockAll();
+        assertFalse(qa.isUnlocked(SkillNode.APEX_WIND_SQUALL.getId()));
+        assertFalse(qa.isUnlocked(SkillNode.APEX_WATER_MAELSTROM.getId()));
+        assertFalse(qa.isUnlocked(SkillNode.APEX_VOID_COLLAPSE.getId()));
+
+        SkillDataImpl data = new SkillDataImpl();
+        data.unlock(SkillNode.APEX_VOID_COLLAPSE.getId());
+        data.resetSkills();
+        assertTrue(data.isUnlocked(SkillNode.APEX_VOID_COLLAPSE.getId()));
+        assertFalse(data.isUnlocked(SkillNode.APEX_WIND_SQUALL.getId()));
+    }
+}

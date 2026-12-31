@@ -3,6 +3,7 @@ package magiciancraft.combat;
 import org.joml.Vector3f;
 import magiciancraft.MagicianCraft;
 import magiciancraft.PureMagicianEvents;
+import magiciancraft.combo.ApexComboEvents;
 import magiciancraft.entity.MagicianEffectEntities;
 import magiciancraft.entity.ManaShieldAuraEntity;
 import magiciancraft.entity.PlagueBomberEntity;
@@ -461,6 +462,7 @@ public final class ManaShieldManager {
         creeper.hurtMarked = true;
         player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
                 "message.magiciancraft.perfect_parry"), true);
+        ApexComboEvents.awardPerfectParry(player);
         syncState(player);
         return true;
     }

@@ -1,11 +1,12 @@
 package magiciancraft.combo;
 
 import magiciancraft.MagicianCraft;
-import magiciancraft.combat.CombatAbilityEvents;
 import magiciancraft.combat.BossProtection;
+import magiciancraft.combat.CombatAbilityEvents;
 import magiciancraft.network.S2CCompleteApexCinematicPacket;
 import magiciancraft.network.S2CStartApexCinematicPacket;
 import magiciancraft.network.SkillNetwork;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,6 +14,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -35,13 +37,16 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Server-owned 75-tick Apex sequence with an 85-tick lifecycle failsafe. */
 @Mod.EventBusSubscriber(modid = MagicianCraft.MODID)
 public final class ApexComboSequence {
-    private static final int NORMAL_LIFT_BLOCKS = 4;
+    private static final double NORMAL_LIFT_BLOCKS = 4.0D;
     private static final double FINAL_RADIUS = 8.0D;
     private static final int PRONE_TICKS = 50;
     private static final int STRIP_TICKS = 50;
+    private static final int SILENCE_TICKS = 20;
+    private static final String SILENCE_KEY = "MagicianCraftApexSilence";
     private static final Map<UUID, Sequence> ACTIVE = new ConcurrentHashMap<>();
     private static final Map<UUID, EquipmentStrip> STRIPPED = new ConcurrentHashMap<>();
     private static final Map<UUID, ProneState> PRONE = new ConcurrentHashMap<>();
+    private static final Map<UUID, SilenceState> SILENCED = new ConcurrentHashMap<>();
 
     private ApexComboSequence() {
     }
@@ -54,27 +59,37 @@ public final class ApexComboSequence {
         return player != null && isActive(player.getUUID());
     }
 
+    public static boolean isSilenced(Entity entity) {
+        return entity != null && SILENCED.containsKey(entity.getUUID())
+                && entity.getPersistentData().getBoolean(SILENCE_KEY);
+    }
+
     public static boolean start(ServerPlayer player, ApexElement element,
                                 List<LivingEntity> targets) {
         if (player == null || element == null || element == ApexElement.NONE
                 || !(player.level() instanceof ServerLevel level)
-                || !player.isAlive() || player.isSpectator() || isActive(player.getUUID())) {
+                || !player.isAlive() || player.isRemoved() || player.isSpectator()
+                || isActive(player.getUUID())) {
             return false;
         }
         Sequence sequence = new Sequence(player, level, element, targets);
         ACTIVE.put(player.getUUID(), sequence);
-        sequence.previousInvulnerable = player.isInvulnerable();
-        player.setInvulnerable(true);
-        for (TargetState target : sequence.targets) {
-            target.apply();
+        try {
+            sequence.previousInvulnerable = player.isInvulnerable();
+            player.setInvulnerable(true);
+            for (TargetState target : sequence.targets) {
+                target.apply();
+            }
+            sequence.applyOpeningEffects();
+            SkillNetwork.broadcastApexStart(player, new S2CStartApexCinematicPacket(
+                    player.getId(), element, sequence.targetIds()));
+            level.playSound(null, player.blockPosition(), SoundEvents.BEACON_ACTIVATE,
+                    SoundSource.PLAYERS, 0.8F, 1.45F);
+            return true;
+        } catch (RuntimeException exception) {
+            finish(sequence, false);
+            throw exception;
         }
-        sequence.applyOpeningEffects();
-        int[] ids = sequence.targetIds();
-        SkillNetwork.broadcastApexStart(player,
-                new S2CStartApexCinematicPacket(player.getId(), element, ids));
-        level.playSound(null, player.blockPosition(), SoundEvents.BEACON_ACTIVATE,
-                SoundSource.PLAYERS, 0.8F, 1.45F);
-        return true;
     }
 
     @SubscribeEvent
@@ -88,9 +103,10 @@ public final class ApexComboSequence {
                 finish(sequence, false);
                 continue;
             }
-            // The server repeats the input lock even if a modified client sends
-            // movement packets during the cinematic.
+            // Reassert the lock on the server even if a modified client sends
+            // movement or sprint packets during the cinematic.
             player.setDeltaMovement(Vec3.ZERO);
+            player.setSprinting(false);
             player.hurtMarked = true;
             sequence.age++;
             if (sequence.age > ApexComboManager.FAILSAFE_TICKS) {
@@ -100,8 +116,8 @@ public final class ApexComboSequence {
             try {
                 sequence.tick();
             } catch (RuntimeException exception) {
-                // Never leave invulnerability or rooted targets behind after a
-                // malformed entity/mod interaction.
+                // A malformed entity/mod interaction must never leave a player
+                // invulnerable or a target rooted forever.
                 finish(sequence, false);
                 throw exception;
             }
@@ -111,6 +127,7 @@ public final class ApexComboSequence {
         }
         tickEquipmentStrips();
         tickProneStates();
+        tickSilenceStates();
     }
 
     @SubscribeEvent
@@ -147,6 +164,10 @@ public final class ApexComboSequence {
             prone.restore();
         }
         PRONE.clear();
+        for (SilenceState silence : List.copyOf(SILENCED.values())) {
+            silence.clear();
+        }
+        SILENCED.clear();
     }
 
     public static void cancel(ServerPlayer player, boolean notify) {
@@ -184,10 +205,10 @@ public final class ApexComboSequence {
     private static void tickEquipmentStrips() {
         for (EquipmentStrip strip : List.copyOf(STRIPPED.values())) {
             strip.remaining--;
-            if (strip.remaining <= 0 || strip.entity.isRemoved() || !strip.entity.isAlive()) {
-                if (strip.remaining <= 0) {
-                    strip.restore();
-                }
+            if (strip.remaining <= 0) {
+                strip.restore();
+                STRIPPED.remove(strip.entity.getUUID(), strip);
+            } else if (strip.entity.isRemoved() || !strip.entity.isAlive()) {
                 STRIPPED.remove(strip.entity.getUUID(), strip);
             }
         }
@@ -196,11 +217,21 @@ public final class ApexComboSequence {
     private static void tickProneStates() {
         for (ProneState prone : List.copyOf(PRONE.values())) {
             prone.remaining--;
-            if (prone.remaining <= 0 || prone.entity.isRemoved() || !prone.entity.isAlive()) {
-                if (prone.remaining <= 0) {
-                    prone.restore();
-                }
+            if (prone.remaining <= 0) {
+                prone.restore();
                 PRONE.remove(prone.entity.getUUID(), prone);
+            } else if (prone.entity.isRemoved() || !prone.entity.isAlive()) {
+                PRONE.remove(prone.entity.getUUID(), prone);
+            }
+        }
+    }
+
+    private static void tickSilenceStates() {
+        for (SilenceState silence : List.copyOf(SILENCED.values())) {
+            silence.remaining--;
+            if (silence.remaining <= 0 || silence.entity.isRemoved() || !silence.entity.isAlive()) {
+                silence.clear();
+                SILENCED.remove(silence.entity.getUUID(), silence);
             }
         }
     }
@@ -220,7 +251,8 @@ public final class ApexComboSequence {
             this.element = element;
             if (targets != null) {
                 for (LivingEntity target : targets) {
-                    if (target != null && target.isAlive() && !target.isRemoved()) {
+                    if (target != null && target.isAlive() && !target.isRemoved()
+                            && target.level() == level) {
                         this.targets.add(new TargetState(target));
                     }
                 }
@@ -248,46 +280,45 @@ public final class ApexComboSequence {
                 }
                 emitFinale();
             }
-            maintainTargets();
-        }
-
-        private void maintainTargets() {
             for (TargetState target : targets) {
                 target.maintain(age);
             }
         }
 
         private void applyOpeningEffects() {
-            if (element == ApexElement.WATER) {
-                for (TargetState target : targets) {
-                    LivingEntity entity = target.entity;
-                    entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
-                            20, 255, false, false, true));
-                    entity.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN,
-                            20, 255, false, false, true));
-                }
+            if (element != ApexElement.WATER) {
+                return;
+            }
+            for (TargetState target : targets) {
+                LivingEntity entity = target.entity;
+                SILENCED.put(entity.getUUID(), new SilenceState(entity, SILENCE_TICKS));
+                entity.getPersistentData().putBoolean(SILENCE_KEY, true);
+                entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
+                        SILENCE_TICKS, 255, false, false, true));
+                entity.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN,
+                        SILENCE_TICKS, 255, false, false, true));
+                entity.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,
+                        SILENCE_TICKS, 255, false, false, true));
             }
         }
 
         private void emitOpening() {
             for (TargetState target : targets) {
                 LivingEntity entity = target.entity;
-                if (!valid(entity)) {
+                if (!valid(entity) || age % 4 != 0) {
                     continue;
                 }
-                if (age % 4 == 0) {
-                    switch (element) {
-                        case WIND -> level.sendParticles(ParticleTypes.END_ROD,
-                                entity.getX(), entity.getY() + 0.8D, entity.getZ(),
-                                5, 0.45D, 0.8D, 0.45D, 0.025D);
-                        case WATER -> level.sendParticles(ParticleTypes.SPLASH,
-                                entity.getX(), entity.getY() + 0.5D, entity.getZ(),
-                                5, 0.45D, 0.65D, 0.45D, 0.02D);
-                        case VOID -> level.sendParticles(ParticleTypes.PORTAL,
-                                entity.getX(), entity.getY() + 0.9D, entity.getZ(),
-                                5, 0.4D, 0.8D, 0.4D, 0.02D);
-                        default -> { }
-                    }
+                switch (element) {
+                    case WIND -> level.sendParticles(ParticleTypes.END_ROD,
+                            entity.getX(), entity.getY() + 0.8D, entity.getZ(),
+                            5, 0.45D, 0.8D, 0.45D, 0.025D);
+                    case WATER -> level.sendParticles(ParticleTypes.SPLASH,
+                            entity.getX(), entity.getY() + 0.5D, entity.getZ(),
+                            5, 0.45D, 0.65D, 0.45D, 0.02D);
+                    case VOID -> level.sendParticles(ParticleTypes.PORTAL,
+                            entity.getX(), entity.getY() + 0.9D, entity.getZ(),
+                            5, 0.4D, 0.8D, 0.4D, 0.02D);
+                    default -> { }
                 }
             }
             if (age % 10 == 0) {
@@ -317,6 +348,7 @@ public final class ApexComboSequence {
                     }
                 }
                 case VOID -> {
+                    // Exactly six blades at ticks 20, 25, 30, 35, 40 and 45.
                     if (age <= 45 && (age - 20) % 5 == 0) {
                         volley(6.0F);
                         emitBladeVolley(ParticleTypes.PORTAL, 0.65F);
@@ -328,15 +360,13 @@ public final class ApexComboSequence {
 
         private void volley(float damage) {
             for (TargetState target : targets) {
-                LivingEntity entity = target.entity;
-                if (!valid(entity)) {
-                    continue;
+                if (valid(target.entity)) {
+                    hurt(target.entity, damage);
                 }
-                hurt(entity, damage);
             }
         }
 
-        private void emitBladeVolley(net.minecraft.core.particles.ParticleType<?> type, float pitch) {
+        private void emitBladeVolley(SimpleParticleType type, float pitch) {
             for (TargetState target : targets) {
                 LivingEntity entity = target.entity;
                 if (!valid(entity)) {
@@ -345,7 +375,7 @@ public final class ApexComboSequence {
                 Vec3 from = player.getEyePosition();
                 Vec3 to = entity.getEyePosition();
                 for (int i = 1; i <= 5; i++) {
-                    Vec3 point = from.lerp(to, i / 5.0D);
+                    Vec3 point = from.add(to.subtract(from).scale(i / 5.0D));
                     level.sendParticles(type, point.x, point.y, point.z,
                             1, 0.0D, 0.0D, 0.0D, 0.0D);
                 }
@@ -375,22 +405,8 @@ public final class ApexComboSequence {
                     continue;
                 }
                 switch (element) {
-                    case WIND -> {
-                        Vec3 away = entity.position().subtract(player.position()).multiply(1.0D, 0.0D, 1.0D);
-                        if (away.lengthSqr() < 1.0E-5D) {
-                            away = new Vec3(1.0D, 0.0D, 0.0D);
-                        }
-                        away = away.normalize();
-                        entity.setDeltaMovement(away.x * 0.9D, 0.35D, away.z * 0.9D);
-                        entity.hurtMarked = true;
-                        entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
-                                120, 1, false, true, true));
-                    }
-                    case WATER -> {
-                        entity.setTicksFrozen(Math.max(entity.getTicksFrozen(), 140));
-                        entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
-                                160, 3, false, true, true));
-                    }
+                    case WIND -> applyWindFinale(entity);
+                    case WATER -> applyWaterFinale(entity);
                     case VOID -> {
                         stripEquipment(entity);
                         applyProne(entity);
@@ -398,6 +414,24 @@ public final class ApexComboSequence {
                     default -> { }
                 }
             }
+        }
+
+        private void applyWindFinale(LivingEntity entity) {
+            Vec3 away = entity.position().subtract(player.position()).multiply(1.0D, 0.0D, 1.0D);
+            if (away.lengthSqr() < 1.0E-5D) {
+                away = new Vec3(1.0D, 0.0D, 0.0D);
+            }
+            away = away.normalize();
+            entity.setDeltaMovement(away.x * 0.9D, 0.35D, away.z * 0.9D);
+            entity.hurtMarked = true;
+            entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
+                    120, 1, false, true, true));
+        }
+
+        private void applyWaterFinale(LivingEntity entity) {
+            entity.setTicksFrozen(Math.max(entity.getTicksFrozen(), 140));
+            entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
+                    160, 3, false, true, true));
         }
 
         private void emitFinale() {
@@ -433,19 +467,23 @@ public final class ApexComboSequence {
         }
 
         private void stripEquipment(LivingEntity entity) {
-            if (STRIPPED.containsKey(entity.getUUID())) {
-                return;
+            if (!STRIPPED.containsKey(entity.getUUID())) {
+                STRIPPED.put(entity.getUUID(), new EquipmentStrip(entity));
             }
-            EquipmentStrip strip = new EquipmentStrip(entity);
-            STRIPPED.put(entity.getUUID(), strip);
         }
 
         private void applyProne(LivingEntity entity) {
             if (PRONE.containsKey(entity.getUUID())) {
                 return;
             }
-            ProneState prone = new ProneState(entity);
-            PRONE.put(entity.getUUID(), prone);
+            boolean previousNoAi = false;
+            for (TargetState target : targets) {
+                if (target.entity == entity) {
+                    previousNoAi = target.previousNoAi;
+                    break;
+                }
+            }
+            PRONE.put(entity.getUUID(), new ProneState(entity, previousNoAi));
             if (entity instanceof Mob mob) {
                 mob.setNoAi(true);
             }
@@ -458,6 +496,7 @@ public final class ApexComboSequence {
 
     private static final class TargetState {
         private final LivingEntity entity;
+        private final ServerLevel level;
         private final Vec3 originalPosition;
         private final Vec3 originalMovement;
         private final boolean boss;
@@ -465,6 +504,7 @@ public final class ApexComboSequence {
 
         private TargetState(LivingEntity entity) {
             this.entity = entity;
+            this.level = entity.level() instanceof ServerLevel serverLevel ? serverLevel : null;
             this.originalPosition = entity.position();
             this.originalMovement = entity.getDeltaMovement();
             this.boss = BossProtection.isBoss(entity);
@@ -472,32 +512,32 @@ public final class ApexComboSequence {
         }
 
         private void apply() {
-            if (entity.isRemoved() || !entity.isAlive()) {
+            if (!valid()) {
                 return;
             }
             if (!boss) {
                 entity.teleportTo(originalPosition.x, originalPosition.y + NORMAL_LIFT_BLOCKS,
                         originalPosition.z);
             }
-            if (entity instanceof Mob mob) {
-                mob.setNoAi(true);
-            }
-            entity.setDeltaMovement(Vec3.ZERO);
-            entity.hurtMarked = true;
+            root();
         }
 
         private void maintain(int age) {
-            if (entity.isRemoved() || !entity.isAlive() || entity.level() == null) {
+            if (!valid()) {
                 return;
             }
             if (!boss) {
                 entity.teleportTo(originalPosition.x, originalPosition.y + NORMAL_LIFT_BLOCKS,
                         originalPosition.z);
-            } else if (age % 3 == 0 && entity.level() instanceof ServerLevel level) {
-                // Bosses stay grounded and vulnerable under heavy binding particles.
+            } else if (age % 3 == 0) {
+                // Bosses remain grounded, damageable, and visibly bound.
                 level.sendParticles(ParticleTypes.PORTAL, entity.getX(), entity.getY() + 0.4D,
                         entity.getZ(), 8, 0.65D, 0.35D, 0.65D, 0.025D);
             }
+            root();
+        }
+
+        private void root() {
             if (entity instanceof Mob mob) {
                 mob.setNoAi(true);
             }
@@ -505,8 +545,12 @@ public final class ApexComboSequence {
             entity.hurtMarked = true;
         }
 
+        private boolean valid() {
+            return !entity.isRemoved() && entity.isAlive() && entity.level() == level;
+        }
+
         private void restore() {
-            if (entity.isRemoved() || !entity.isAlive()) {
+            if (!valid()) {
                 return;
             }
             if (!boss) {
@@ -531,10 +575,13 @@ public final class ApexComboSequence {
             save(entity, EquipmentSlot.CHEST);
             save(entity, EquipmentSlot.LEGS);
             save(entity, EquipmentSlot.FEET);
-            save(entity, EquipmentSlot.OFFHAND);
-            ItemStack mainhand = entity.getItemBySlot(EquipmentSlot.MAINHAND);
-            if (mainhand.is(Items.SHIELD)) {
-                save(entity, EquipmentSlot.MAINHAND);
+            saveShield(entity, EquipmentSlot.MAINHAND);
+            saveShield(entity, EquipmentSlot.OFFHAND);
+        }
+
+        private void saveShield(LivingEntity entity, EquipmentSlot slot) {
+            if (entity.getItemBySlot(slot).is(Items.SHIELD)) {
+                save(entity, slot);
             }
         }
 
@@ -574,9 +621,9 @@ public final class ApexComboSequence {
         private final boolean previousNoAi;
         private int remaining = PRONE_TICKS;
 
-        private ProneState(LivingEntity entity) {
+        private ProneState(LivingEntity entity, boolean previousNoAi) {
             this.entity = entity;
-            this.previousNoAi = entity instanceof Mob mob && mob.isNoAi();
+            this.previousNoAi = previousNoAi;
         }
 
         private void restore() {
@@ -586,11 +633,18 @@ public final class ApexComboSequence {
             }
         }
     }
-}
-entity.isRemoved() && entity.isAlive()) {
-                mob.setNoAi(previousNoAi);
-                entity.hurtMarked = true;
-            }
+
+    private static final class SilenceState {
+        private final LivingEntity entity;
+        private int remaining;
+
+        private SilenceState(LivingEntity entity, int remaining) {
+            this.entity = entity;
+            this.remaining = remaining;
+        }
+
+        private void clear() {
+            entity.getPersistentData().remove(SILENCE_KEY);
         }
     }
 }

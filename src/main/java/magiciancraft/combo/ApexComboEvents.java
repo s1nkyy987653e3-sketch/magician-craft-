@@ -15,6 +15,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -33,6 +34,14 @@ public final class ApexComboEvents {
     private static final Map<UUID, Boolean> READY = new ConcurrentHashMap<>();
 
     private ApexComboEvents() {
+    }
+
+    /** Water's silence suppresses attacks from affected mobs for the opening phase. */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void silencedAttack(LivingAttackEvent event) {
+        if (!event.isCanceled() && ApexComboSequence.isSilenced(event.getSource().getEntity())) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)

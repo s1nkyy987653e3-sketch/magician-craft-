@@ -5,6 +5,7 @@ import magiciancraft.entity.MagicianItems;
 import magiciancraft.invasion.NightInvasionManager;
 import magiciancraft.network.SkillNetwork;
 import magiciancraft.skills.SkillData;
+import magiciancraft.skills.SkillDataImpl;
 import magiciancraft.skills.SkillNode;
 import magiciancraft.skills.SkillTree;
 import net.minecraft.ChatFormatting;
@@ -90,21 +91,37 @@ public final class ApexComboManager {
             return false;
         }
 
-        // Counts were checked immediately before this atomic, server-thread
-        // consumption. No client-supplied amount or item id is trusted.
-        player.getInventory().clearOrCountMatchingItems(
-                ApexComboManager::isVoidHeart, 1, player.inventoryMenu.getCraftSlots());
-        player.getInventory().clearOrCountMatchingItems(
-                stack -> stack.is(Items.DIAMOND), DIAMOND_COST, player.inventoryMenu.getCraftSlots());
-        player.inventoryMenu.broadcastChanges();
-
-        if (!combo.unlockApexElement(element)) {
-            // Fail closed if another thread attempted a second attunement.
-            player.displayClientMessage(Component.translatable(
-                    "message.magiciancraft.apex_exclusive"), true);
-            return false;
+        // All checks and the complete transaction run on the server thread. Keep
+        // a rollback snapshot so a failed skill/capability update cannot consume
+        // the heart or diamonds and leave a partially attuned player.
+        SkillData skillsBefore = new SkillDataImpl();
+        skillsBefore.copyFrom(skills);
+        ComboData comboBefore = new ComboDataImpl();
+        comboBefore.copyFrom(combo);
+        List<ItemStack> inventoryBefore = snapshotInventory(player);
+        List<ItemStack> craftingBefore = snapshot(player.inventoryMenu.getCraftSlots());
+        try {
+            if (!consume(player, ApexComboManager::isVoidHeart, 1)
+                    || !consume(player, stack -> stack.is(Items.DIAMOND), DIAMOND_COST)) {
+                rollbackPurchase(player, skills, skillsBefore, combo, comboBefore,
+                        inventoryBefore, craftingBefore);
+                return false;
+            }
+            skills.unlock(node.getId());
+            if (!combo.unlockApexElement(element) || !skills.isUnlocked(node.getId())
+                    || combo.getUnlockedApexElement() != element) {
+                rollbackPurchase(player, skills, skillsBefore, combo, comboBefore,
+                        inventoryBefore, craftingBefore);
+                player.displayClientMessage(Component.translatable(
+                        "message.magiciancraft.apex_exclusive"), true);
+                return false;
+            }
+        } catch (RuntimeException exception) {
+            rollbackPurchase(player, skills, skillsBefore, combo, comboBefore,
+                    inventoryBefore, craftingBefore);
+            throw exception;
         }
-        skills.unlock(node.getId());
+        player.inventoryMenu.broadcastChanges();
         SkillNetwork.sync(player, skills);
         SkillNetwork.syncMana(player, skills, true);
         SkillNetwork.syncCombo(player, combo);
@@ -247,5 +264,62 @@ public final class ApexComboManager {
             }
         }
         return count;
+    }
+
+    private static boolean consume(ServerPlayer player, Predicate<ItemStack> predicate, int amount) {
+        int remaining = amount;
+        for (int slot = 0; slot < player.getInventory().getContainerSize() && remaining > 0; slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            if (stack.isEmpty() || !predicate.test(stack)) {
+                continue;
+            }
+            int removed = Math.min(remaining, stack.getCount());
+            stack.shrink(removed);
+            remaining -= removed;
+        }
+        for (ItemStack stack : player.inventoryMenu.getCraftSlots()) {
+            if (remaining <= 0) {
+                break;
+            }
+            if (stack.isEmpty() || !predicate.test(stack)) {
+                continue;
+            }
+            int removed = Math.min(remaining, stack.getCount());
+            stack.shrink(removed);
+            remaining -= removed;
+        }
+        return remaining == 0;
+    }
+
+    private static List<ItemStack> snapshotInventory(ServerPlayer player) {
+        List<ItemStack> result = new ArrayList<>();
+        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+            result.add(player.getInventory().getItem(slot).copy());
+        }
+        return result;
+    }
+
+    private static List<ItemStack> snapshot(Iterable<ItemStack> stacks) {
+        List<ItemStack> result = new ArrayList<>();
+        for (ItemStack stack : stacks) {
+            result.add(stack.copy());
+        }
+        return result;
+    }
+
+    private static void rollbackPurchase(ServerPlayer player, SkillData skills,
+                                         SkillData skillsBefore, ComboData combo,
+                                         ComboData comboBefore, List<ItemStack> inventoryBefore,
+                                         List<ItemStack> craftingBefore) {
+        skills.copyFrom(skillsBefore);
+        combo.copyFrom(comboBefore);
+        for (int slot = 0; slot < inventoryBefore.size(); slot++) {
+            player.getInventory().setItem(slot, inventoryBefore.get(slot).copy());
+        }
+        List<ItemStack> craftingSlots = player.inventoryMenu.getCraftSlots();
+        for (int slot = 0; slot < craftingSlots.size() && slot < craftingBefore.size(); slot++) {
+            craftingSlots.set(slot, craftingBefore.get(slot).copy());
+        }
+        player.inventoryMenu.broadcastChanges();
     }
 }

@@ -19,6 +19,7 @@ public class MagicianCraft {
 
     public MagicianCraft() {
         SkillAttributes.register(FMLJavaModLoadingContext.get().getModEventBus());
+        ApexDamageTypes.register(FMLJavaModLoadingContext.get().getModEventBus());
         TelekineticBlockEntity.register(FMLJavaModLoadingContext.get().getModEventBus());
         MagicianEffectEntities.register(FMLJavaModLoadingContext.get().getModEventBus());
         MagicianMobs.register(FMLJavaModLoadingContext.get().getModEventBus());
