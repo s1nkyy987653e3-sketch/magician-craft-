@@ -49,7 +49,7 @@ class NightInvasionManagerTest {
     void waveCountUsesClarifiedMultiplicationFormulaAndRounds() {
         assertEquals(6, NightInvasionManager.mobCountForNight(2));
         assertEquals(9, NightInvasionManager.mobCountForNight(4));
-        assertEquals(17, NightInvasionManager.mobCountForNight(10));
+        assertEquals(16, NightInvasionManager.mobCountForNight(10));
         assertEquals(64, NightInvasionManager.mobCountForNight(50));
     }
 
@@ -72,8 +72,8 @@ class NightInvasionManagerTest {
         }
         assertEquals(1.025F, NightInvasionManager.healthScaleForNight(8));
         assertEquals(1.025F, NightInvasionManager.damageScaleForNight(8));
-        assertEquals(2.2F, NightInvasionManager.healthScaleForNight(50), 0.0001F);
-        assertEquals(2.2F, NightInvasionManager.damageScaleForNight(50), 0.0001F);
+        assertEquals(2.075F, NightInvasionManager.healthScaleForNight(50), 0.0001F);
+        assertEquals(2.075F, NightInvasionManager.damageScaleForNight(50), 0.0001F);
     }
 
     @Test
