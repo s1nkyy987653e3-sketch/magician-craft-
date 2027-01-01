@@ -75,6 +75,9 @@ class ComboRulesTest {
         assertFalse(data.unlockApexElement(ApexElement.WIND));
         assertFalse(data.unlockApexElement(ApexElement.NONE));
         assertEquals(ApexElement.WIND, data.getUnlockedApexElement());
+        data.clearApexElement();
+        assertEquals(ApexElement.NONE, data.getUnlockedApexElement());
+        assertTrue(data.unlockApexElement(ApexElement.VOID));
     }
 
     @Test

@@ -48,6 +48,11 @@ public final class ComboDataImpl implements ComboData {
     }
 
     @Override
+    public void clearApexElement() {
+        unlockedApexElement = ApexElement.NONE;
+    }
+
+    @Override
     public void copyFrom(ComboData other) {
         if (other == null) {
             return;

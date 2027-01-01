@@ -42,6 +42,7 @@ public final class ApexComboSequence {
     private static final int PRONE_TICKS = 50;
     private static final int STRIP_TICKS = 50;
     private static final int SILENCE_TICKS = 20;
+    private static final int CINEMATIC_TARGET_LIMIT = 64;
     private static final String SILENCE_KEY = "MagicianCraftApexSilence";
     private static final Map<UUID, Sequence> ACTIVE = new ConcurrentHashMap<>();
     private static final Map<UUID, EquipmentStrip> STRIPPED = new ConcurrentHashMap<>();
@@ -87,7 +88,7 @@ public final class ApexComboSequence {
                     SoundSource.PLAYERS, 0.8F, 1.45F);
             return true;
         } catch (RuntimeException exception) {
-            finish(sequence, false);
+            cancel(player, false);
             throw exception;
         }
     }
@@ -100,7 +101,7 @@ public final class ApexComboSequence {
         for (Sequence sequence : List.copyOf(ACTIVE.values())) {
             ServerPlayer player = sequence.player;
             if (player.isRemoved() || !player.isAlive() || player.level() != sequence.level) {
-                finish(sequence, false);
+                cancel(player, false);
                 continue;
             }
             // Reassert the lock on the server even if a modified client sends
@@ -110,7 +111,7 @@ public final class ApexComboSequence {
             player.hurtMarked = true;
             sequence.age++;
             if (sequence.age > ApexComboManager.FAILSAFE_TICKS) {
-                finish(sequence, false);
+                cancel(player, false);
                 continue;
             }
             try {
@@ -118,7 +119,7 @@ public final class ApexComboSequence {
             } catch (RuntimeException exception) {
                 // A malformed entity/mod interaction must never leave a player
                 // invulnerable or a target rooted forever.
-                finish(sequence, false);
+                cancel(player, false);
                 throw exception;
             }
             if (sequence.age >= ApexComboManager.SEQUENCE_TICKS) {
@@ -154,7 +155,7 @@ public final class ApexComboSequence {
     @SubscribeEvent
     public static void serverStopping(ServerStoppingEvent event) {
         for (Sequence sequence : List.copyOf(ACTIVE.values())) {
-            finish(sequence, false);
+            cancel(sequence.player, false);
         }
         for (EquipmentStrip strip : List.copyOf(STRIPPED.values())) {
             strip.restore();
@@ -177,10 +178,11 @@ public final class ApexComboSequence {
         Sequence sequence = ACTIVE.remove(player.getUUID());
         if (sequence != null) {
             restore(sequence);
-            if (notify) {
-                SkillNetwork.broadcastApexComplete(player,
-                        new S2CCompleteApexCinematicPacket(player.getId()));
-            }
+        }
+        restoreTransientEffects(player.getUUID());
+        if (sequence != null && notify) {
+            SkillNetwork.broadcastApexComplete(player,
+                    new S2CCompleteApexCinematicPacket(player.getId()));
         }
     }
 
@@ -199,6 +201,28 @@ public final class ApexComboSequence {
         sequence.player.setInvulnerable(sequence.previousInvulnerable);
         for (TargetState target : sequence.targets) {
             target.restore();
+        }
+    }
+
+    /** Restores only transient states created by this player's canceled sequence. */
+    private static void restoreTransientEffects(UUID owner) {
+        for (EquipmentStrip strip : List.copyOf(STRIPPED.values())) {
+            if (strip.owner.equals(owner)) {
+                strip.restore();
+                STRIPPED.remove(strip.entity.getUUID(), strip);
+            }
+        }
+        for (ProneState prone : List.copyOf(PRONE.values())) {
+            if (prone.owner.equals(owner)) {
+                prone.restore();
+                PRONE.remove(prone.entity.getUUID(), prone);
+            }
+        }
+        for (SilenceState silence : List.copyOf(SILENCED.values())) {
+            if (silence.owner.equals(owner)) {
+                silence.clear();
+                SILENCED.remove(silence.entity.getUUID(), silence);
+            }
         }
     }
 
@@ -260,8 +284,11 @@ public final class ApexComboSequence {
         }
 
         private int[] targetIds() {
-            int[] ids = new int[targets.size()];
-            for (int i = 0; i < targets.size(); i++) {
+            // Target ids are visual metadata only; damage still iterates every
+            // selected entity. Keep the packet within its defensive limit.
+            int count = Math.min(targets.size(), CINEMATIC_TARGET_LIMIT);
+            int[] ids = new int[count];
+            for (int i = 0; i < count; i++) {
                 ids[i] = targets.get(i).entity.getId();
             }
             return ids;
@@ -274,8 +301,8 @@ public final class ApexComboSequence {
             if (age >= 20 && age < 55) {
                 emitMiddle();
             }
-            if (age >= 55) {
-                if (age == 55) {
+            if (age >= ApexSequenceRules.FINAL_TICK) {
+                if (age == ApexSequenceRules.FINAL_TICK) {
                     applyFinale();
                 }
                 emitFinale();
@@ -291,7 +318,11 @@ public final class ApexComboSequence {
             }
             for (TargetState target : targets) {
                 LivingEntity entity = target.entity;
-                SILENCED.put(entity.getUUID(), new SilenceState(entity, SILENCE_TICKS));
+                if (!SILENCED.containsKey(entity.getUUID())) {
+                    boolean previousFlag = entity.getPersistentData().getBoolean(SILENCE_KEY);
+                    SILENCED.put(entity.getUUID(), new SilenceState(
+                            entity, SILENCE_TICKS, player.getUUID(), previousFlag));
+                }
                 entity.getPersistentData().putBoolean(SILENCE_KEY, true);
                 entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
                         SILENCE_TICKS, 255, false, false, true));
@@ -328,32 +359,22 @@ public final class ApexComboSequence {
         }
 
         private void emitMiddle() {
+            if (!ApexSequenceRules.isVolleyTick(element, age)) {
+                return;
+            }
+            volley(ApexSequenceRules.volleyDamage(element));
             switch (element) {
-                case WIND -> {
-                    if ((age - 20) % 5 == 0) {
-                        volley(4.0F);
-                        emitBladeVolley(ParticleTypes.END_ROD, 1.5F);
-                    }
-                }
+                case WIND -> emitBladeVolley(ParticleTypes.END_ROD, 1.5F);
                 case WATER -> {
-                    if ((age - 20) % 6 == 0) {
-                        volley(5.0F);
-                        for (TargetState target : targets) {
-                            if (valid(target.entity)) {
-                                target.entity.setTicksFrozen(
-                                        Math.max(target.entity.getTicksFrozen(), 40));
-                            }
+                    for (TargetState target : targets) {
+                        if (valid(target.entity)) {
+                            target.entity.setTicksFrozen(
+                                    Math.max(target.entity.getTicksFrozen(), 40));
                         }
-                        emitBladeVolley(ParticleTypes.SNOWFLAKE, 1.7F);
                     }
+                    emitBladeVolley(ParticleTypes.SNOWFLAKE, 1.7F);
                 }
-                case VOID -> {
-                    // Exactly six blades at ticks 20, 25, 30, 35, 40 and 45.
-                    if (age <= 45 && (age - 20) % 5 == 0) {
-                        volley(6.0F);
-                        emitBladeVolley(ParticleTypes.PORTAL, 0.65F);
-                    }
-                }
+                case VOID -> emitBladeVolley(ParticleTypes.PORTAL, 0.65F);
                 default -> { }
             }
         }
@@ -393,12 +414,7 @@ public final class ApexComboSequence {
                                     && player.position().distanceToSqr(entity.position()) <= radiusSqr)) {
                 affected.add(entity);
             }
-            float damage = switch (element) {
-                case WIND -> 30.0F;
-                case WATER -> 32.0F;
-                case VOID -> 35.0F;
-                default -> 0.0F;
-            };
+            float damage = ApexSequenceRules.finalDamage(element);
             for (LivingEntity entity : affected) {
                 hurt(entity, damage);
                 if (!valid(entity)) {
@@ -447,7 +463,7 @@ public final class ApexComboSequence {
                     default -> { }
                 }
             }
-            if (age == 55) {
+            if (age == ApexSequenceRules.FINAL_TICK) {
                 level.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE,
                         SoundSource.PLAYERS, 1.0F, element == ApexElement.VOID ? 0.55F : 0.85F);
             }
@@ -468,7 +484,7 @@ public final class ApexComboSequence {
 
         private void stripEquipment(LivingEntity entity) {
             if (!STRIPPED.containsKey(entity.getUUID())) {
-                STRIPPED.put(entity.getUUID(), new EquipmentStrip(entity));
+                STRIPPED.put(entity.getUUID(), new EquipmentStrip(entity, player.getUUID()));
             }
         }
 
@@ -476,14 +492,9 @@ public final class ApexComboSequence {
             if (PRONE.containsKey(entity.getUUID())) {
                 return;
             }
-            boolean previousNoAi = false;
-            for (TargetState target : targets) {
-                if (target.entity == entity) {
-                    previousNoAi = target.previousNoAi;
-                    break;
-                }
-            }
-            PRONE.put(entity.getUUID(), new ProneState(entity, previousNoAi));
+            boolean previousNoAi = entity instanceof Mob mob && mob.isNoAi();
+            PRONE.put(entity.getUUID(), new ProneState(
+                    entity, previousNoAi, player.getUUID()));
             if (entity instanceof Mob mob) {
                 mob.setNoAi(true);
             }
@@ -566,11 +577,13 @@ public final class ApexComboSequence {
 
     private static final class EquipmentStrip {
         private final LivingEntity entity;
+        private final UUID owner;
         private final List<SavedStack> saved = new ArrayList<>();
         private int remaining = STRIP_TICKS;
 
-        private EquipmentStrip(LivingEntity entity) {
+        private EquipmentStrip(LivingEntity entity, UUID owner) {
             this.entity = entity;
+            this.owner = owner;
             save(entity, EquipmentSlot.HEAD);
             save(entity, EquipmentSlot.CHEST);
             save(entity, EquipmentSlot.LEGS);
@@ -618,11 +631,13 @@ public final class ApexComboSequence {
 
     private static final class ProneState {
         private final LivingEntity entity;
+        private final UUID owner;
         private final boolean previousNoAi;
         private int remaining = PRONE_TICKS;
 
-        private ProneState(LivingEntity entity, boolean previousNoAi) {
+        private ProneState(LivingEntity entity, boolean previousNoAi, UUID owner) {
             this.entity = entity;
+            this.owner = owner;
             this.previousNoAi = previousNoAi;
         }
 
@@ -636,15 +651,24 @@ public final class ApexComboSequence {
 
     private static final class SilenceState {
         private final LivingEntity entity;
+        private final UUID owner;
+        private final boolean previousFlag;
         private int remaining;
 
-        private SilenceState(LivingEntity entity, int remaining) {
+        private SilenceState(LivingEntity entity, int remaining, UUID owner,
+                             boolean previousFlag) {
             this.entity = entity;
             this.remaining = remaining;
+            this.owner = owner;
+            this.previousFlag = previousFlag;
         }
 
         private void clear() {
-            entity.getPersistentData().remove(SILENCE_KEY);
+            if (previousFlag) {
+                entity.getPersistentData().putBoolean(SILENCE_KEY, true);
+            } else {
+                entity.getPersistentData().remove(SILENCE_KEY);
+            }
         }
     }
 }

@@ -11,7 +11,6 @@ import magiciancraft.skills.SkillNode;
 import magiciancraft.skills.SkillTree;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -21,7 +20,6 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,13 +27,13 @@ import java.util.function.Predicate;
 
 /** Server-authoritative Apex purchases, activation validation, and target selection. */
 public final class ApexComboManager {
-    /** Requested compatibility alias; the registered item uses magiciancraft. */
-    public static final String VOID_HEART_ID = "magician_craft:void_heart";
-    public static final String REGISTERED_VOID_HEART_ID = "magiciancraft:void_heart";
+    /** The only registered Void Heart item accepted by the purchase transaction. */
+    public static final String VOID_HEART_ID = "magiciancraft:void_heart";
+    public static final String REGISTERED_VOID_HEART_ID = VOID_HEART_ID;
     public static final int DIAMOND_COST = 3;
     public static final double TARGET_RADIUS = 16.0D;
-    public static final int SEQUENCE_TICKS = 75;
-    public static final int FAILSAFE_TICKS = 85;
+    public static final int SEQUENCE_TICKS = ApexSequenceRules.SEQUENCE_TICKS;
+    public static final int FAILSAFE_TICKS = ApexSequenceRules.FAILSAFE_TICKS;
 
     private ApexComboManager() {
     }
@@ -62,7 +60,7 @@ public final class ApexComboManager {
         if (player == null || !isApexNode(node) || !(player.level() instanceof ServerLevel)) {
             return false;
         }
-        SkillData skills = magiciancraft.skills.SkillCapabilities.get(player).orElse(null);
+        SkillData skills = SkillCapabilities.get(player).orElse(null);
         ComboData combo = ComboCapabilities.get(player).orElse(null);
         if (skills == null || combo == null) {
             return false;
@@ -70,6 +68,17 @@ public final class ApexComboManager {
         ApexElement element = getApexElement(node);
         if (element == ApexElement.NONE) {
             return false;
+        }
+        ApexElement current = combo.getUnlockedApexElement();
+        int apexCount = SkillTree.countApexUnlocks(skills.getUnlockedSkills());
+        if (current != ApexElement.NONE && !skills.isUnlocked(current.getNodeId())) {
+            if (apexCount != 0) {
+                // A different or ambiguous skill snapshot is a conflict, not a
+                // request to silently move the permanent attunement.
+                rejectExclusive(player);
+                return false;
+            }
+            combo.clearApexElement();
         }
         if (combo.getUnlockedApexElement() != ApexElement.NONE || skills.isUnlocked(node.getId())
                 || hasOtherApexUnlock(skills, node)) {
@@ -158,21 +167,37 @@ public final class ApexComboManager {
         if (skills == null || combo == null) {
             return;
         }
-        if (combo.getUnlockedApexElement() == ApexElement.NONE) {
-            ApexElement found = ApexElement.NONE;
-            int count = 0;
-            for (String id : skills.getUnlockedSkills()) {
-                SkillNode node = SkillNode.canonicalNode(id);
-                if (node != null && node.isApex()) {
-                    count++;
-                    found = getApexElement(node);
-                }
-            }
-            if (count == 1 && found != ApexElement.NONE) {
-                combo.unlockApexElement(found);
-            }
+        ApexElement current = combo.getUnlockedApexElement();
+        int apexCount = SkillTree.countApexUnlocks(skills.getUnlockedSkills());
+        ApexElement unlocked = apexCount == 1 ? getOnlyApexElement(skills) : ApexElement.NONE;
+        if (apexCount > 1) {
+            // Never choose whichever corrupt entry happened to be visited first.
+            combo.clearApexElement();
+        } else if (unlocked == ApexElement.NONE) {
+            // A combo attunement without its skill unlock is stale.
+            combo.clearApexElement();
+        } else if (current != ApexElement.NONE && current != unlocked) {
+            // Conflicting valid-looking snapshots must not cause a silent
+            // element switch. Activation rejects this mismatch as well.
+            SkillNetwork.syncCombo(player, combo);
+            return;
+        } else if (current == ApexElement.NONE) {
+            combo.unlockApexElement(unlocked);
         }
         SkillNetwork.syncCombo(player, combo);
+    }
+
+    private static ApexElement getOnlyApexElement(SkillData skills) {
+        ApexElement found = ApexElement.NONE;
+        int count = 0;
+        for (String id : skills.getUnlockedSkills()) {
+            SkillNode node = SkillNode.canonicalNode(id);
+            if (node != null && node.isApex()) {
+                count++;
+                found = getApexElement(node);
+            }
+        }
+        return count == 1 ? found : ApexElement.NONE;
     }
 
     /** Validates and starts a combo; no charge or unlock state is client-controlled. */
@@ -184,6 +209,8 @@ public final class ApexComboManager {
                 || keyCode <= 0
                 || skills.getAbilityKeybinds().getOrDefault(ApexComboKeybinds.ID, 0) != keyCode
                 || combo.getUnlockedApexElement() == ApexElement.NONE
+                || SkillTree.countApexUnlocks(skills.getUnlockedSkills()) != 1
+                || getOnlyApexElement(skills) != combo.getUnlockedApexElement()
                 || !skills.isUnlocked(combo.getUnlockedApexElement().getNodeId())
                 || combo.getCharge() < ComboRules.MAX_CHARGE
                 || ApexComboSequence.isActive(player.getUUID())) {
@@ -238,18 +265,7 @@ public final class ApexComboManager {
     }
 
     public static boolean isVoidHeart(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
-            return false;
-        }
-        if (stack.is(MagicianItems.VOID_HEART.get())) {
-            return true;
-        }
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
-        if (id == null) {
-            return false;
-        }
-        String value = id.toString();
-        return VOID_HEART_ID.equals(value) || REGISTERED_VOID_HEART_ID.equals(value);
+        return stack != null && !stack.isEmpty() && stack.is(MagicianItems.VOID_HEART.get());
     }
 
     private static int countItems(ServerPlayer player, Predicate<ItemStack> predicate) {

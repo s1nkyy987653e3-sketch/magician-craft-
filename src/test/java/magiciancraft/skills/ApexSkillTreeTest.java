@@ -1,5 +1,8 @@
 package magiciancraft.skills;
 
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -15,6 +18,12 @@ class ApexSkillTreeTest {
                 SkillNode.APEX_WATER_MAELSTROM, SkillNode.APEX_VOID_COLLAPSE}) {
             assertTrue(node.isApex());
             assertEquals(0, node.getCost());
+            assertEquals(switch (node) {
+                case APEX_WIND_SQUALL -> "W";
+                case APEX_WATER_MAELSTROM -> "M";
+                case APEX_VOID_COLLAPSE -> "V";
+                default -> throw new IllegalArgumentException("not an Apex node");
+            }, node.getGlyph());
             assertEquals(3, SkillTree.getDiamondCost(node, 0));
             assertTrue(SkillTree.canUnlock(node, Set.of(SkillTree.ROOT_ID), 0,
                     java.util.Map.of(), 3));
@@ -51,6 +60,29 @@ class ApexSkillTreeTest {
         assertFalse(SkillTree.isUnlocked(SkillNode.APEX_VOID_COLLAPSE, invalid));
         assertFalse(SkillTree.canUnlock(SkillNode.APEX_WATER_MAELSTROM, invalid, 100,
                 java.util.Map.of(), 3));
+    }
+
+    @Test
+    void ordinaryPurchaseCannotGrantApexAttunement() {
+        SkillDataImpl data = new SkillDataImpl();
+        data.addPoints(100);
+        assertFalse(SkillManager.purchase(data, SkillNode.APEX_WIND_SQUALL));
+        assertFalse(data.isUnlocked(SkillNode.APEX_WIND_SQUALL.getId()));
+        assertEquals(100, data.getSkillPoints());
+    }
+
+    @Test
+    void ambiguousApexSaveFailsClosedInsteadOfChoosingOne() {
+        CompoundTag tag = new CompoundTag();
+        ListTag unlocked = new ListTag();
+        unlocked.add(StringTag.valueOf(SkillNode.APEX_WIND_SQUALL.getId()));
+        unlocked.add(StringTag.valueOf(SkillNode.APEX_VOID_COLLAPSE.getId()));
+        tag.put("UnlockedSkills", unlocked);
+        SkillDataImpl data = new SkillDataImpl();
+        data.deserializeNBT(tag);
+        assertFalse(data.isUnlocked(SkillNode.APEX_WIND_SQUALL.getId()));
+        assertFalse(data.isUnlocked(SkillNode.APEX_VOID_COLLAPSE.getId()));
+        assertEquals(0, SkillTree.countApexUnlocks(data.getUnlockedSkills()));
     }
 
     @Test

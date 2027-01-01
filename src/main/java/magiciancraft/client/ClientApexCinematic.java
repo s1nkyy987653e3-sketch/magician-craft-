@@ -29,6 +29,8 @@ public final class ClientApexCinematic {
     private static int[] targetIds = new int[0];
     private static int ticks;
     private static ResourceKey<Level> dimension;
+    private static float lockedYaw;
+    private static float lockedPitch;
 
     private ClientApexCinematic() {
     }
@@ -50,6 +52,10 @@ public final class ClientApexCinematic {
         targetIds = packet.getTargetIds();
         ticks = 0;
         dimension = minecraft.player.level().dimension();
+        lockedYaw = minecraft.player.getYRot();
+        lockedPitch = minecraft.player.getXRot();
+        minecraft.player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        minecraft.player.setSprinting(false);
     }
 
     public static synchronized void complete(S2CCompleteApexCinematicPacket packet) {
@@ -57,8 +63,8 @@ public final class ClientApexCinematic {
         if (packet == null || !active || minecraft.player == null) {
             return;
         }
-        // Start/completion packets are broadcast; other players' packets are
-        // visual information only and must not restore this player's camera.
+        // Keep the entity-id check even though packets are owner-only: a stale
+        // or spoofed packet must never restore another player's camera.
         if (packet.getPlayerId() == minecraft.player.getId()) {
             clear();
         }
@@ -66,9 +72,26 @@ public final class ClientApexCinematic {
 
     @SubscribeEvent
     public static void clientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) {
+        if (event.phase == TickEvent.Phase.START) {
+            lockCameraAndLook();
+        } else {
             tick();
         }
+    }
+
+    /** Reasserts the cinematic camera and look angles on both sides of the tick. */
+    public static synchronized void lockCameraAndLook() {
+        if (!isLocalActive()) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.options.getCameraType() != CameraType.THIRD_PERSON_BACK) {
+            minecraft.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        }
+        minecraft.player.setYRot(lockedYaw);
+        minecraft.player.setXRot(lockedPitch);
+        minecraft.player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        minecraft.player.setSprinting(false);
     }
 
     /** Called once per client tick; also covers a lost completion packet. */
@@ -76,6 +99,7 @@ public final class ClientApexCinematic {
         if (!active) {
             return;
         }
+        lockCameraAndLook();
         Minecraft minecraft = Minecraft.getInstance();
         ticks++;
         if (minecraft.player == null || !minecraft.player.isAlive()
@@ -141,5 +165,7 @@ public final class ClientApexCinematic {
         targetIds = new int[0];
         ticks = 0;
         dimension = null;
+        lockedYaw = 0.0F;
+        lockedPitch = 0.0F;
     }
 }

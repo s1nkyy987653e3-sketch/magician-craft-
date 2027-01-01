@@ -51,11 +51,9 @@ public final class ClientSkillNetwork {
                 packet.getTelekinesisTier(), packet.getRadialWheel(magiciancraft.skills.MagicStance.MINING),
                 packet.getRadialWheel(magiciancraft.skills.MagicStance.COMBAT),
                 packet.getAbilityKeybinds(), packet.getSkillLevels());
-        int apexKey = packet.getAbilityKeybinds().getOrDefault(
-                ApexComboKeybinds.ID, ApexComboKeybinds.DEFAULT_KEY_CODE);
-        if (apexKey > 0) {
-            ClientKeyBindings.APEX_COMBO.setKey(InputConstants.getKey(apexKey));
-        }
+        int apexKey = packet.getAbilityKeybinds().getOrDefault(ApexComboKeybinds.ID, 0);
+        ClientKeyBindings.APEX_COMBO.setKey(apexKey > 0
+                ? InputConstants.getKey(apexKey) : InputConstants.UNKNOWN);
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft != null && minecraft.screen instanceof SkillTreeScreen screen) {
             screen.onSkillDataSync();

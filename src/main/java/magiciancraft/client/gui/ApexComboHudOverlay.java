@@ -26,9 +26,7 @@ public final class ApexComboHudOverlay {
             return;
         }
         ApexElement element = ClientComboData.getUnlockedApexElement();
-        if (element == ApexElement.NONE) {
-            return;
-        }
+        boolean attuned = element != ApexElement.NONE;
         int centerX = screenWidth / 2 + 101;
         int centerY = screenHeight - 49;
         boolean ready = ClientComboData.isReady();
@@ -44,6 +42,8 @@ public final class ApexComboHudOverlay {
                 if (ready) {
                     // Alternating gold and cyan bands move around the full ring.
                     color = ((i + (int) animation) & 3) < 2 ? 0xFFFFD75A : 0xFF62E6FF;
+                } else if (!attuned) {
+                    color = 0xFF6E7B87;
                 } else {
                     color = element == ApexElement.WATER ? 0xFF4F8CFF
                             : element == ApexElement.VOID ? 0xFFB47CFF : 0xFF62E6FF;
@@ -69,7 +69,8 @@ public final class ApexComboHudOverlay {
             double mouseY = minecraft.mouseHandler.ypos() * screenHeight
                     / minecraft.getWindow().getHeight();
             if (mouseX >= left && mouseX <= right && mouseY >= top && mouseY <= bottom) {
-                Component title = Component.translatable(element.getTitleKey());
+                Component title = attuned ? Component.translatable(element.getTitleKey())
+                        : Component.translatable("hud.magiciancraft.apex_combo.locked");
                 Component tooltip = Component.translatable("hud.magiciancraft.apex_combo.tooltip",
                         title, String.format(java.util.Locale.ROOT, "%.1f", charge));
                 int textWidth = minecraft.font.width(tooltip);

@@ -420,6 +420,15 @@ public enum SkillNode {
         if (this == ROOT) {
             return "R";
         }
+        if (this == APEX_WIND_SQUALL) {
+            return "W";
+        }
+        if (this == APEX_WATER_MAELSTROM) {
+            return "M";
+        }
+        if (this == APEX_VOID_COLLAPSE) {
+            return "V";
+        }
         if (this == CHAR_DASH) {
             return "D";
         }

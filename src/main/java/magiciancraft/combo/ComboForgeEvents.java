@@ -1,7 +1,6 @@
 package magiciancraft.combo;
 
 import magiciancraft.MagicianCraft;
-import magiciancraft.network.SkillNetwork;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -69,9 +68,5 @@ public final class ComboForgeEvents {
             return;
         }
         ApexComboManager.reconcileAttunement(serverPlayer);
-        ComboData data = ComboCapabilities.get(player).orElse(null);
-        if (data != null) {
-            SkillNetwork.syncCombo(serverPlayer, data);
-        }
     }
 }

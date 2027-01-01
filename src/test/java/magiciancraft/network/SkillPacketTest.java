@@ -1,5 +1,6 @@
 package magiciancraft.network;
 
+import magiciancraft.combo.ApexComboKeybinds;
 import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.skills.MagicStance;
@@ -217,6 +218,23 @@ class SkillPacketTest {
             assertTrue(decoded.getUnlockedSkills().contains("mining_telekinesis"));
             assertFalse(decoded.getUnlockedSkills().contains("mana_shield_1"));
             assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void syncPacketRoundTripsDedicatedApexKeybind() {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            Map<String, Integer> keybinds = Map.of(ApexComboKeybinds.ID,
+                    ApexComboKeybinds.DEFAULT_KEY_CODE);
+            SyncSkillsS2CPacket packet = new SyncSkillsS2CPacket(
+                    Set.of("root", "apex_wind_squall"), 0, Map.of(), 0,
+                    MagicStance.COMBAT, 0, RadialAbility.defaultWheel(MagicStance.MINING),
+                    RadialAbility.defaultWheel(MagicStance.COMBAT), keybinds);
+            SyncSkillsS2CPacket.encode(packet, buffer);
+            assertEquals(keybinds, SyncSkillsS2CPacket.decode(buffer).getAbilityKeybinds());
         } finally {
             buffer.release();
         }

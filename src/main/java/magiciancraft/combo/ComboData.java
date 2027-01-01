@@ -17,6 +17,9 @@ public interface ComboData {
     /** Returns true only for the first non-NONE Apex unlock. */
     boolean unlockApexElement(ApexElement element);
 
+    /** Clears stale attunement when the corresponding skill snapshot is invalid/missing. */
+    void clearApexElement();
+
     void copyFrom(ComboData other);
 
     CompoundTag serializeNBT();

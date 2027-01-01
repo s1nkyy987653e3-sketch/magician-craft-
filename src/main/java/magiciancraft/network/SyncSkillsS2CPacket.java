@@ -214,7 +214,8 @@ public final class SyncSkillsS2CPacket {
         for (Map.Entry<String, Integer> entry : keybinds.entrySet()) {
             String id = entry.getKey();
             Integer keyCode = entry.getValue();
-            if (RadialAbility.byId(id) == null || keyCode == null || keyCode <= 0 || keyCode > 65535) {
+            if ((RadialAbility.byId(id) == null && !ApexComboKeybinds.isApexKeybind(id))
+                    || keyCode == null || keyCode <= 0 || keyCode > 65535) {
                 throw new IllegalArgumentException("Invalid ability keybind");
             }
             if (copy.containsValue(keyCode)) {

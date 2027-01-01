@@ -341,12 +341,17 @@ public final class ClientEventHandlers {
 
     /** Sends a controls-screen rebind after gameplay resumes; never trusts a client charge. */
     private static void syncApexBinding(Minecraft minecraft) {
-        int mapped = ClientKeyBindings.APEX_COMBO.getKey().getValue();
+        int mapped = Math.max(0, ClientKeyBindings.APEX_COMBO.getKey().getValue());
         int saved = ClientSkillData.getAbilityKeybind(ApexComboKeybinds.ID);
-        if (mapped <= 0 || saved <= 0 || mapped == saved || !canSendGameplayInput(minecraft)
-                || ClientComboData.getUnlockedApexElement() == magiciancraft.combo.ApexElement.NONE) {
+        if (mapped == saved || !canSendGameplayInput(minecraft)) {
             return;
         }
+        if (mapped > 0 && ClientComboData.getUnlockedApexElement()
+                == magiciancraft.combo.ApexElement.NONE) {
+            return;
+        }
+        // A zero/negative key is an explicit unbind, not a request to restore
+        // the default. Positive bindings still require attunement.
         ClientSkillData.updateAbilityKeybind(ApexComboKeybinds.ID, mapped);
         SkillNetwork.channel().sendToServer(new UpdateAbilityKeybindC2SPacket(
                 ApexComboKeybinds.ID, mapped));

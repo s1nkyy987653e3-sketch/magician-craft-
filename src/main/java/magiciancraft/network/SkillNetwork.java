@@ -358,18 +358,18 @@ public final class SkillNetwork {
         }
     }
 
-    /** Cinematic packets are visual notifications for every nearby/client player. */
+    /** Sends the local cinematic state only to its owning client. */
     public static void broadcastApexStart(ServerPlayer player,
                                           S2CStartApexCinematicPacket packet) {
         if (channel != null && player != null && packet != null) {
-            channel.send(PacketDistributor.ALL.noArg(), packet);
+            channel.send(PacketDistributor.PLAYER.with(() -> player), packet);
         }
     }
 
     public static void broadcastApexComplete(ServerPlayer player,
                                              S2CCompleteApexCinematicPacket packet) {
         if (channel != null && player != null && packet != null) {
-            channel.send(PacketDistributor.ALL.noArg(), packet);
+            channel.send(PacketDistributor.PLAYER.with(() -> player), packet);
         }
     }
 

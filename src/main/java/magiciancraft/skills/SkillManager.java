@@ -106,6 +106,7 @@ public final class SkillManager {
         ManaManager.recalculateStats(data);
         SkillModifiers.applyAll(player, data);
         ManaShieldManager.refresh(player, data);
+        ApexComboManager.reconcileAttunement(player);
         SkillNetwork.sync(player, data);
         SkillNetwork.syncMana(player, data, true);
     }

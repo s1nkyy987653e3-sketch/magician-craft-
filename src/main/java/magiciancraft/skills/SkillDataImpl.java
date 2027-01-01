@@ -100,6 +100,10 @@ public final class SkillDataImpl implements SkillData {
         if (canonical == null) {
             return false;
         }
+        SkillNode node = SkillNode.byId(canonical);
+        if (node != null && node.isApex() && SkillTree.countApexUnlocks(unlockedSkills) > 1) {
+            return false;
+        }
         return getCanonicalLevel(canonical) >= SkillNode.requiredLevel(id);
     }
 
@@ -467,14 +471,19 @@ public final class SkillDataImpl implements SkillData {
         unlockedSkills.clear();
         skillLevels.clear();
         Map<String, Integer> otherLevels = other.getSkillLevels();
-        for (String id : other.getUnlockedSkills()) {
+        Set<String> sourceIds = other.getUnlockedSkills();
+        boolean invalidApexSnapshot = hasAmbiguousApexSnapshot(sourceIds);
+        for (String id : sourceIds) {
             SkillNode node = SkillNode.canonicalNode(id);
-            if (node == null) {
+            if (node == null || (invalidApexSnapshot && node.isApex())) {
                 continue;
             }
             int level = otherLevels.getOrDefault(node.getId(),
                     Math.max(other.getSkillLevel(id), SkillNode.requiredLevel(id)));
             addMigratedWithParents(node.getId(), Math.max(1, level));
+        }
+        if (invalidApexSnapshot) {
+            removeApexState();
         }
         unlockedSkills.add(SkillTree.ROOT_ID);
         skillPoints = Math.max(0, other.getSkillPoints());
@@ -613,6 +622,30 @@ public final class SkillDataImpl implements SkillData {
         return false;
     }
 
+    private static boolean hasAmbiguousApexSnapshot(Iterable<String> ids) {
+        Set<String> apexIds = new HashSet<>();
+        if (ids != null) {
+            for (String id : ids) {
+                SkillNode node = SkillNode.canonicalNode(id);
+                if (node != null && node.isApex()) {
+                    apexIds.add(node.getId());
+                }
+            }
+        }
+        return apexIds.size() > 1;
+    }
+
+    private void removeApexState() {
+        unlockedSkills.removeIf(id -> {
+            SkillNode node = SkillNode.canonicalNode(id);
+            return node != null && node.isApex();
+        });
+        skillLevels.keySet().removeIf(id -> {
+            SkillNode node = SkillNode.canonicalNode(id);
+            return node != null && node.isApex();
+        });
+    }
+
     private static String wheelKey(MagicStance stance) {
         return switch (stance) {
             case MINING -> "MiningRadialWheel";
@@ -629,8 +662,28 @@ public final class SkillDataImpl implements SkillData {
         boolean explicitTelekinesis = savedLevels.containsKey(SkillNode.TELEKINESIS.getId());
         boolean unifiedTelekinesis = false;
         ListTag unlocked = tag.getList(UNLOCKED_KEY, Tag.TAG_STRING);
+        Set<String> savedApexIds = new HashSet<>();
+        for (int i = 0; i < unlocked.size(); i++) {
+            SkillNode node = SkillNode.canonicalNode(unlocked.getString(i));
+            if (node != null && node.isApex()) {
+                savedApexIds.add(node.getId());
+            }
+        }
+        for (String id : savedLevels.keySet()) {
+            SkillNode node = SkillNode.canonicalNode(id);
+            if (node != null && node.isApex()) {
+                savedApexIds.add(node.getId());
+            }
+        }
+        // Multiple Apex IDs are a corrupt/ambiguous snapshot. Do not silently
+        // keep whichever one happened to be visited first.
+        boolean invalidApexSnapshot = savedApexIds.size() > 1;
         for (int i = 0; i < unlocked.size(); i++) {
             String id = unlocked.getString(i);
+            SkillNode node = SkillNode.canonicalNode(id);
+            if (invalidApexSnapshot && node != null && node.isApex()) {
+                continue;
+            }
             explicitTelekinesis |= isExplicitTelekinesisId(id);
             unifiedTelekinesis |= LEGACY_QUARRY_NODE.equals(id) || LEGACY_ARSENAL_NODE.equals(id);
             addMigratedWithParents(id, SkillNode.requiredLevel(id));
@@ -638,9 +691,23 @@ public final class SkillDataImpl implements SkillData {
         // The new level compound is authoritative when present; old explicit
         // IDs above have already supplied compatible fallback levels.
         for (Map.Entry<String, Integer> entry : savedLevels.entrySet()) {
+            SkillNode node = SkillNode.canonicalNode(entry.getKey());
+            if (invalidApexSnapshot && node != null && node.isApex()) {
+                continue;
+            }
             if (entry.getValue() > 0) {
                 addMigratedWithParents(entry.getKey(), entry.getValue());
             }
+        }
+        if (invalidApexSnapshot) {
+            unlockedSkills.removeIf(id -> {
+                SkillNode node = SkillNode.canonicalNode(id);
+                return node != null && node.isApex();
+            });
+            skillLevels.keySet().removeIf(id -> {
+                SkillNode node = SkillNode.canonicalNode(id);
+                return node != null && node.isApex();
+            });
         }
         unlockedSkills.add(SkillTree.ROOT_ID);
         skillPoints = Math.max(0, tag.getInt(POINTS_KEY));
