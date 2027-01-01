@@ -1,6 +1,7 @@
 package magiciancraft.combo;
 
 import magiciancraft.MagicianCraft;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -37,10 +38,12 @@ public final class ApexDamageTypes {
         if (level == null || caster == null) {
             throw new IllegalArgumentException("Apex damage requires a level and caster");
         }
-        // DamageSources resolves the registered holder, including its tags,
-        // instead of manually constructing an unregistered holder.
-        DamageSource source = level.damageSources().source(APEX_MAGIC_KEY, caster, caster);
-        return new ApexDamageSource(source.typeHolder(), caster);
+        // DamageSources.source is private in Forge 1.20.1. Resolve the
+        // registered holder directly so its data-pack tags remain attached.
+        Holder<DamageType> type = level.registryAccess()
+                .registryOrThrow(Registries.DAMAGE_TYPE)
+                .getHolderOrThrow(APEX_MAGIC_KEY);
+        return new ApexDamageSource(type, caster);
     }
 
     public static boolean isComboDamage(DamageSource source) {

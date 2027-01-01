@@ -241,6 +241,15 @@ class SkillPacketTest {
     }
 
     @Test
+    void syncPacketDropsAmbiguousApexSnapshot() {
+        SyncSkillsS2CPacket packet = new SyncSkillsS2CPacket(
+                Set.of("root", "apex_wind_squall", "apex_void_collapse"), 0);
+        assertTrue(packet.getUnlockedSkills().contains("root"));
+        assertFalse(packet.getUnlockedSkills().contains("apex_wind_squall"));
+        assertFalse(packet.getUnlockedSkills().contains("apex_void_collapse"));
+    }
+
+    @Test
     void legacySnapshotInfersTheConsolidatedTelekinesisLevel() {
         SyncSkillsS2CPacket packet = new SyncSkillsS2CPacket(
                 Set.of("mining_quarry", "mining_arsenal"), 0);

@@ -7,6 +7,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -28,7 +29,8 @@ public final class ComboForgeEvents {
         }
     }
 
-    @SubscribeEvent
+    /** Runs after skill cloning so reconciliation sees both complete snapshots. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void clonePlayer(PlayerEvent.Clone event) {
         if (!(event.getEntity() instanceof ServerPlayer)
                 || event.getOriginal() == null) {

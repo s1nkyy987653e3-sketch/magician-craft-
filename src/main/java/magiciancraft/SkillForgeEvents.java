@@ -26,6 +26,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -48,7 +49,8 @@ public final class SkillForgeEvents {
         }
     }
 
-    @SubscribeEvent
+    /** Copies and refreshes skills before the combo clone listener reconciles. */
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void clonePlayer(PlayerEvent.Clone event) {
         if (!(event.getEntity() instanceof ServerPlayer)) {
             return;

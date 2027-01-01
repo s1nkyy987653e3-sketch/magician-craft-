@@ -3,6 +3,7 @@ package magiciancraft.client;
 import magiciancraft.combo.ApexElement;
 import magiciancraft.combo.ComboRules;
 import magiciancraft.network.S2CSyncComboPacket;
+import magiciancraft.skills.SkillNode;
 
 /** Non-authoritative client combo snapshot used by the HUD and screens. */
 public final class ClientComboData {
@@ -35,8 +36,25 @@ public final class ClientComboData {
         return unlockedApexElement;
     }
 
+    /** True only when both authoritative snapshots describe the same sole Apex. */
+    public static synchronized boolean hasValidAttunement() {
+        if (unlockedApexElement == ApexElement.NONE) {
+            return false;
+        }
+        int apexCount = 0;
+        boolean matches = false;
+        for (String id : ClientSkillData.getUnlockedSkills()) {
+            SkillNode node = SkillNode.canonicalNode(id);
+            if (node != null && node.isApex()) {
+                apexCount++;
+                matches |= node.getId().equals(unlockedApexElement.getNodeId());
+            }
+        }
+        return apexCount == 1 && matches;
+    }
+
     public static synchronized boolean isReady() {
-        return charge >= ComboRules.MAX_CHARGE && unlockedApexElement != ApexElement.NONE;
+        return charge >= ComboRules.MAX_CHARGE && hasValidAttunement();
     }
 
     public static synchronized void clear() {

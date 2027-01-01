@@ -669,7 +669,10 @@ public final class SkillDataImpl implements SkillData {
                 savedApexIds.add(node.getId());
             }
         }
-        for (String id : savedLevels.keySet()) {
+        // Apex nodes are not multi-level, so readSkillLevels intentionally
+        // omits them. Inspect the raw compound too: a level-only Apex entry is
+        // still part of an ambiguous save and must not be ignored.
+        for (String id : tag.getCompound(SKILL_LEVELS_KEY).getAllKeys()) {
             SkillNode node = SkillNode.canonicalNode(id);
             if (node != null && node.isApex()) {
                 savedApexIds.add(node.getId());

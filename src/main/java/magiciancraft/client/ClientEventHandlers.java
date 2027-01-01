@@ -346,8 +346,7 @@ public final class ClientEventHandlers {
         if (mapped == saved || !canSendGameplayInput(minecraft)) {
             return;
         }
-        if (mapped > 0 && ClientComboData.getUnlockedApexElement()
-                == magiciancraft.combo.ApexElement.NONE) {
+        if (mapped > 0 && !ClientComboData.hasValidAttunement()) {
             return;
         }
         // A zero/negative key is an explicit unbind, not a request to restore

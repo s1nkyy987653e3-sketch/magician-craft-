@@ -14,6 +14,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
@@ -121,16 +123,27 @@ public final class SkillTreeScreen extends Screen {
     }
 
     public int getAvailableVoidHearts() {
-        Minecraft minecraft = Minecraft.getInstance();
-        return minecraft.player == null ? 0
-                : minecraft.player.getInventory().countItem(MagicianItems.VOID_HEART.get());
+        return countCatalyst(Minecraft.getInstance(), MagicianItems.VOID_HEART.get());
     }
 
-    /** Vanilla inventory synchronization is sufficient for this non-authoritative display. */
+    /** Matches the server transaction, including catalysts in the crafting grid. */
     public int getAvailableDiamonds() {
-        Minecraft minecraft = Minecraft.getInstance();
-        return minecraft.player == null ? 0
-                : minecraft.player.getInventory().countItem(Items.DIAMOND);
+        return countCatalyst(Minecraft.getInstance(), Items.DIAMOND);
+    }
+
+    private static int countCatalyst(Minecraft minecraft, Item item) {
+        if (minecraft.player == null) {
+            return 0;
+        }
+        int count = minecraft.player.getInventory().countItem(item);
+        var craftingSlots = minecraft.player.inventoryMenu.getCraftSlots();
+        for (int slot = 0; slot < craftingSlots.getContainerSize(); slot++) {
+            ItemStack stack = craftingSlots.getItem(slot);
+            if (stack.is(item)) {
+                count += stack.getCount();
+            }
+        }
+        return count;
     }
 
     /** Shows the purchased level of a consolidated node, or its legacy tier. */

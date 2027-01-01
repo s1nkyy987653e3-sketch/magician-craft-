@@ -119,6 +119,20 @@ public final class SyncSkillsS2CPacket {
                 result.add(canonical);
             }
         }
+        int apexCount = 0;
+        for (String id : result) {
+            SkillNode node = SkillNode.byId(id);
+            if (node != null && node.isApex()) {
+                apexCount++;
+            }
+        }
+        if (apexCount > 1) {
+            // A malformed snapshot must not expose a preferred Apex element.
+            result.removeIf(id -> {
+                SkillNode node = SkillNode.byId(id);
+                return node != null && node.isApex();
+            });
+        }
         return Set.copyOf(result);
     }
 

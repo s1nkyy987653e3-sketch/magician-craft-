@@ -5,6 +5,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,6 +84,35 @@ class ApexSkillTreeTest {
         assertFalse(data.isUnlocked(SkillNode.APEX_WIND_SQUALL.getId()));
         assertFalse(data.isUnlocked(SkillNode.APEX_VOID_COLLAPSE.getId()));
         assertEquals(0, SkillTree.countApexUnlocks(data.getUnlockedSkills()));
+    }
+
+    @Test
+    void apexLevelOnlyConflictAlsoFailsClosed() {
+        CompoundTag tag = new CompoundTag();
+        ListTag unlocked = new ListTag();
+        unlocked.add(StringTag.valueOf(SkillNode.APEX_WIND_SQUALL.getId()));
+        tag.put("UnlockedSkills", unlocked);
+        CompoundTag levels = new CompoundTag();
+        levels.putInt(SkillNode.APEX_VOID_COLLAPSE.getId(), 1);
+        tag.put("SkillLevels", levels);
+        SkillDataImpl data = new SkillDataImpl();
+        data.deserializeNBT(tag);
+        assertEquals(0, SkillTree.countApexUnlocks(data.getUnlockedSkills()));
+    }
+
+    @Test
+    void cloneCopyDropsAmbiguousApexSnapshot() throws ReflectiveOperationException {
+        SkillDataImpl source = new SkillDataImpl();
+        Field field = SkillDataImpl.class.getDeclaredField("unlockedSkills");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        Set<String> rawUnlocks = (Set<String>) field.get(source);
+        rawUnlocks.add(SkillNode.APEX_WIND_SQUALL.getId());
+        rawUnlocks.add(SkillNode.APEX_VOID_COLLAPSE.getId());
+
+        SkillDataImpl copy = new SkillDataImpl();
+        copy.copyFrom(source);
+        assertEquals(0, SkillTree.countApexUnlocks(copy.getUnlockedSkills()));
     }
 
     @Test
