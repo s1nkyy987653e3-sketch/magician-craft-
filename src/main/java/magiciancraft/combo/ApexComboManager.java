@@ -4,6 +4,7 @@ import magiciancraft.combat.BossProtection;
 import magiciancraft.entity.MagicianItems;
 import magiciancraft.invasion.NightInvasionManager;
 import magiciancraft.network.SkillNetwork;
+import magiciancraft.skills.SkillCapabilities;
 import magiciancraft.skills.SkillData;
 import magiciancraft.skills.SkillDataImpl;
 import magiciancraft.skills.SkillNode;
@@ -13,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
@@ -258,7 +260,9 @@ public final class ApexComboManager {
                 count += stack.getCount();
             }
         }
-        for (ItemStack stack : player.inventoryMenu.getCraftSlots()) {
+        Container craftingSlots = player.inventoryMenu.getCraftSlots();
+        for (int slot = 0; slot < craftingSlots.getContainerSize(); slot++) {
+            ItemStack stack = craftingSlots.getItem(slot);
             if (!stack.isEmpty() && predicate.test(stack)) {
                 count += stack.getCount();
             }
@@ -277,10 +281,9 @@ public final class ApexComboManager {
             stack.shrink(removed);
             remaining -= removed;
         }
-        for (ItemStack stack : player.inventoryMenu.getCraftSlots()) {
-            if (remaining <= 0) {
-                break;
-            }
+        Container craftingSlots = player.inventoryMenu.getCraftSlots();
+        for (int slot = 0; slot < craftingSlots.getContainerSize() && remaining > 0; slot++) {
+            ItemStack stack = craftingSlots.getItem(slot);
             if (stack.isEmpty() || !predicate.test(stack)) {
                 continue;
             }
@@ -299,10 +302,10 @@ public final class ApexComboManager {
         return result;
     }
 
-    private static List<ItemStack> snapshot(Iterable<ItemStack> stacks) {
+    private static List<ItemStack> snapshot(Container stacks) {
         List<ItemStack> result = new ArrayList<>();
-        for (ItemStack stack : stacks) {
-            result.add(stack.copy());
+        for (int slot = 0; slot < stacks.getContainerSize(); slot++) {
+            result.add(stacks.getItem(slot).copy());
         }
         return result;
     }
@@ -316,9 +319,9 @@ public final class ApexComboManager {
         for (int slot = 0; slot < inventoryBefore.size(); slot++) {
             player.getInventory().setItem(slot, inventoryBefore.get(slot).copy());
         }
-        List<ItemStack> craftingSlots = player.inventoryMenu.getCraftSlots();
-        for (int slot = 0; slot < craftingSlots.size() && slot < craftingBefore.size(); slot++) {
-            craftingSlots.set(slot, craftingBefore.get(slot).copy());
+        Container craftingSlots = player.inventoryMenu.getCraftSlots();
+        for (int slot = 0; slot < craftingSlots.getContainerSize() && slot < craftingBefore.size(); slot++) {
+            craftingSlots.setItem(slot, craftingBefore.get(slot).copy());
         }
         player.inventoryMenu.broadcastChanges();
     }

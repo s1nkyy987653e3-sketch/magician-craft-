@@ -64,7 +64,10 @@ public final class SkillManager {
             return false;
         }
         node = SkillNode.canonicalNode(node.getId());
-        if (node == null || !SkillTree.canUnlock(node, data, availableDiamonds)) {
+        // Apex attunement has a separate item transaction and must never be
+        // granted through the ordinary points/diamond purchase helper.
+        if (node == null || node.isApex()
+                || !SkillTree.canUnlock(node, data, availableDiamonds)) {
             return false;
         }
         int cost = SkillTree.getCost(node, data);

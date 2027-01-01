@@ -5,6 +5,7 @@ import magiciancraft.entity.VoidHeraldEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Mob;
@@ -113,7 +114,9 @@ public final class BatteringRamManager {
         } else {
             outward = outward.normalize();
         }
-        mob.hurt(state.level.damageSources().magic(), IMPACT_DAMAGE);
+        DamageSource source = new DamageSource(
+                state.level.damageSources().magic().typeHolder(), player);
+        mob.hurt(source, IMPACT_DAMAGE);
         if (mob.isAlive() && !mob.isRemoved()) {
             // Move through the normal entity collision path rather than
             // teleporting through walls; the requested knockback is four blocks.

@@ -440,7 +440,7 @@ public final class ApexComboSequence {
                 switch (element) {
                     case WIND -> level.sendParticles(ParticleTypes.EXPLOSION,
                             center.x, center.y, center.z, 8, 2.0D, 0.5D, 2.0D, 0.04D);
-                    case WATER -> level.sendParticles(ParticleTypes.POWDER_SNOW,
+                    case WATER -> level.sendParticles(ParticleTypes.SNOWFLAKE,
                             center.x, center.y, center.z, 12, 2.0D, 0.8D, 2.0D, 0.03D);
                     case VOID -> level.sendParticles(ParticleTypes.PORTAL,
                             center.x, center.y, center.z, 12, 1.5D, 1.0D, 1.5D, 0.04D);
@@ -589,7 +589,7 @@ public final class ApexComboSequence {
             ItemStack stack = entity.getItemBySlot(slot);
             if (!stack.isEmpty()) {
                 saved.add(new SavedStack(slot, stack.copy()));
-                entity.setItemBySlot(slot, ItemStack.EMPTY);
+                entity.setItemSlot(slot, ItemStack.EMPTY);
             }
         }
 
@@ -599,7 +599,7 @@ public final class ApexComboSequence {
             }
             for (SavedStack stack : saved) {
                 if (entity.getItemBySlot(stack.slot).isEmpty()) {
-                    entity.setItemBySlot(stack.slot, stack.stack.copy());
+                    entity.setItemSlot(stack.slot, stack.stack.copy());
                 }
             }
             entity.hurtMarked = true;

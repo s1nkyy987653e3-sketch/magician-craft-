@@ -11,6 +11,8 @@ import net.minecraft.world.damagesource.DamageType;
  */
 public final class ApexDamageSource extends DamageSource {
     public ApexDamageSource(Holder<DamageType> type, ServerPlayer caster) {
-        super(type, caster, caster);
+        // Attribute the caster without making the direct entity a player;
+        // Apex area damage must not enter the ordinary melee-hit pipeline.
+        super(type, null, caster);
     }
 }

@@ -260,7 +260,9 @@ public final class CombatAbilityEvents {
             return BossProtection.applyCritical(player, target,
                     level.damageSources().playerAttack(player), triggeringDamage);
         }
-        DamageSource source = level.damageSources().onFire();
+        // Keep the fire damage type but attribute the causing entity to the
+        // caster; a null direct entity keeps this from being treated as melee.
+        DamageSource source = new DamageSource(level.damageSources().onFire().typeHolder(), player);
         float fatalDamage = Math.max(20.0F, target.getHealth() + target.getAbsorptionAmount() + 1.0F);
         runWithoutProcs(player, () -> target.hurt(source, fatalDamage));
         if (target.isAlive()) {

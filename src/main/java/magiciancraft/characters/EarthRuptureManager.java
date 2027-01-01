@@ -16,6 +16,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Mob;
@@ -220,7 +221,9 @@ public final class EarthRuptureManager {
             } else {
                 outward = outward.normalize();
             }
-            mob.hurt(level.damageSources().magic(), SEISMIC_BLAST_DAMAGE);
+            DamageSource source = new DamageSource(
+                    level.damageSources().magic().typeHolder(), player);
+            mob.hurt(source, SEISMIC_BLAST_DAMAGE);
             if (mob.isAlive() && !mob.isRemoved()) {
                 mob.move(MoverType.SELF, outward.scale(1.5D));
                 mob.setDeltaMovement(outward.x * 0.45D, 0.2D, outward.z * 0.45D);

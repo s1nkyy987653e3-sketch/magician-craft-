@@ -70,6 +70,7 @@ public final class SkillDataImpl implements SkillData {
             radialWheels.put(stance, RadialAbility.defaultWheel(stance));
         }
         abilityKeybinds.putAll(RadialAbility.defaultKeybinds());
+        abilityKeybinds.putIfAbsent(ApexComboKeybinds.ID, ApexComboKeybinds.DEFAULT_KEY_CODE);
     }
 
     @Override
