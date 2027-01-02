@@ -57,7 +57,7 @@ repositories {
     // Resolve cpw.mods metadata and jars from the same repository. Forge
     // Maven can provide metadata without the corresponding userdev jars.
     maven { url = 'https://maven.neoforged.net/releases' }
-    maven { url = 'https://maven.minecraftforge.net' }
+    maven { url = 'https://maven.minecraftforge.net/releases/' }
     mavenCentral()
 }
 

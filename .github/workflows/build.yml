@@ -41,6 +41,7 @@ jobs:
           if [ "$code" -ne 0 ]; then
             echo "::error::Gradle build failed with exit code $code"
             {
+              grep -E -B3 -A10 'Invalid patcher dependency|Could not resolve |Could not find |Could not download |Searched in the following locations' build-output.log || true
               sed -n '/What went wrong/,/BUILD FAILED/p' build-output.log
               grep -E -A4 -B1 'error:|\.java:[0-9]+:' build-output.log || true
               grep -E -A8 -B2 'FAILED|AssertionError|expected:|Test.*>' build-output.log || true
