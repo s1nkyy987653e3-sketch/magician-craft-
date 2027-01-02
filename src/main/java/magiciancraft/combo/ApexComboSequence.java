@@ -493,6 +493,14 @@ public final class ApexComboSequence {
                 return;
             }
             boolean previousNoAi = entity instanceof Mob mob && mob.isNoAi();
+            for (TargetState target : targets) {
+                if (target.entity == entity) {
+                    // The target was already rooted by this sequence. Preserve
+                    // its pre-cinematic state instead of capturing NoAI=true.
+                    previousNoAi = target.previousNoAi;
+                    break;
+                }
+            }
             PRONE.put(entity.getUUID(), new ProneState(
                     entity, previousNoAi, player.getUUID()));
             if (entity instanceof Mob mob) {

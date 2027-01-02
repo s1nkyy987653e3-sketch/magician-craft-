@@ -1,5 +1,6 @@
 package magiciancraft.skills;
 
+import magiciancraft.combo.ApexComboKeybinds;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -113,6 +114,38 @@ class ApexSkillTreeTest {
         SkillDataImpl copy = new SkillDataImpl();
         copy.copyFrom(source);
         assertEquals(0, SkillTree.countApexUnlocks(copy.getUnlockedSkills()));
+    }
+
+    @Test
+    void cloneCopyDropsLevelOnlyApexConflict() throws ReflectiveOperationException {
+        SkillDataImpl source = new SkillDataImpl();
+        source.unlock(SkillNode.APEX_WIND_SQUALL.getId());
+        Field field = SkillDataImpl.class.getDeclaredField("skillLevels");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Integer> rawLevels =
+                (java.util.Map<String, Integer>) field.get(source);
+        rawLevels.put(SkillNode.APEX_VOID_COLLAPSE.getId(), 1);
+
+        SkillDataImpl copy = new SkillDataImpl();
+        copy.copyFrom(source);
+        assertEquals(0, SkillTree.countApexUnlocks(copy.getUnlockedSkills()));
+    }
+
+    @Test
+    void explicitApexUnbindSurvivesNbtReload() {
+        SkillDataImpl data = new SkillDataImpl();
+        data.setAbilityKeybind(ApexComboKeybinds.ID, 90);
+        data.setAbilityKeybind(ApexComboKeybinds.ID, 0);
+        CompoundTag saved = data.serializeNBT();
+
+        SkillDataImpl loaded = new SkillDataImpl();
+        loaded.deserializeNBT(saved);
+        assertEquals(0, loaded.getAbilityKeybinds().getOrDefault(ApexComboKeybinds.ID, 0));
+        assertFalse(loaded.getAbilityKeybinds().containsKey(ApexComboKeybinds.ID));
+
+        loaded.deserializeNBT(saved);
+        assertFalse(loaded.getAbilityKeybinds().containsKey(ApexComboKeybinds.ID));
     }
 
     @Test

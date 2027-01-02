@@ -71,7 +71,8 @@ public final class ApexComboHudOverlay {
                         : Component.translatable("hud.magiciancraft.apex_combo.locked");
                 Component tooltip = bound
                         ? Component.translatable("hud.magiciancraft.apex_combo.tooltip",
-                                title, String.format(java.util.Locale.ROOT, "%.1f", charge), key)
+                                title, String.format(java.util.Locale.ROOT, "%.1f", charge),
+                                KeyLabel.getKeyName(keyCode))
                         : Component.translatable("hud.magiciancraft.apex_combo.tooltip_unbound",
                                 title, String.format(java.util.Locale.ROOT, "%.1f", charge));
                 int textWidth = minecraft.font.width(tooltip);

@@ -1,5 +1,6 @@
 package magiciancraft.client;
 
+import magiciancraft.combo.ApexComboKeybinds;
 import magiciancraft.combo.ApexElement;
 import magiciancraft.network.S2CSyncComboPacket;
 import magiciancraft.skills.MagicStance;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,6 +42,20 @@ class ClientComboDataTest {
         ClientComboData.update(new S2CSyncComboPacket(100.0F, ApexElement.WIND));
         assertFalse(ClientComboData.hasValidAttunement());
         assertFalse(ClientComboData.isReady());
+    }
+
+    @Test
+    void unbindClearsOptimisticAndAuthoritativeSnapshots() {
+        skills("root", "apex_wind_squall");
+        ClientSkillData.updateAbilityKeybind(ApexComboKeybinds.ID, 90);
+        assertEquals(90, ClientSkillData.getAbilityKeybind(ApexComboKeybinds.ID));
+
+        ClientSkillData.updateAbilityKeybind(ApexComboKeybinds.ID, 0);
+        assertEquals(0, ClientSkillData.getAbilityKeybind(ApexComboKeybinds.ID));
+
+        ClientSkillData.updateAbilityKeybind(ApexComboKeybinds.ID, 90);
+        skills("root", "apex_wind_squall");
+        assertEquals(0, ClientSkillData.getAbilityKeybind(ApexComboKeybinds.ID));
     }
 
     private static void skills(String... ids) {

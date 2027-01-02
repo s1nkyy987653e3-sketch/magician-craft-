@@ -472,7 +472,16 @@ public final class SkillDataImpl implements SkillData {
         skillLevels.clear();
         Map<String, Integer> otherLevels = other.getSkillLevels();
         Set<String> sourceIds = other.getUnlockedSkills();
-        boolean invalidApexSnapshot = hasAmbiguousApexSnapshot(sourceIds);
+        Set<String> snapshotIds = new HashSet<>();
+        if (sourceIds != null) {
+            snapshotIds.addAll(sourceIds);
+        }
+        if (other instanceof SkillDataImpl implementation) {
+            // The public level map contains consolidated multi-level nodes only.
+            // Include raw keys so a hidden level-only Apex conflict also fails closed.
+            snapshotIds.addAll(implementation.skillLevels.keySet());
+        }
+        boolean invalidApexSnapshot = hasAmbiguousApexSnapshot(snapshotIds);
         for (String id : sourceIds) {
             SkillNode node = SkillNode.canonicalNode(id);
             if (node == null || (invalidApexSnapshot && node.isApex())) {

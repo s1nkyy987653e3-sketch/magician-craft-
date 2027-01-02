@@ -53,7 +53,7 @@ public final class ClientSkillNetwork {
                 packet.getAbilityKeybinds(), packet.getSkillLevels());
         int apexKey = packet.getAbilityKeybinds().getOrDefault(ApexComboKeybinds.ID, 0);
         ClientKeyBindings.APEX_COMBO.setKey(apexKey > 0
-                ? InputConstants.getKey(apexKey) : InputConstants.UNKNOWN);
+                ? InputConstants.Type.KEYSYM.getOrCreate(apexKey) : InputConstants.UNKNOWN);
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft != null && minecraft.screen instanceof SkillTreeScreen screen) {
             screen.onSkillDataSync();
