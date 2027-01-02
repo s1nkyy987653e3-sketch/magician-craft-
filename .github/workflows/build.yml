@@ -35,9 +35,9 @@ jobs:
       - name: Build with Gradle
         run: |
           set +e
-          ./gradlew test build --no-daemon > build-output.log 2>&1
-          code=$?
-          cat build-output.log
+          set -o pipefail
+          ./gradlew test build --no-daemon 2>&1 | tee build-output.log
+          code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
             echo "::error::Gradle build failed with exit code $code"
             {
