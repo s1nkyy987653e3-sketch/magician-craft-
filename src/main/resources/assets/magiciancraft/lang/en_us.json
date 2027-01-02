@@ -310,6 +310,5 @@
   "message.magiciancraft.apex_exclusive": "Another Apex Element is already attuned",
   "message.magiciancraft.apex_unlocked": "Apex Element attuned: %s",
   "message.magiciancraft.apex_activated": "%s unleashed!",
-  "message.magiciancraft.apex_not_ready": "Apex Combo is not ready. Attune an element and reach 100% charge.",
-  "item.magician_craft.void_heart": "Void Heart"
+  "message.magiciancraft.apex_not_ready": "Apex Combo is not ready. Attune an element and reach 100% charge."
 }

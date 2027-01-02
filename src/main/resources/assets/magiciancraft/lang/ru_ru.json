@@ -310,6 +310,5 @@
   "message.magiciancraft.apex_exclusive": "Другой apex-элемент уже настроен",
   "message.magiciancraft.apex_unlocked": "Apex-элемент настроен: %s",
   "message.magiciancraft.apex_activated": "Применён приём: %s!",
-  "message.magiciancraft.apex_not_ready": "Комбо не готово. Настройте элемент и зарядите комбо до 100%.",
-  "item.magician_craft.void_heart": "Сердце Бездны"
+  "message.magiciancraft.apex_not_ready": "Комбо не готово. Настройте элемент и зарядите комбо до 100%."
 }
