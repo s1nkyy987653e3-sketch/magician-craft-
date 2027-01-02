@@ -5,7 +5,9 @@ plugins {
     id 'eclipse'
     id 'idea'
     id 'maven-publish'
-    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+    // Pin a ForgeGradle 6 release mirrored by NeoForged. The dynamic range
+    // can select a newer Forge-only artifact when its JAR is unavailable.
+    id 'net.minecraftforge.gradle' version '6.0.6'
 }
 
 version = '1.0.0'
