@@ -1,5 +1,6 @@
 package magiciancraft.client;
 
+import magiciancraft.combo.ApexComboKeybinds;
 import magiciancraft.experience.CategoryExperience;
 import magiciancraft.experience.ExperienceCategory;
 import magiciancraft.skills.MagicStance;
